@@ -1,0 +1,118 @@
+{
+  "domainSpec": "DOM-0003",
+  "spec": "specs/domain/training-programs-and-strength-model.md",
+  "courseResistanceVectors": [
+    {
+      "id": "CRS-MAP-01",
+      "description": "Map normalized intensities 0.0, 0.5, 1.0 to ProForm Sport RL range 1..24",
+      "minLevel": 1,
+      "maxLevel": 24,
+      "cases": [
+        { "normalizedIntensity": 0.0, "expectedBaseLevel": 1 },
+        { "normalizedIntensity": 0.5, "expectedBaseLevel": 13 },
+        { "normalizedIntensity": 1.0, "expectedBaseLevel": 24 }
+      ]
+    },
+    {
+      "id": "CRS-MAP-02",
+      "description": "Map normalized intensities to generic FTMS range 1..16",
+      "minLevel": 1,
+      "maxLevel": 16,
+      "cases": [
+        { "normalizedIntensity": 0.0, "expectedBaseLevel": 1 },
+        { "normalizedIntensity": 0.5, "expectedBaseLevel": 9 },
+        { "normalizedIntensity": 1.0, "expectedBaseLevel": 16 }
+      ]
+    },
+    {
+      "id": "CRS-SMART-01",
+      "description": "SmartAdjust +2 persists across blocks, clamps at maxLevel 24, and resets cleanly",
+      "minLevel": 1,
+      "maxLevel": 24,
+      "steps": [
+        { "action": "ENTER_BLOCK", "normalizedIntensity": 0.5, "expectedBase": 13, "expectedOffset": 0, "expectedEffective": 13 },
+        { "action": "ADJUST", "delta": 2, "expectedBase": 13, "expectedOffset": 2, "expectedEffective": 15 },
+        { "action": "ENTER_BLOCK", "normalizedIntensity": 0.25, "expectedBase": 7, "expectedOffset": 2, "expectedEffective": 9 },
+        { "action": "ENTER_BLOCK", "normalizedIntensity": 1.0, "expectedBase": 24, "expectedOffset": 2, "expectedEffective": 24 },
+        { "action": "RESET_OFFSET", "expectedBase": 24, "expectedOffset": 0, "expectedEffective": 24 }
+      ]
+    },
+    {
+      "id": "CRS-COUNTDOWN-01",
+      "description": "5-second upcoming resistance change countdown for time-based and distance-based blocks",
+      "cases": [
+        {
+          "progressionType": "TIME_BASED",
+          "blockEndOffset": 120.0,
+          "currentActiveSeconds": 115.0,
+          "currentEffectiveLevel": 10,
+          "nextEffectiveLevel": 13,
+          "expectedShouldNotify": true,
+          "expectedSecondsRemaining": 5.0
+        },
+        {
+          "progressionType": "DISTANCE_BASED",
+          "blockEndOffset": 500.0,
+          "currentDistanceMeters": 484.0,
+          "currentSpeedMps": 4.0,
+          "currentEffectiveLevel": 10,
+          "nextEffectiveLevel": 14,
+          "expectedShouldNotify": true,
+          "expectedSecondsRemaining": 4.0
+        },
+        {
+          "progressionType": "DISTANCE_BASED",
+          "blockEndOffset": 500.0,
+          "currentDistanceMeters": 490.0,
+          "currentSpeedMps": 0.0,
+          "currentEffectiveLevel": 10,
+          "nextEffectiveLevel": 14,
+          "expectedShouldNotify": false
+        }
+      ]
+    }
+  ],
+  "strengthAnalyticsVectors": [
+    {
+      "id": "STR-EPLEY-01",
+      "description": "Epley estimated 1RM formula and edge cases",
+      "cases": [
+        { "weightKg": 100.0, "reps": 1, "expected1RmKg": 100.0 },
+        { "weightKg": 100.0, "reps": 10, "expected1RmKg": 133.33333333333334 },
+        { "weightKg": 80.0, "reps": 5, "expected1RmKg": 93.33333333333333 },
+        { "weightKg": 20.0, "reps": 35, "expected1RmKg": null }
+      ]
+    },
+    {
+      "id": "STR-VOL-PR-01",
+      "description": "Warmup and incomplete sets excluded from volume and PRs; working set triggers all 3 PR types",
+      "trackingType": "WEIGHT_REPS",
+      "historicalBest": {
+        "maxWeightKg": 90.0,
+        "maxEstimated1RmKg": 105.0,
+        "maxSetVolumeKg": 450.0
+      },
+      "sets": [
+        { "setType": "WARMUP", "weightKg": 60.0, "reps": 10, "isCompleted": true, "expectedVolumeKg": 0.0, "expectedPrs": [] },
+        { "setType": "NORMAL", "weightKg": 95.0, "reps": 5, "isCompleted": true, "expectedVolumeKg": 475.0, "expectedPrs": ["MAX_WEIGHT", "MAX_ESTIMATED_1RM", "MAX_SET_VOLUME"] },
+        { "setType": "NORMAL", "weightKg": 100.0, "reps": 5, "isCompleted": false, "expectedVolumeKg": 0.0, "expectedPrs": [] }
+      ],
+      "expectedSessionVolumeKg": 475.0
+    },
+    {
+      "id": "STR-UNIT-01",
+      "description": "Canonical kg to lb presentation conversion",
+      "kg": 100.0,
+      "expectedLbApprox": 220.46226218
+    },
+    {
+      "id": "STR-DIFF-01",
+      "description": "RoutineDiffDetector detects added set and ignores unchanged routine",
+      "cases": [
+        { "addedOrRemovedSet": false, "changedWeightOrReps": false, "expectedShouldPromptUpdate": false },
+        { "addedOrRemovedSet": true, "changedWeightOrReps": false, "expectedShouldPromptUpdate": true },
+        { "addedOrRemovedSet": false, "changedWeightOrReps": true, "expectedShouldPromptUpdate": true }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+package com.fitbud.feature.workouthistory
+
+import com.fitbud.core.data.db.WorkoutSessionEntity
+import com.fitbud.core.domain.model.HeartRateZone
+import com.fitbud.core.domain.model.MetricSample
+import com.fitbud.core.ui.components.ChartBarBucket
+
+enum class HistoryModalityFilter {
+    ALL,
+    MACHINES,
+    STRENGTH,
+}
+
+private const val DAYS_WEEK = 7L
+private const val DAYS_MONTH = 30L
+private const val DAYS_THREE_MONTHS = 90L
+private const val DAYS_YEAR = 365L
+
+enum class HistoryTimeWindow(
+    val label: String,
+    val days: Long?,
+) {
+    WEEK_1("1S", DAYS_WEEK),
+    MONTH_1("1M", DAYS_MONTH),
+    MONTH_3("3M", DAYS_THREE_MONTHS),
+    YEAR_1("1A", DAYS_YEAR),
+    ALL("Todo", null),
+}
+
+data class WeeklySummary(
+    val sessionCount: Int = 0,
+    val activeWeekStreak: Int = 0,
+    val totalDurationMillis: Long = 0L,
+    val totalMachineDistanceMeters: Double = 0.0,
+    val totalStrengthVolumeKg: Double = 0.0,
+)
+
+data class PeriodAnalyticsSummary(
+    val sessionCount: Int = 0,
+    val totalDurationMillis: Long = 0L,
+    val totalVolumeKg: Double = 0.0,
+    val totalSets: Int = 0,
+    val totalReps: Int = 0,
+    val totalMachineDistanceMeters: Double = 0.0,
+    val totalEnergyKcal: Double = 0.0,
+    val volumeBuckets: List<ChartBarBucket> = emptyList(),
+    val durationBuckets: List<ChartBarBucket> = emptyList(),
+)
+
+data class ExerciseProgressionPoint(
+    val sessionId: String,
+    val completedAtUtcMillis: Long,
+    val maxWeightKg: Double?,
+    val maxEstimated1RmKg: Double?,
+    val sessionVolumeKg: Double,
+)
+
+data class SessionDetailTelemetry(
+    val powerSeries: List<MetricSample> = emptyList(),
+    val heartRateSeries: List<MetricSample> = emptyList(),
+    val speedSeries: List<MetricSample> = emptyList(),
+    val zoneDurationsMillis: Map<HeartRateZone, Long> = emptyMap(),
+)
+
+data class WorkoutHistoryUiState(
+    val filter: HistoryModalityFilter = HistoryModalityFilter.ALL,
+    val timeWindow: HistoryTimeWindow = HistoryTimeWindow.MONTH_1,
+    val allSessions: List<WorkoutSessionEntity> = emptyList(),
+    val visibleSessions: List<WorkoutSessionEntity> = emptyList(),
+    val weeklySummary: WeeklySummary = WeeklySummary(),
+    val periodAnalytics: PeriodAnalyticsSummary = PeriodAnalyticsSummary(),
+)

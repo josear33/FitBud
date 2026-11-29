@@ -1,0 +1,93 @@
+{
+  "protocolId": "PROTO-0002",
+  "spec": "specs/protocols/ble-ftms/PROTO-0002-proform-sport-rl.md",
+  "rxVectors": [
+    {
+      "id": "PF-RX-A-01",
+      "characteristicUuid": "00001535-1412-efde-1523-785feabcd123",
+      "description": "Type A frame: active rowing cadence 26 spm and pace 125 s/500m (4.0 m/s)",
+      "payloadHex": "FF 11 00 00 00 00 00 00 00 00 00 00 1A 7D 00 00 00 00 00 00",
+      "expected": {
+        "ignored": false,
+        "cadenceSpm": 26.0,
+        "paceSecondsPer500m": 125,
+        "speedMps": 4.0
+      }
+    },
+    {
+      "id": "PF-RX-A-02",
+      "characteristicUuid": "00001535-1412-efde-1523-785feabcd123",
+      "description": "Type A frame artifact: cadence 0 with non-zero pace must be ignored",
+      "payloadHex": "FF 11 00 00 00 00 00 00 00 00 00 00 00 78 00 00 00 00 00 00",
+      "expected": {
+        "ignored": true,
+        "reason": "ZERO_CADENCE_WITH_NONZERO_PACE"
+      }
+    },
+    {
+      "id": "PF-RX-A-03",
+      "characteristicUuid": "00001535-1412-efde-1523-785feabcd123",
+      "description": "Type A frame at rest: cadence 0 and pace 0 yields speed 0.0 m/s and Pace.Unavailable",
+      "payloadHex": "FF 11 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "expected": {
+        "ignored": false,
+        "cadenceSpm": 0.0,
+        "paceSecondsPer500m": 0,
+        "speedMps": 0.0,
+        "pace": "UNAVAILABLE"
+      }
+    },
+    {
+      "id": "PF-RX-B-01",
+      "characteristicUuid": "00001535-1412-efde-1523-785feabcd123",
+      "description": "Type B frame: resistance level 12 (0x13), power 185 W, distance 1420 m",
+      "payloadHex": "00 12 01 04 02 2E 00 00 00 00 00 13 B9 00 8C 05 00 00 00 00",
+      "expected": {
+        "ignored": false,
+        "resistanceLevel": 12.0,
+        "powerWatts": 185.0,
+        "distanceMeters": 1420.0
+      }
+    },
+    {
+      "id": "PF-RX-B-02",
+      "characteristicUuid": "00001535-1412-efde-1523-785feabcd123",
+      "description": "Type B frame sentinel: bytes 12..19 all 0xFF must be ignored",
+      "payloadHex": "00 12 01 04 02 2E 00 00 00 00 00 13 FF FF FF FF FF FF FF FF",
+      "expected": {
+        "ignored": true,
+        "reason": "ALL_FF_SENTINEL"
+      }
+    },
+    {
+      "id": "PF-RX-ERR-01",
+      "characteristicUuid": "00001535-1412-efde-1523-785feabcd123",
+      "description": "Invalid packet length (!= 20 bytes) must return typed error without crash",
+      "payloadHex": "00 12 01 04",
+      "expectedError": "INVALID_LENGTH"
+    }
+  ],
+  "txResistanceVectors": [
+    {
+      "id": "PF-TX-RES-01",
+      "characteristicUuid": "00001534-1412-efde-1523-785feabcd123",
+      "targetLevel": 1,
+      "unlockHex": "FE 02 0D 02",
+      "commandHex": "FF 0D 02 04 02 09 14 09 02 01 04 76 01 00 9B 00 00 00 00 00"
+    },
+    {
+      "id": "PF-TX-RES-12",
+      "characteristicUuid": "00001534-1412-efde-1523-785feabcd123",
+      "targetLevel": 12,
+      "unlockHex": "FE 02 0D 02",
+      "commandHex": "FF 0D 02 04 02 09 14 09 02 01 04 5E 13 00 95 00 00 00 00 00"
+    },
+    {
+      "id": "PF-TX-RES-24",
+      "characteristicUuid": "00001534-1412-efde-1523-785feabcd123",
+      "targetLevel": 24,
+      "unlockHex": "FE 02 0D 02",
+      "commandHex": "FF 0D 02 04 02 09 14 09 02 01 04 E6 26 00 30 00 00 00 00 00"
+    }
+  ]
+}

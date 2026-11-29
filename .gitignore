@@ -1,0 +1,28 @@
+# Gradle & Android
+*.iml
+.gradle/
+.kotlin/
+**/build/
+local.properties
+*.jks
+*.keystore
+.cxx/
+captures/
+.externalNativeBuild/
+.navigation/
+
+# IDE & OS
+.idea/workspace.xml
+.idea/tasks.xml
+.idea/caches/
+.idea/libraries/
+.idea/shelf/
+.DS_Store
+Thumbs.db
+*.log
+
+# Tooling & Temporary files
+.venv/
+__pycache__/
+node_modules/
+*.tmp

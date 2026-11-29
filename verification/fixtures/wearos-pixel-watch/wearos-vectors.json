@@ -1,0 +1,99 @@
+{
+  "protocolId": "PROTO-0003",
+  "spec": "specs/protocols/wearables/PROTO-0003-wearos-pixel-watch.md",
+  "schema": "specs/contracts/wearos-telemetry-v1.schema.json",
+  "vectors": [
+    {
+      "id": "WEAR-LIVE-01",
+      "path": "/fitbud/v1/telemetry/live",
+      "description": "Valid live heart rate and calories frame from Pixel Watch",
+      "payload": {
+        "schemaVersion": 1,
+        "type": "TELEMETRY_LIVE",
+        "sessionId": "019373a0-1000-7000-8000-000000000001",
+        "sequenceNumber": 101,
+        "wallClockUtcEpochMillis": 1795882800000,
+        "heartRateBpm": 146,
+        "totalCaloriesKcal": 42.5,
+        "sensorAvailability": "AVAILABLE"
+      },
+      "expectedOutcome": {
+        "accepted": true,
+        "emittedMetricTypes": ["HEART_RATE", "ENERGY_KCAL"]
+      }
+    },
+    {
+      "id": "WEAR-BATCH-01",
+      "path": "/fitbud/v1/telemetry/batch",
+      "description": "Recovery batch after temporary disconnect with duplicate sequenceNumber 101",
+      "alreadyProcessedSequenceNumbers": [101],
+      "payload": {
+        "schemaVersion": 1,
+        "type": "TELEMETRY_BATCH",
+        "sessionId": "019373a0-1000-7000-8000-000000000001",
+        "samples": [
+          {
+            "sequenceNumber": 101,
+            "wallClockUtcEpochMillis": 1795882800000,
+            "heartRateBpm": 146,
+            "totalCaloriesKcal": 42.5
+          },
+          {
+            "sequenceNumber": 102,
+            "wallClockUtcEpochMillis": 1795882801000,
+            "heartRateBpm": 148,
+            "totalCaloriesKcal": 42.7
+          },
+          {
+            "sequenceNumber": 103,
+            "wallClockUtcEpochMillis": 1795882802000,
+            "heartRateBpm": 149,
+            "totalCaloriesKcal": 42.9
+          }
+        ]
+      },
+      "expectedOutcome": {
+        "accepted": true,
+        "importedSequenceNumbers": [102, 103],
+        "deduplicatedSequenceNumbers": [101]
+      }
+    },
+    {
+      "id": "WEAR-STATUS-01",
+      "path": "/fitbud/v1/status/state",
+      "description": "Watch status heartbeat while optical heart rate sensor is acquiring lock",
+      "payload": {
+        "schemaVersion": 1,
+        "type": "WATCH_STATUS",
+        "sessionId": "019373a0-1000-7000-8000-000000000001",
+        "sensorAvailability": "ACQUIRING",
+        "batteryPercent": 82,
+        "bufferedSamplesCount": 0,
+        "sentAtUtcEpochMillis": 1795882805000
+      },
+      "expectedOutcome": {
+        "accepted": true,
+        "connectionState": "CONNECTED"
+      }
+    },
+    {
+      "id": "WEAR-INVALID-01",
+      "path": "/fitbud/v1/telemetry/live",
+      "description": "Valid wire JSON containing out-of-range heart rate (410 bpm) sanitized by domain",
+      "payload": {
+        "schemaVersion": 1,
+        "type": "TELEMETRY_LIVE",
+        "sessionId": "019373a0-1000-7000-8000-000000000001",
+        "sequenceNumber": 104,
+        "wallClockUtcEpochMillis": 1795882806000,
+        "heartRateBpm": 410,
+        "sensorAvailability": "AVAILABLE"
+      },
+      "expectedOutcome": {
+        "wireSchemaValid": true,
+        "domainEvent": "InvalidSampleDiscarded",
+        "reason": "OUT_OF_RANGE"
+      }
+    }
+  ]
+}

@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fitbud.app/specs/contracts/wearos-telemetry-v1.schema.json",
+  "title": "FitBud Wear OS Telemetry Wire Contract v1",
+  "description": "Esquema formal de mensajes entre android/app y android/wear sobre Wear OS Data Layer MessageClient.",
+  "type": "object",
+  "oneOf": [
+    { "$ref": "#/$defs/ControlCommand" },
+    { "$ref": "#/$defs/ControlAck" },
+    { "$ref": "#/$defs/TelemetryLive" },
+    { "$ref": "#/$defs/TelemetryBatch" },
+    { "$ref": "#/$defs/WatchStatus" }
+  ],
+  "$defs": {
+    "SensorAvailability": {
+      "type": "string",
+      "enum": ["ACQUIRING", "AVAILABLE", "UNAVAILABLE"]
+    },
+    "ControlCommandType": {
+      "type": "string",
+      "enum": ["START", "PAUSE", "RESUME", "STOP", "PING"]
+    },
+    "WorkoutModality": {
+      "type": "string",
+      "enum": ["ROWING", "TREADMILL", "INDOOR_CYCLING", "ELLIPTICAL", "FREE_CARDIO"]
+    },
+    "BatchSample": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sequenceNumber", "wallClockUtcEpochMillis"],
+      "properties": {
+        "sequenceNumber": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "wallClockUtcEpochMillis": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "heartRateBpm": {
+          "type": "integer"
+        },
+        "totalCaloriesKcal": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "ControlCommand": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "type", "sessionId", "command", "sentAtUtcEpochMillis"],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "type": { "const": "CONTROL_COMMAND" },
+        "sessionId": { "type": "string", "minLength": 1 },
+        "command": { "$ref": "#/$defs/ControlCommandType" },
+        "modality": { "$ref": "#/$defs/WorkoutModality" },
+        "sentAtUtcEpochMillis": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "ControlAck": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "type", "sessionId", "command", "accepted", "respondedAtUtcEpochMillis"],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "type": { "const": "CONTROL_ACK" },
+        "sessionId": { "type": "string", "minLength": 1 },
+        "command": { "$ref": "#/$defs/ControlCommandType" },
+        "accepted": { "type": "boolean" },
+        "errorCode": { "type": "string" },
+        "respondedAtUtcEpochMillis": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "TelemetryLive": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "type",
+        "sessionId",
+        "sequenceNumber",
+        "wallClockUtcEpochMillis",
+        "sensorAvailability"
+      ],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "type": { "const": "TELEMETRY_LIVE" },
+        "sessionId": { "type": "string", "minLength": 1 },
+        "sequenceNumber": { "type": "integer", "minimum": 1 },
+        "wallClockUtcEpochMillis": { "type": "integer", "minimum": 0 },
+        "heartRateBpm": { "type": "integer" },
+        "totalCaloriesKcal": { "type": "number", "minimum": 0 },
+        "sensorAvailability": { "$ref": "#/$defs/SensorAvailability" }
+      }
+    },
+    "TelemetryBatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "type", "sessionId", "samples"],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "type": { "const": "TELEMETRY_BATCH" },
+        "sessionId": { "type": "string", "minLength": 1 },
+        "samples": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": { "$ref": "#/$defs/BatchSample" }
+        }
+      }
+    },
+    "WatchStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "type",
+        "sensorAvailability",
+        "batteryPercent",
+        "bufferedSamplesCount",
+        "sentAtUtcEpochMillis"
+      ],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "type": { "const": "WATCH_STATUS" },
+        "sessionId": { "type": "string", "minLength": 1 },
+        "sensorAvailability": { "$ref": "#/$defs/SensorAvailability" },
+        "batteryPercent": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "bufferedSamplesCount": { "type": "integer", "minimum": 0 },
+        "sentAtUtcEpochMillis": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}
