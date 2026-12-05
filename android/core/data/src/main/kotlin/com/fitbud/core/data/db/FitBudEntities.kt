@@ -308,6 +308,8 @@ data class UserPhysiologyProfileEntity(
     val customZonesJson: String? = null,
     @ColumnInfo(name = "body_profile_json")
     val bodyProfileJson: String? = null,
+    @ColumnInfo(name = "google_account_json")
+    val googleAccountJson: String? = null,
     @ColumnInfo(name = "sync_state")
     val syncState: String = SyncState.PENDING.name,
     @ColumnInfo(name = "updated_at_utc_millis")
@@ -368,4 +370,26 @@ data class SyncOutboxEntity(
     val retryCount: Int = 0,
     @ColumnInfo(name = "dispatched_at_utc_millis")
     val dispatchedAtUtcMillis: Long? = null,
+)
+
+@Entity(
+    tableName = "known_devices",
+    indices = [
+        Index(value = ["last_connected_utc_millis"]),
+    ],
+)
+data class KnownDeviceEntity(
+    @PrimaryKey
+    @ColumnInfo(name = "device_key")
+    val deviceKey: String,
+    @ColumnInfo(name = "address")
+    val address: String,
+    @ColumnInfo(name = "display_name")
+    val displayName: String,
+    @ColumnInfo(name = "category")
+    val category: String,
+    @ColumnInfo(name = "protocol_id")
+    val protocolId: String,
+    @ColumnInfo(name = "last_connected_utc_millis")
+    val lastConnectedUtcMillis: Long,
 )

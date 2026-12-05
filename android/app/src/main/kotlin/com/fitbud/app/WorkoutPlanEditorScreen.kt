@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -71,7 +73,7 @@ fun WorkoutPlanEditorScreen(
     val exerciseNames = remember(exerciseCatalog) { exerciseCatalog.associate { it.exerciseId to it.name } }
     val courseNames = remember(courseCatalog) { courseCatalog.associate { it.courseId to it.title } }
 
-    Column(modifier = modifier.fillMaxSize()) {
+    Column(modifier = modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         PlanEditorTopBar(
             onHomeClick = onHomeClick,
             onCancelEdit = onCancelEdit,
@@ -359,26 +361,42 @@ private fun RestDurationsEditorRow(
 ) {
     var restSetsText by remember(activity.activityId) { mutableStateOf(activity.restBetweenSetsSeconds.toString()) }
     var restRepsText by remember(activity.activityId) { mutableStateOf(activity.restBetweenRepsSeconds.toString()) }
-    Row(horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm)) {
+    var restAfterText by remember(activity.activityId) {
+        mutableStateOf(activity.restAfterExerciseSeconds.toString())
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm)) {
+            OutlinedTextField(
+                value = restSetsText,
+                onValueChange = { raw ->
+                    restSetsText = raw.filter { it.isDigit() }
+                    onUpdate(activity.copy(restBetweenSetsSeconds = restSetsText.toIntOrNull() ?: 0))
+                },
+                label = { Text("Descanso series (s)") },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+            OutlinedTextField(
+                value = restRepsText,
+                onValueChange = { raw ->
+                    restRepsText = raw.filter { it.isDigit() }
+                    onUpdate(activity.copy(restBetweenRepsSeconds = restRepsText.toIntOrNull() ?: 0))
+                },
+                label = { Text("Descanso reps (s)") },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+        }
         OutlinedTextField(
-            value = restSetsText,
+            value = restAfterText,
             onValueChange = { raw ->
-                restSetsText = raw.filter { it.isDigit() }
-                onUpdate(activity.copy(restBetweenSetsSeconds = restSetsText.toIntOrNull() ?: 0))
+                restAfterText = raw.filter { it.isDigit() }
+                onUpdate(activity.copy(restAfterExerciseSeconds = restAfterText.toIntOrNull() ?: 0))
             },
-            label = { Text("Descanso series (s)") },
-            modifier = Modifier.weight(1f),
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        )
-        OutlinedTextField(
-            value = restRepsText,
-            onValueChange = { raw ->
-                restRepsText = raw.filter { it.isDigit() }
-                onUpdate(activity.copy(restBetweenRepsSeconds = restRepsText.toIntOrNull() ?: 0))
-            },
-            label = { Text("Descanso reps (s)") },
-            modifier = Modifier.weight(1f),
+            label = { Text("Descanso al terminar ejercicio (s)") },
+            modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         )

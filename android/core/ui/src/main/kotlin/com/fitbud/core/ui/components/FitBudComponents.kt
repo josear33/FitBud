@@ -7,9 +7,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -39,18 +42,54 @@ import com.fitbud.core.ui.theme.tabular
 import kotlin.math.roundToInt
 
 @Composable
+fun SciFiHudBackground(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Box(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surface),
+        content = content,
+    )
+}
+
+@Composable
+fun HudPanel(
+    modifier: Modifier = Modifier,
+    accentColor: Color = MaterialTheme.colorScheme.outlineVariant,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val shape = RoundedCornerShape(16.dp)
+    Surface(
+        modifier = modifier.fillMaxWidth().border(1.dp, accentColor, shape),
+        shape = shape,
+        color = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            modifier = Modifier.padding(FitBudDimens.SpaceLg),
+            verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
+            content = content,
+        )
+    }
+}
+
+@Composable
 fun ConnectivityStatusPill(
     label: String,
     connected: Boolean,
-    accentColor: Color = FitBudColors.PrimaryEmerald,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
     modifier: Modifier = Modifier,
 ) {
-    val dotColor = if (connected) accentColor else FitBudColors.ZoneBelowMuted
+    val dotColor = if (connected) accentColor else MaterialTheme.colorScheme.outline
+    val borderColor =
+        if (connected) accentColor.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant
+    val shape = RoundedCornerShape(FitBudDimens.CornerFull)
     Surface(
-        modifier = modifier.semantics { contentDescription = label },
-        shape = RoundedCornerShape(FitBudDimens.CornerFull),
-        color = FitBudColors.SurfaceElevatedDark,
-        tonalElevation = 2.dp,
+        modifier = modifier.border(1.dp, borderColor, shape).semantics { contentDescription = label },
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = FitBudDimens.SpaceMd, vertical = FitBudDimens.SpaceSm),
@@ -112,22 +151,23 @@ fun MetricReadoutCard(
     label: String,
     value: String,
     unit: String = "",
-    containerColor: Color = FitBudColors.SurfaceDark,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
     modifier: Modifier = Modifier,
 ) {
+    val shape = RoundedCornerShape(16.dp)
     Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(FitBudDimens.CornerMd),
+        modifier = modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
+        shape = shape,
         color = containerColor,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = FitBudDimens.SpaceMd, vertical = FitBudDimens.SpaceSm),
+            modifier = Modifier.padding(horizontal = FitBudDimens.SpaceMd, vertical = FitBudDimens.SpaceMd),
             verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXxs),
         ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                color = FitBudColors.TextSecondaryDark,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
             )
             Row(
@@ -138,13 +178,13 @@ fun MetricReadoutCard(
                     text = value,
                     style = MaterialTheme.typography.titleLarge.tabular(),
                     fontWeight = FontWeight.Bold,
-                    color = FitBudColors.TextPrimaryDark,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 if (unit.isNotEmpty()) {
                     Text(
                         text = unit,
                         style = MaterialTheme.typography.labelMedium,
-                        color = FitBudColors.TextSecondaryDark,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -200,6 +240,7 @@ fun ActiveSessionMiniBanner(
     onResumeClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val bannerShape = RoundedCornerShape(16.dp)
     Surface(
         modifier =
             modifier
@@ -207,9 +248,9 @@ fun ActiveSessionMiniBanner(
                 .heightIn(min = FitBudDimens.TouchMin)
                 .clickable(onClick = onResumeClick)
                 .semantics { contentDescription = "Reanudar sesión activa $title" },
-        color = FitBudColors.SurfaceElevatedDark,
-        shape = RoundedCornerShape(FitBudDimens.CornerMd),
-        tonalElevation = 4.dp,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        shape = bannerShape,
+        tonalElevation = 2.dp,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = FitBudDimens.SpaceLg, vertical = FitBudDimens.SpaceSm),
@@ -220,21 +261,21 @@ fun ActiveSessionMiniBanner(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = FitBudColors.PrimaryEmerald,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = "$elapsedText · $liveMetricText",
                     style = MaterialTheme.typography.bodyMedium.tabular(),
-                    color = FitBudColors.TextSecondaryDark,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
                     maxLines = 1,
                 )
             }
             Text(
                 text = "Abrir →",
                 style = MaterialTheme.typography.labelLarge,
-                color = FitBudColors.PrimaryEmerald,
+                color = MaterialTheme.colorScheme.primary,
             )
         }
     }

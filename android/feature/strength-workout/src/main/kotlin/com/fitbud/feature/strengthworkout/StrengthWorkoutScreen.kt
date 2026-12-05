@@ -1,9 +1,10 @@
-@file:Suppress("MagicNumber", "TooManyFunctions")
+@file:Suppress("MagicNumber", "TooManyFunctions", "LongMethod", "CyclomaticComplexMethod")
 
 package com.fitbud.feature.strengthworkout
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,10 +15,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -48,6 +52,7 @@ import com.fitbud.core.data.db.StrengthSetLogEntity
 import com.fitbud.core.domain.model.MeasurementUnitSystem
 import com.fitbud.core.domain.model.UnitConverters
 import com.fitbud.core.domain.programs.QuickStrengthDefaults
+import com.fitbud.core.domain.strength.EquipmentType
 import com.fitbud.core.domain.strength.ExerciseDefinition
 import com.fitbud.core.domain.strength.MuscleGroup
 import com.fitbud.core.domain.strength.RestTimerState
@@ -85,7 +90,14 @@ fun StrengthWorkoutScreen(
     val exerciseNames = state.catalog.associate { it.exerciseId to it.name }
     var showCancelDialog by remember { mutableStateOf(false) }
 
-    Box(modifier = modifier.fillMaxSize().background(FitBudColors.BackgroundDark)) {
+    Box(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(FitBudColors.BackgroundDark)
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+    ) {
         Column(modifier = Modifier.fillMaxSize()) {
             FitBudTopBar(
                 title = state.customSessionTitle ?: state.activeRoutine?.name ?: "Entreno de fuerza",
@@ -596,12 +608,15 @@ fun ExerciseCatalogSection(
     allStrengthSets: List<StrengthSetLogEntity> = emptyList(),
     onQueryChange: (String) -> Unit = {},
     onSelectMuscle: (MuscleGroup?) -> Unit = {},
+    onSelectEquipment: (EquipmentType?) -> Unit = {},
     onQuickStartExercise: (ExerciseDefinition) -> Unit = {},
     onAddExerciseToPlan: (ExerciseDefinition) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val highlightMuscles =
-        listOf(null, MuscleGroup.CHEST, MuscleGroup.LATS, MuscleGroup.QUADRICEPS, MuscleGroup.BICEPS)
+    val muscleOptions: List<MuscleGroup?> =
+        listOf(null) + MuscleGroup.entries.filterNot { it == MuscleGroup.CARDIO }
+    val equipmentOptions: List<EquipmentType?> =
+        listOf(null) + EquipmentType.entries.filterNot { it == EquipmentType.OTHER }
     var inspectedExercise by remember { mutableStateOf<ExerciseDefinition?>(null) }
     val coordinator = remember { StrengthSessionCoordinator() }
 
@@ -613,20 +628,36 @@ fun ExerciseCatalogSection(
             value = state.searchQuery,
             onValueChange = onQueryChange,
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("Buscar ejercicio") },
+            label = { Text("Buscar ejercicio (${state.filteredCatalog.size})") },
             singleLine = true,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs)) {
-            highlightMuscles.forEach { muscle ->
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
+        ) {
+            muscleOptions.forEach { muscle ->
                 FilterChip(
                     selected = state.selectedMuscle == muscle,
                     onClick = { onSelectMuscle(muscle) },
                     modifier = Modifier.heightIn(min = FitBudDimens.TouchMin),
-                    label = { Text(muscle?.name?.lowercase()?.replace('_', ' ') ?: "Todos") },
+                    label = { Text(muscleLabel(muscle)) },
                 )
             }
         }
-        state.filteredCatalog.take(16).forEach { exercise ->
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
+        ) {
+            equipmentOptions.forEach { eq ->
+                FilterChip(
+                    selected = state.selectedEquipment == eq,
+                    onClick = { onSelectEquipment(eq) },
+                    modifier = Modifier.heightIn(min = FitBudDimens.TouchMin),
+                    label = { Text(equipmentLabel(eq)) },
+                )
+            }
+        }
+        state.filteredCatalog.take(50).forEach { exercise ->
             ExerciseCatalogRow(
                 exercise = exercise,
                 onInspect = { inspectedExercise = exercise },
@@ -815,3 +846,42 @@ private fun ExerciseThreeMonthStatsBox(
 
 private fun formatNumeric(value: Double): String =
     if (value % 1.0 == 0.0) value.toInt().toString() else String.format(Locale.US, "%.1f", value)
+
+private fun muscleLabel(muscle: MuscleGroup?): String =
+    when (muscle) {
+        null -> "Todos"
+        MuscleGroup.CHEST -> "Pecho"
+        MuscleGroup.UPPER_BACK -> "Espalda alta"
+        MuscleGroup.LATS -> "Dorsales"
+        MuscleGroup.LOWER_BACK -> "Lumbar"
+        MuscleGroup.SHOULDERS -> "Hombros"
+        MuscleGroup.BICEPS -> "Bíceps"
+        MuscleGroup.TRICEPS -> "Tríceps"
+        MuscleGroup.FOREARMS -> "Antebrazos"
+        MuscleGroup.QUADRICEPS -> "Cuádriceps"
+        MuscleGroup.HAMSTRINGS -> "Isquios"
+        MuscleGroup.GLUTES -> "Glúteos"
+        MuscleGroup.CALVES -> "Gemelos"
+        MuscleGroup.ADDUCTORS -> "Aductores"
+        MuscleGroup.ABDUCTORS -> "Abductores"
+        MuscleGroup.CORE -> "Core"
+        MuscleGroup.FULL_BODY -> "Full Body"
+        MuscleGroup.CARDIO -> "Cardio"
+    }
+
+private fun equipmentLabel(equipment: EquipmentType?): String =
+    when (equipment) {
+        null -> "Todo equipo"
+        EquipmentType.BARBELL -> "Barra"
+        EquipmentType.DUMBBELL -> "Mancuernas"
+        EquipmentType.MACHINE -> "Máquina"
+        EquipmentType.CABLE -> "Polea"
+        EquipmentType.BODYWEIGHT -> "Peso corporal"
+        EquipmentType.KETTLEBELL -> "Kettlebell"
+        EquipmentType.RESISTANCE_BAND -> "Banda elástica"
+        EquipmentType.SMITH_MACHINE -> "Multipower"
+        EquipmentType.EZ_BAR -> "Barra Z"
+        EquipmentType.PLATE -> "Discos"
+        EquipmentType.BENCH -> "Banco"
+        EquipmentType.OTHER -> "Otros"
+    }

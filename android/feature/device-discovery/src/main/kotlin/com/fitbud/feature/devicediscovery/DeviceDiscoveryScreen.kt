@@ -1,10 +1,8 @@
-@file:Suppress("MagicNumber")
+@file:Suppress("MagicNumber", "LongMethod")
 
 package com.fitbud.feature.devicediscovery
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,25 +14,23 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import com.fitbud.core.domain.model.DeviceCategory
 import com.fitbud.core.domain.model.DeviceConnectionState
 import com.fitbud.core.domain.model.DeviceId
-import com.fitbud.core.domain.model.HeartRateZone
 import com.fitbud.core.ui.components.ConnectivityStatusPill
 import com.fitbud.core.ui.components.FitBudTopBar
+import com.fitbud.core.ui.icons.FitBudIcons
 import com.fitbud.core.ui.theme.FitBudColors
 import com.fitbud.core.ui.theme.FitBudDimens
-import com.fitbud.core.ui.theme.colorForHeartRateZone
 import com.fitbud.core.ui.theme.tabular
 
 @Composable
@@ -44,7 +40,9 @@ fun DeviceDiscoveryScreen(
     onConnectDevice: (DeviceId) -> Unit = {},
     onDisconnectDevice: (DeviceId) -> Unit = {},
     onToggleFavorite: (DeviceId) -> Unit = {},
-    onPreferencesChange: (WeightUnit, Boolean) -> Unit = { _, _ -> },
+    onReconnectKnownDevice: (KnownDeviceUiItem) -> Unit = {},
+    onRemoveKnownDevice: (String) -> Unit = {},
+    onSendBleLogsEmail: () -> Unit = {},
     onHomeClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -55,7 +53,14 @@ fun DeviceDiscoveryScreen(
                 .padding(horizontal = FitBudDimens.SpaceLg, vertical = FitBudDimens.SpaceMd),
         verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceMd),
     ) {
-        item { DeviceHeaderRow(state.isScanning, onToggleScan, onHomeClick) }
+        item {
+            DeviceHeaderRow(
+                isScanning = state.isScanning,
+                cooldownSeconds = state.scanCooldownSecondsRemaining,
+                onToggleScan = onToggleScan,
+                onHomeClick = onHomeClick,
+            )
+        }
 
         if (state.errorMessage != null || !state.bluetoothEnabled) {
             item { PermissionOrAdapterBanner(state.errorMessage ?: "Bluetooth desactivado") }
@@ -64,6 +69,39 @@ fun DeviceDiscoveryScreen(
         if (state.watchMissingAppHint) {
             item {
                 PermissionOrAdapterBanner("Pixel Watch detectado sin app FitBud instalada en Wear OS.")
+            }
+        }
+
+        item {
+            Text(
+                text = "Dispositivos Habituales",
+                style = MaterialTheme.typography.titleMedium,
+                color = FitBudColors.TextPrimaryDark,
+            )
+        }
+
+        if (state.knownDevices.isEmpty()) {
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(FitBudDimens.CornerMd),
+                    color = FitBudColors.SurfaceDark,
+                ) {
+                    Text(
+                        text = "Aún no hay máquinas o wearables guardados. Escanea y conéctate para recordarlos aquí.",
+                        modifier = Modifier.padding(FitBudDimens.SpaceMd),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = FitBudColors.TextSecondaryDark,
+                    )
+                }
+            }
+        } else {
+            items(state.knownDevices, key = { "known_${it.deviceKey}" }) { known ->
+                KnownDeviceRowCard(
+                    device = known,
+                    onReconnect = { onReconnectKnownDevice(known) },
+                    onRemove = { onRemoveKnownDevice(known.deviceKey) },
+                )
             }
         }
 
@@ -84,13 +122,39 @@ fun DeviceDiscoveryScreen(
             )
         }
 
-        item { PhysiologyProfileCard(state) }
         item {
-            GlobalPreferencesCard(
-                weightUnit = state.weightUnit,
-                autoPauseEnabled = state.autoPauseEnabled,
-                onPreferencesChange = onPreferencesChange,
+            BleDiagnosticsLogCard(onSendEmail = onSendBleLogsEmail)
+        }
+    }
+}
+
+@Composable
+private fun BleDiagnosticsLogCard(onSendEmail: () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(FitBudDimens.CornerLg),
+        color = FitBudColors.SurfaceDark,
+    ) {
+        Column(
+            modifier = Modifier.padding(FitBudDimens.SpaceLg),
+            verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
+        ) {
+            Text(
+                text = "Diagnóstico Bluetooth",
+                style = MaterialTheme.typography.titleMedium,
+                color = FitBudColors.TextPrimaryDark,
             )
+            Text(
+                text = "Registra en tiempo real únicamente las tramas y comandos BLE en un fichero.",
+                style = MaterialTheme.typography.bodySmall,
+                color = FitBudColors.TextSecondaryDark,
+            )
+            OutlinedButton(
+                onClick = onSendEmail,
+                modifier = Modifier.fillMaxWidth().heightIn(min = FitBudDimens.TouchMin),
+            ) {
+                Text("Enviar logs BLE por correo")
+            }
         }
     }
 }
@@ -98,12 +162,22 @@ fun DeviceDiscoveryScreen(
 @Composable
 private fun DeviceHeaderRow(
     isScanning: Boolean,
+    cooldownSeconds: Int,
     onToggleScan: () -> Unit,
     onHomeClick: () -> Unit,
 ) {
+    val scanDisabled = isScanning || cooldownSeconds > 0
+    val buttonLabel =
+        when {
+            isScanning && cooldownSeconds > 0 -> "Escaneando (${cooldownSeconds}s)"
+            isScanning -> "Escaneando..."
+            cooldownSeconds > 0 -> "Espera (${cooldownSeconds}s)"
+            else -> "Escanear"
+        }
     FitBudTopBar(title = "Dispositivos", onHomeClick = onHomeClick) {
         Button(
             onClick = onToggleScan,
+            enabled = !scanDisabled,
             modifier = Modifier.heightIn(min = FitBudDimens.TouchMin),
             colors =
                 ButtonDefaults.buttonColors(
@@ -111,7 +185,63 @@ private fun DeviceHeaderRow(
                     contentColor = FitBudColors.BackgroundDark,
                 ),
         ) {
-            Text(text = if (isScanning) "Detener" else "Escanear")
+            Text(text = buttonLabel)
+        }
+    }
+}
+
+@Composable
+private fun KnownDeviceRowCard(
+    device: KnownDeviceUiItem,
+    onReconnect: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val icon =
+        when (device.category) {
+            DeviceCategory.WEARABLE_SMARTWATCH,
+            DeviceCategory.WEARABLE_SMART_BAND,
+            -> FitBudIcons.Devices
+            else -> FitBudIcons.Train
+        }
+    val statusColor = if (device.isConnected) FitBudColors.PrimaryEmerald else FitBudColors.TextSecondaryDark
+    val statusLabel = if (device.isConnected) "Conectado" else "Desconectado"
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(FitBudDimens.CornerLg),
+        color = FitBudColors.SurfaceDark,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(FitBudDimens.SpaceMd),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(imageVector = icon, contentDescription = null, tint = statusColor)
+                Column(verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs)) {
+                    Text(
+                        text = device.displayName,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = FitBudColors.TextPrimaryDark,
+                    )
+                    Text(
+                        text = "${categoryLabel(device.category)} · $statusLabel",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = statusColor,
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs)) {
+                if (!device.isConnected) {
+                    OutlinedButton(onClick = onReconnect) { Text("Conectar") }
+                }
+                TextButton(onClick = onRemove) {
+                    Text("Quitar", color = FitBudColors.TextSecondaryDark)
+                }
+            }
         }
     }
 }
@@ -187,121 +317,17 @@ private fun DeviceRowCard(
     }
 }
 
-@Composable
-private fun PhysiologyProfileCard(state: DeviceDiscoveryUiState) {
-    val weightText = state.profile.weightKg?.let { "$it kg" } ?: "-- kg"
-    val estimatedTag = if (state.effectiveMaxHeartRate.isEstimated) "Tanaka" else "Manual"
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(FitBudDimens.CornerMd),
-        color = FitBudColors.SurfaceDark,
-    ) {
-        Column(
-            modifier = Modifier.padding(FitBudDimens.SpaceLg),
-            verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
-        ) {
-            Text(
-                text = "Perfil Fisiológico",
-                style = MaterialTheme.typography.titleMedium,
-                color = FitBudColors.TextPrimaryDark,
-            )
-            Text(
-                text = "FC máx ($estimatedTag): ${state.effectiveMaxHeartRate.bpm} bpm · Peso: $weightText",
-                style = MaterialTheme.typography.bodyLarge.tabular(),
-                fontWeight = FontWeight.SemiBold,
-                color = FitBudColors.PrimaryEmerald,
-            )
-            HeartRateZonesLegendRow()
-        }
+private fun categoryLabel(category: DeviceCategory): String =
+    when (category) {
+        DeviceCategory.FITNESS_MACHINE_ROWER -> "Máquina de remo"
+        DeviceCategory.FITNESS_MACHINE_TREADMILL -> "Cinta de correr"
+        DeviceCategory.FITNESS_MACHINE_INDOOR_BIKE -> "Bicicleta estática"
+        DeviceCategory.FITNESS_MACHINE_ELLIPTICAL -> "Elíptica"
+        DeviceCategory.WEARABLE_SMARTWATCH -> "Smartwatch"
+        DeviceCategory.WEARABLE_SMART_BAND -> "Smart Band"
+        DeviceCategory.SENSOR_HEART_RATE_STRAP -> "Banda FC"
+        DeviceCategory.SENSOR_CADENCE_POWER -> "Sensor cadencia/potencia"
     }
-}
-
-@Composable
-private fun HeartRateZonesLegendRow() {
-    val zoneItems =
-        listOf(
-            HeartRateZone.Z1 to "Z1 Azul",
-            HeartRateZone.Z2 to "Z2 Verde",
-            HeartRateZone.Z3 to "Z3 Ámbar",
-            HeartRateZone.Z4 to "Z4 Naranja",
-            HeartRateZone.Z5 to "Z5 Coral",
-        )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
-    ) {
-        zoneItems.forEach { (zone, caption) ->
-            val color = colorForHeartRateZone(zone)
-            Box(
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(FitBudDimens.CornerSm))
-                        .background(color.copy(alpha = 0.2f))
-                        .padding(vertical = FitBudDimens.SpaceXs),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = caption,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = color,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun GlobalPreferencesCard(
-    weightUnit: WeightUnit,
-    autoPauseEnabled: Boolean,
-    onPreferencesChange: (WeightUnit, Boolean) -> Unit,
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(FitBudDimens.CornerMd),
-        color = FitBudColors.SurfaceDark,
-    ) {
-        Column(
-            modifier = Modifier.padding(FitBudDimens.SpaceLg),
-            verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = "Unidad de fuerza (${weightUnit.name.lowercase()})",
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                OutlinedButton(
-                    onClick = {
-                        val next = if (weightUnit == WeightUnit.KG) WeightUnit.LB else WeightUnit.KG
-                        onPreferencesChange(next, autoPauseEnabled)
-                    },
-                    modifier = Modifier.heightIn(min = FitBudDimens.TouchMin),
-                ) {
-                    Text(text = if (weightUnit == WeightUnit.KG) "Cambiar a lb" else "Cambiar a kg")
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = "Auto-pausa en máquina",
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                Switch(
-                    checked = autoPauseEnabled,
-                    onCheckedChange = { enabled -> onPreferencesChange(weightUnit, enabled) },
-                )
-            }
-        }
-    }
-}
 
 private fun buildDeviceSubtitle(device: DiscoveredDevice): String {
     val typeText =

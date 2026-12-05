@@ -135,9 +135,10 @@ class OfflineExerciseCatalog private constructor() {
         fun defaultExercises(): List<ExerciseDefinition> =
             chestExercises() +
                 backExercises() +
+                lowerBackAndCoreExercises() +
                 shoulderAndArmExercises() +
                 quadAndHamstringExercises() +
-                gluteCalfAndCoreExercises()
+                gluteCalfAndFunctionalExercises()
 
         private fun chestExercises(): List<ExerciseDefinition> =
             listOf(
@@ -172,6 +173,14 @@ class OfflineExerciseCatalog private constructor() {
                     equipment = EquipmentType.BODYWEIGHT,
                     tracking = ExerciseTrackingType.BODYWEIGHT_REPS,
                     instructions = "Cuerpo en línea recta con core activo; baja hasta rozar el suelo y empuja fuerte.",
+                    secondary = setOf(MuscleGroup.TRICEPS, MuscleGroup.SHOULDERS),
+                ),
+                ex(
+                    id = "ex_machine_chest_press",
+                    name = "Machine Chest Press",
+                    primary = MuscleGroup.CHEST,
+                    equipment = EquipmentType.MACHINE,
+                    instructions = "Ajusta el asiento a la altura media del pecho y empuja con hombros atrás.",
                     secondary = setOf(MuscleGroup.TRICEPS, MuscleGroup.SHOULDERS),
                 ),
             )
@@ -220,6 +229,102 @@ class OfflineExerciseCatalog private constructor() {
                     instructions = "Pecho erguido y tira del agarre hacia el abdomen juntando escápulas al final.",
                     secondary = setOf(MuscleGroup.LATS, MuscleGroup.BICEPS),
                 ),
+                ex(
+                    id = "ex_db_chest_supported_row",
+                    name = "Bench Chest-Supported Row",
+                    primary = MuscleGroup.UPPER_BACK,
+                    equipment = EquipmentType.BENCH,
+                    instructions =
+                        "Apoya el pecho en banco inclinado y rema con mancuernas llevando codos a la cadera.",
+                    secondary = setOf(MuscleGroup.LATS, MuscleGroup.BICEPS),
+                ),
+                ex(
+                    id = "ex_single_arm_db_row",
+                    name = "Single-Arm Dumbbell Row",
+                    primary = MuscleGroup.LATS,
+                    equipment = EquipmentType.DUMBBELL,
+                    instructions =
+                        "Apoya mano y rodilla en banco; tracciona la mancuerna hacia la cadera sin rotar torso.",
+                    secondary = setOf(MuscleGroup.UPPER_BACK, MuscleGroup.BICEPS),
+                ),
+                ex(
+                    id = "ex_band_pull_apart",
+                    name = "Band Pull-Apart",
+                    primary = MuscleGroup.UPPER_BACK,
+                    equipment = EquipmentType.RESISTANCE_BAND,
+                    tracking = ExerciseTrackingType.BODYWEIGHT_REPS,
+                    instructions =
+                        "Brazos extendidos al frente; abre la banda hasta tocar el pecho juntando escápulas.",
+                    secondary = setOf(MuscleGroup.SHOULDERS),
+                ),
+            )
+
+        private fun lowerBackAndCoreExercises(): List<ExerciseDefinition> =
+            listOf(
+                ex(
+                    id = "ex_back_extension_bench",
+                    name = "Weighted Back Extension",
+                    primary = MuscleGroup.LOWER_BACK,
+                    equipment = EquipmentType.BENCH,
+                    instructions = "Sujeta un disco al pecho en banco lumbar y extiende hasta alinear torso y cadera.",
+                    secondary = setOf(MuscleGroup.GLUTES, MuscleGroup.HAMSTRINGS),
+                ),
+                ex(
+                    id = "ex_barbell_good_morning",
+                    name = "Barbell Good Morning",
+                    primary = MuscleGroup.LOWER_BACK,
+                    equipment = EquipmentType.BARBELL,
+                    instructions = "Barra en trapecio, rodillas semiflexionadas y bisagra de cadera controlada.",
+                    secondary = setOf(MuscleGroup.HAMSTRINGS, MuscleGroup.GLUTES),
+                ),
+                ex(
+                    id = "ex_superman_hold",
+                    name = "Superman Hold",
+                    primary = MuscleGroup.LOWER_BACK,
+                    equipment = EquipmentType.BODYWEIGHT,
+                    tracking = ExerciseTrackingType.DURATION,
+                    instructions = "Tumbado boca abajo, eleva pecho y piernas suavemente manteniendo cuello neutro.",
+                    secondary = setOf(MuscleGroup.GLUTES),
+                ),
+                ex(
+                    id = "ex_kb_deadlift",
+                    name = "Kettlebell Deadlift",
+                    primary = MuscleGroup.LOWER_BACK,
+                    equipment = EquipmentType.KETTLEBELL,
+                    instructions = "Pesa entre pies, espalda neutra y empuja el suelo extendiendo cadera arriba.",
+                    secondary = setOf(MuscleGroup.GLUTES, MuscleGroup.HAMSTRINGS),
+                ),
+                ex(
+                    id = "ex_plank",
+                    name = "Plank",
+                    primary = MuscleGroup.CORE,
+                    equipment = EquipmentType.BODYWEIGHT,
+                    tracking = ExerciseTrackingType.DURATION,
+                    instructions = "Antebrazos bajo hombros, glúteos y abdomen apretados sin arquear lumbar.",
+                ),
+                ex(
+                    id = "ex_weighted_plank",
+                    name = "Weighted Plank",
+                    primary = MuscleGroup.CORE,
+                    equipment = EquipmentType.PLATE,
+                    tracking = ExerciseTrackingType.WEIGHT_DURATION,
+                    instructions = "Mantén columna neutra con disco estable sobre zona alta de espalda y glúteos.",
+                ),
+                ex(
+                    id = "ex_cable_woodchopper",
+                    name = "Cable Woodchopper",
+                    primary = MuscleGroup.CORE,
+                    equipment = EquipmentType.CABLE,
+                    instructions = "Rota el torso desde caderas con brazos firmes manteniendo abdomen en tensión.",
+                ),
+                ex(
+                    id = "ex_ab_wheel_rollout",
+                    name = "Ab Wheel Rollout",
+                    primary = MuscleGroup.CORE,
+                    equipment = EquipmentType.OTHER,
+                    tracking = ExerciseTrackingType.BODYWEIGHT_REPS,
+                    instructions = "Rueda hacia adelante manteniendo pelvis neutra y regresa contrayendo el core.",
+                ),
             )
 
         private fun shoulderAndArmExercises(): List<ExerciseDefinition> =
@@ -241,6 +346,31 @@ class OfflineExerciseCatalog private constructor() {
                         "Eleva los brazos hacia los lados hasta la altura de los hombros sin encoger trapecio.",
                 ),
                 ex(
+                    id = "ex_cable_face_pull",
+                    name = "Cable Face Pull",
+                    primary = MuscleGroup.SHOULDERS,
+                    equipment = EquipmentType.CABLE,
+                    instructions = "Polea a altura facial; tira de la cuerda hacia las orejas con codos altos.",
+                    secondary = setOf(MuscleGroup.UPPER_BACK),
+                ),
+                ex(
+                    id = "ex_band_shoulder_press",
+                    name = "Resistance Band Overhead Press",
+                    primary = MuscleGroup.SHOULDERS,
+                    equipment = EquipmentType.RESISTANCE_BAND,
+                    tracking = ExerciseTrackingType.BODYWEIGHT_REPS,
+                    instructions = "Pisa la banda y empuja ambos brazos arriba manteniendo costillas cerradas.",
+                    secondary = setOf(MuscleGroup.TRICEPS),
+                ),
+                ex(
+                    id = "ex_machine_shoulder_press",
+                    name = "Machine Shoulder Press",
+                    primary = MuscleGroup.SHOULDERS,
+                    equipment = EquipmentType.MACHINE,
+                    instructions = "Espalda apoyada en el respaldo; empuja verticalmente sin bloquear codos.",
+                    secondary = setOf(MuscleGroup.TRICEPS),
+                ),
+                ex(
                     id = "ex_ez_bar_curl",
                     name = "EZ-Bar Bicep Curl",
                     primary = MuscleGroup.BICEPS,
@@ -254,6 +384,23 @@ class OfflineExerciseCatalog private constructor() {
                     primary = MuscleGroup.BICEPS,
                     equipment = EquipmentType.DUMBBELL,
                     instructions = "Agarre neutro durante todo el recorrido manteniendo muñecas alineadas.",
+                    secondary = setOf(MuscleGroup.FOREARMS),
+                ),
+                ex(
+                    id = "ex_cable_bicep_curl",
+                    name = "Cable Rope Bicep Curl",
+                    primary = MuscleGroup.BICEPS,
+                    equipment = EquipmentType.CABLE,
+                    instructions = "Tensión continua en polea baja; flexiona codos y aprieta arriba 1 segundo.",
+                    secondary = setOf(MuscleGroup.FOREARMS),
+                ),
+                ex(
+                    id = "ex_band_bicep_curl",
+                    name = "Resistance Band Bicep Curl",
+                    primary = MuscleGroup.BICEPS,
+                    equipment = EquipmentType.RESISTANCE_BAND,
+                    tracking = ExerciseTrackingType.BODYWEIGHT_REPS,
+                    instructions = "Pisa la banda elástica y flexiona codos controlando la fase excéntrica.",
                     secondary = setOf(MuscleGroup.FOREARMS),
                 ),
                 ex(
@@ -271,6 +418,22 @@ class OfflineExerciseCatalog private constructor() {
                     tracking = ExerciseTrackingType.WEIGHTED_BODYWEIGHT,
                     instructions = "Baja hasta 90° en codos con hombros estables hacia atrás y extiende arriba.",
                     secondary = setOf(MuscleGroup.CHEST, MuscleGroup.SHOULDERS),
+                ),
+                ex(
+                    id = "ex_bench_tricep_dip",
+                    name = "Bench Tricep Dip",
+                    primary = MuscleGroup.TRICEPS,
+                    equipment = EquipmentType.BENCH,
+                    tracking = ExerciseTrackingType.BODYWEIGHT_REPS,
+                    instructions = "Manos en el borde del banco, baja verticalmente rozando el apoyo y extiende.",
+                    secondary = setOf(MuscleGroup.SHOULDERS),
+                ),
+                ex(
+                    id = "ex_db_overhead_tricep",
+                    name = "Dumbbell Overhead Tricep Extension",
+                    primary = MuscleGroup.TRICEPS,
+                    equipment = EquipmentType.DUMBBELL,
+                    instructions = "Codos apuntando al frente sobre la cabeza; baja tras nuca y extiende.",
                 ),
             )
 
@@ -323,9 +486,33 @@ class OfflineExerciseCatalog private constructor() {
                     instructions = "Sostén la pesa junto al pecho con codos abajo y desciende profundo con torso alto.",
                     secondary = setOf(MuscleGroup.GLUTES, MuscleGroup.CORE),
                 ),
+                ex(
+                    id = "ex_bulgarian_split_squat",
+                    name = "Bulgarian Split Squat",
+                    primary = MuscleGroup.QUADRICEPS,
+                    equipment = EquipmentType.BENCH,
+                    instructions = "Empeine trasero en banco; desciende verticalmente cargando la pierna delantera.",
+                    secondary = setOf(MuscleGroup.GLUTES),
+                ),
+                ex(
+                    id = "ex_kb_single_leg_rdl",
+                    name = "Kettlebell Single-Leg RDL",
+                    primary = MuscleGroup.HAMSTRINGS,
+                    equipment = EquipmentType.KETTLEBELL,
+                    instructions = "Bisagra a una pierna manteniendo cadera cuadrada y espalda neutra.",
+                    secondary = setOf(MuscleGroup.GLUTES, MuscleGroup.CORE),
+                ),
+                ex(
+                    id = "ex_band_leg_curl",
+                    name = "Resistance Band Leg Curl",
+                    primary = MuscleGroup.HAMSTRINGS,
+                    equipment = EquipmentType.RESISTANCE_BAND,
+                    tracking = ExerciseTrackingType.BODYWEIGHT_REPS,
+                    instructions = "Ancla la banda baja y flexiona rodilla llevando talón hacia el glúteo.",
+                ),
             )
 
-        private fun gluteCalfAndCoreExercises(): List<ExerciseDefinition> =
+        private fun gluteCalfAndFunctionalExercises(): List<ExerciseDefinition> =
             listOf(
                 ex(
                     id = "ex_hip_thrust",
@@ -334,6 +521,23 @@ class OfflineExerciseCatalog private constructor() {
                     equipment = EquipmentType.BARBELL,
                     instructions = "Escápulas en banco; empuja desde talones logrando retroversión pélvica arriba.",
                     secondary = setOf(MuscleGroup.HAMSTRINGS),
+                ),
+                ex(
+                    id = "ex_band_glute_bridge",
+                    name = "Resistance Band Glute Bridge",
+                    primary = MuscleGroup.GLUTES,
+                    equipment = EquipmentType.RESISTANCE_BAND,
+                    tracking = ExerciseTrackingType.BODYWEIGHT_REPS,
+                    instructions = "Banda sobre rodillas; eleva cadera apretando glúteos sin hiperextender lumbar.",
+                    secondary = setOf(MuscleGroup.HAMSTRINGS),
+                ),
+                ex(
+                    id = "ex_plate_step_up",
+                    name = "Weighted Bench Step-Up",
+                    primary = MuscleGroup.GLUTES,
+                    equipment = EquipmentType.PLATE,
+                    instructions = "Sube al banco impulsando con el talón de la pierna apoyada sujetando disco.",
+                    secondary = setOf(MuscleGroup.QUADRICEPS),
                 ),
                 ex(
                     id = "ex_standing_calf_raise",
@@ -363,32 +567,6 @@ class OfflineExerciseCatalog private constructor() {
                     equipment = EquipmentType.KETTLEBELL,
                     instructions = "Impulsa con extensión explosiva de cadera; los brazos solo guían la pesa.",
                     secondary = setOf(MuscleGroup.GLUTES, MuscleGroup.HAMSTRINGS),
-                ),
-                ex(
-                    id = "ex_band_pull_apart",
-                    name = "Band Pull-Apart",
-                    primary = MuscleGroup.UPPER_BACK,
-                    equipment = EquipmentType.RESISTANCE_BAND,
-                    tracking = ExerciseTrackingType.BODYWEIGHT_REPS,
-                    instructions =
-                        "Brazos extendidos al frente; abre la banda hasta tocar el pecho juntando escápulas.",
-                    secondary = setOf(MuscleGroup.SHOULDERS),
-                ),
-                ex(
-                    id = "ex_plank",
-                    name = "Plank",
-                    primary = MuscleGroup.CORE,
-                    equipment = EquipmentType.BODYWEIGHT,
-                    tracking = ExerciseTrackingType.DURATION,
-                    instructions = "Antebrazos bajo hombros, glúteos y abdomen apretados sin arquear lumbar.",
-                ),
-                ex(
-                    id = "ex_weighted_plank",
-                    name = "Weighted Plank",
-                    primary = MuscleGroup.CORE,
-                    equipment = EquipmentType.OTHER,
-                    tracking = ExerciseTrackingType.WEIGHT_DURATION,
-                    instructions = "Mantén columna neutra con disco estable sobre zona alta de espalda y glúteos.",
                 ),
                 ex(
                     id = "ex_farmers_walk",

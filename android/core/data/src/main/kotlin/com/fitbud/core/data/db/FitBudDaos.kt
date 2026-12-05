@@ -314,3 +314,15 @@ interface SyncOutboxDao {
         dispatchedAtUtcMillis: Long,
     )
 }
+
+@Dao
+interface KnownDeviceDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDevice(device: KnownDeviceEntity)
+
+    @Query("SELECT * FROM known_devices ORDER BY last_connected_utc_millis DESC")
+    fun observeAllDevices(): Flow<List<KnownDeviceEntity>>
+
+    @Query("DELETE FROM known_devices WHERE device_key = :deviceKey")
+    suspend fun deleteDevice(deviceKey: String)
+}

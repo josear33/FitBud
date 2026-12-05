@@ -35,6 +35,7 @@ data class StrengthWorkoutUiState(
     val activeRoutine: StrengthRoutine? = null,
     val entries: List<StrengthExerciseEntry> = emptyList(),
     val restBetweenRepsByEntryId: Map<String, Int> = emptyMap(),
+    val restAfterExerciseByEntryId: Map<String, Int> = emptyMap(),
     val previousByExerciseId: Map<String, List<PreviousSetRecord>> = emptyMap(),
     val historicalBestByExerciseId: Map<String, ExerciseHistoricalBest> = emptyMap(),
     val totalVolumeKg: Double = 0.0,

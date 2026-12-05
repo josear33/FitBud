@@ -1,5 +1,11 @@
 package com.fitbud.core.ble.proform
 
+data class BtInitStep(
+    val frame: ByteArray,
+    val waitForRxMs: Long,
+    val postDelayMs: Long,
+)
+
 sealed interface ProFormRxResult {
     data class TypeA(
         val cadenceSpm: Double,
@@ -107,6 +113,47 @@ object ProFormSportRlCodec {
     }
 
     fun pollSequence(): List<ByteArray> = POLL_FRAMES_HEX.map(::parseHex)
+
+    fun btInitSequence(): List<BtInitStep> =
+        BT_INIT_SPEC.map { (hex, waitRxMs) ->
+            BtInitStep(
+                frame = parseHex(hex),
+                waitForRxMs = waitRxMs,
+                postDelayMs = BT_INIT_POST_DELAY_MS,
+            )
+        }
+
+    private const val BT_INIT_POST_DELAY_MS = 400L
+    private const val BT_INIT_WAIT_RX_MS = 300L
+
+    private val BT_INIT_SPEC: List<Pair<String, Long>> =
+        listOf(
+            "FE 02 08 02" to 0L,
+            "FF 08 02 04 02 04 02 04 81 87 00 00 00 00 00 00 00 00 00 00" to 0L,
+            "FE 02 08 02" to 0L,
+            "FF 08 02 04 02 04 14 04 80 98 00 00 00 00 00 00 00 00 00 00" to 0L,
+            "FE 02 08 02" to 0L,
+            "FF 08 02 04 02 04 14 04 88 A0 00 00 00 00 00 00 00 00 00 00" to 0L,
+            "FE 02 0A 02" to 0L,
+            "FF 0A 02 04 02 06 02 06 82 00 00 8A 00 00 00 00 00 00 00 00" to 0L,
+            "FE 02 0A 02" to 0L,
+            "FF 0A 02 04 02 06 02 06 84 00 00 8C 00 00 00 00 00 00 00 00" to 0L,
+            "FE 02 08 02" to 0L,
+            "FF 08 02 04 02 04 02 04 95 9B 00 00 00 00 00 00 00 00 00 00" to 0L,
+            "FE 02 2C 04" to 0L,
+            "00 12 02 04 02 28 14 28 90 07 01 F2 F4 F4 F2 FE 08 00 1E 2A" to 0L,
+            "01 12 3C 4C 5A 66 90 88 A6 C2 E4 04 22 4E 98 B0 CE 1A 2C 7C" to 0L,
+            "FF 08 8A D6 20 98 02 00 00 00 00 00 00 00 00 00 00 00 00 00" to 0L,
+            "FE 02 17 03" to 0L,
+            "00 12 02 04 02 13 14 13 02 0C 00 00 00 00 00 00 00 00 00 00" to 0L,
+            "FF 05 00 80 01 00 B6 00 00 00 00 00 00 00 00 00 00 00 00 00" to 0L,
+            "FE 02 19 03" to 0L,
+            "00 12 02 04 02 15 14 15 02 0E 00 00 00 00 00 00 00 00 00 00" to 0L,
+            "FF 07 00 00 00 10 01 00 4A 00 00 00 00 00 00 00 00 00 00 00" to BT_INIT_WAIT_RX_MS,
+            "FE 02 19 03" to 0L,
+            "00 12 02 04 02 15 14 15 02 00 0F 00 10 00 C0 1C 4C 00 00 E0" to 0L,
+            "FF 07 00 00 00 10 00 08 6A 00 00 00 00 00 00 00 00 00 00 00" to 0L,
+        )
 
     private fun isTypeA(bytes: ByteArray): Boolean =
         u8(bytes, 0) == TYPE_A_HEADER_0 &&

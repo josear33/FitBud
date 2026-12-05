@@ -3,6 +3,7 @@ package com.fitbud.core.data.di
 import com.fitbud.core.data.db.ExerciseCatalogDao
 import com.fitbud.core.data.db.FitBudDatabase
 import com.fitbud.core.data.db.FitBudDatabaseFactory
+import com.fitbud.core.data.db.KnownDeviceDao
 import com.fitbud.core.data.db.MetricSampleDao
 import com.fitbud.core.data.db.SavedWorkoutPlanDao
 import com.fitbud.core.data.db.StrengthLogDao
@@ -46,4 +47,7 @@ object DataModule {
 
     @Provides
     fun provideSyncOutboxDao(db: FitBudDatabase): SyncOutboxDao = db.syncOutboxDao()
+
+    @Provides
+    fun provideKnownDeviceDao(db: FitBudDatabase): KnownDeviceDao = db.knownDeviceDao()
 }

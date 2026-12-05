@@ -20,6 +20,7 @@ sealed interface WorkoutPlanActivity {
         val exerciseId: String,
         val restBetweenSetsSeconds: Int = QuickStrengthDefaults.DEFAULT_REST_BETWEEN_SETS_SECONDS,
         val restBetweenRepsSeconds: Int = QuickStrengthDefaults.DEFAULT_REST_BETWEEN_REPS_SECONDS,
+        val restAfterExerciseSeconds: Int = QuickStrengthDefaults.DEFAULT_REST_AFTER_EXERCISE_SECONDS,
         val sets: List<PlannedStrengthSet>,
     ) : WorkoutPlanActivity
 
@@ -43,6 +44,7 @@ object QuickStrengthDefaults {
     const val DEFAULT_REPS = 12
     const val DEFAULT_REST_BETWEEN_SETS_SECONDS = 90
     const val DEFAULT_REST_BETWEEN_REPS_SECONDS = 0
+    const val DEFAULT_REST_AFTER_EXERCISE_SECONDS = 120
 
     fun defaultSets(idPrefix: String): List<PlannedStrengthSet> =
         (0 until DEFAULT_SETS).map { index ->

@@ -20,20 +20,32 @@ import com.fitbud.core.domain.model.HeartRateZone
  * Semantic FitBud palette aligned with UI-0001 (Default Dark athletic theme + Zone Z1–Z5).
  */
 object FitBudColors {
-    val BackgroundDark = Color(0xFF0D1117)
-    val SurfaceDark = Color(0xFF161B22)
-    val SurfaceElevatedDark = Color(0xFF21262D)
-    val BorderDark = Color(0xFF30363D)
-    val ScrimDark = Color(0xD90D1117)
+    val BackgroundDark = Color(0xFF0F1512)
+    val SurfaceDark = Color(0xFF1B211E)
+    val SurfaceElevatedDark = Color(0xFF252B28)
+    val BorderDark = Color(0xFF404943)
+    val HudBorderCyan = Color(0xFF404943)
+    val HudGlowCyan = Color(0xFF6CDBAE)
+    val ScrimDark = Color(0xD90F1512)
 
-    val BackgroundLight = Color(0xFFF6F8FA)
-    val SurfaceLight = Color(0xFFFFFFFF)
-    val SurfaceElevatedLight = Color(0xFFEAF0F6)
+    val BackgroundLight = Color(0xFFF5FBF6)
+    val SurfaceLight = Color(0xFFF5FBF6)
+    val SurfaceContainerLight = Color(0xFFE9EFEA)
+    val SurfaceElevatedLight = Color(0xFFE3E9E4)
 
-    val PrimaryEmerald = Color(0xFF10B981)
-    val SecondaryTeal = Color(0xFF14B8A6)
-    val TextPrimaryDark = Color(0xFFF0F6FC)
-    val TextSecondaryDark = Color(0xFF8B949E)
+    val PrimaryEmerald = Color(0xFF6CDBAE)
+    val PrimaryEmeraldLight = Color(0xFF006C4C)
+    val PrimaryContainerDark = Color(0xFF005138)
+    val PrimaryContainerLight = Color(0xFF89F8C7)
+    val OnPrimaryContainerLight = Color(0xFF002114)
+    val SecondaryContainerDark = Color(0xFF354B40)
+    val SecondaryContainerLight = Color(0xFFCFE9D9)
+    val OnSecondaryContainerLight = Color(0xFF092016)
+    val SecondaryTeal = Color(0xFF6CDBAE)
+    val TextPrimaryDark = Color(0xFFDEE4DF)
+    val TextSecondaryDark = Color(0xFFBFC9C2)
+    val TextPrimaryLight = Color(0xFF171D1A)
+    val TextSecondaryLight = Color(0xFF404943)
 
     val Zone1Blue = Color(0xFF60A5FA)
     val Zone2Emerald = Color(0xFF10B981)
@@ -79,34 +91,55 @@ class FitBudDimens private constructor() {
 private val FitBudDarkColorScheme =
     darkColorScheme(
         primary = FitBudColors.PrimaryEmerald,
-        onPrimary = FitBudColors.BackgroundDark,
+        onPrimary = Color(0xFF003826),
+        primaryContainer = FitBudColors.PrimaryContainerDark,
+        onPrimaryContainer = FitBudColors.PrimaryContainerLight,
         secondary = FitBudColors.SecondaryTeal,
-        onSecondary = FitBudColors.BackgroundDark,
+        onSecondary = Color(0xFF003826),
+        secondaryContainer = FitBudColors.SecondaryContainerDark,
+        onSecondaryContainer = FitBudColors.SecondaryContainerLight,
         background = FitBudColors.BackgroundDark,
         onBackground = FitBudColors.TextPrimaryDark,
-        surface = FitBudColors.SurfaceDark,
+        surface = FitBudColors.BackgroundDark,
         onSurface = FitBudColors.TextPrimaryDark,
         surfaceVariant = FitBudColors.SurfaceElevatedDark,
         onSurfaceVariant = FitBudColors.TextSecondaryDark,
-        outline = FitBudColors.BorderDark,
+        surfaceContainer = FitBudColors.SurfaceDark,
+        surfaceContainerHigh = FitBudColors.SurfaceElevatedDark,
+        outline = Color(0xFF89938D),
+        outlineVariant = FitBudColors.BorderDark,
         error = FitBudColors.FailureRed,
     )
 
 private val FitBudLightColorScheme =
     lightColorScheme(
-        primary = FitBudColors.PrimaryEmerald,
-        secondary = FitBudColors.SecondaryTeal,
+        primary = FitBudColors.PrimaryEmeraldLight,
+        onPrimary = Color.White,
+        primaryContainer = FitBudColors.PrimaryContainerLight,
+        onPrimaryContainer = FitBudColors.OnPrimaryContainerLight,
+        secondary = FitBudColors.PrimaryEmeraldLight,
+        onSecondary = Color.White,
+        secondaryContainer = FitBudColors.SecondaryContainerLight,
+        onSecondaryContainer = FitBudColors.OnSecondaryContainerLight,
         background = FitBudColors.BackgroundLight,
+        onBackground = FitBudColors.TextPrimaryLight,
         surface = FitBudColors.SurfaceLight,
+        onSurface = FitBudColors.TextPrimaryLight,
         surfaceVariant = FitBudColors.SurfaceElevatedLight,
+        onSurfaceVariant = FitBudColors.TextSecondaryLight,
+        surfaceContainer = FitBudColors.SurfaceContainerLight,
+        surfaceContainerHigh = FitBudColors.SurfaceElevatedLight,
+        outline = Color(0xFF707973),
+        outlineVariant = Color(0xFFBFC9C2),
         error = FitBudColors.FailureRed,
     )
 
 private val FitBudShapes =
     Shapes(
         small = RoundedCornerShape(FitBudDimens.CornerSm),
-        medium = RoundedCornerShape(FitBudDimens.CornerMd),
-        large = RoundedCornerShape(FitBudDimens.CornerLg),
+        medium = RoundedCornerShape(12.dp),
+        large = RoundedCornerShape(16.dp),
+        extraLarge = RoundedCornerShape(28.dp),
     )
 
 private val FitBudTypography =

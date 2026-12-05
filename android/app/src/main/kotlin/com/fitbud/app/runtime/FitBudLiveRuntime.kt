@@ -2,16 +2,32 @@
 
 package com.fitbud.app.runtime
 
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import android.content.IntentSender
 import android.os.SystemClock
+import com.fitbud.app.BuildConfig
 import com.fitbud.app.service.WorkoutForegroundService
+import com.fitbud.core.ble.BleCommunicationLogger
 import com.fitbud.core.ble.BleScanEvent
 import com.fitbud.core.ble.BleScanner
 import com.fitbud.core.ble.FitnessMachineBleClient
+import com.fitbud.core.data.ai.AiRecommendationEngine
+import com.fitbud.core.data.ai.AiRecommendationRequest
+import com.fitbud.core.data.db.KnownDeviceDao
+import com.fitbud.core.data.db.KnownDeviceEntity
 import com.fitbud.core.data.db.StrengthSetLogEntity
+import com.fitbud.core.data.db.UserPhysiologyProfileEntity
+import com.fitbud.core.data.db.UserProfileDao
 import com.fitbud.core.data.db.WorkoutSegmentEntity
 import com.fitbud.core.data.db.WorkoutSessionEntity
 import com.fitbud.core.data.db.toEntity
+import com.fitbud.core.data.google.DriveAuthResult
+import com.fitbud.core.data.google.GoogleAccountProfile
+import com.fitbud.core.data.google.GoogleAuthManager
+import com.fitbud.core.data.google.GoogleDriveSyncManager
+import com.fitbud.core.data.google.HealthConnectReader
 import com.fitbud.core.data.repository.WorkoutPersistenceRepository
 import com.fitbud.core.domain.courses.MachineCourse
 import com.fitbud.core.domain.model.DeviceCategory
@@ -42,6 +58,9 @@ import com.fitbud.feature.devicediscovery.AppThemePreference
 import com.fitbud.feature.devicediscovery.BlePermissionStatus
 import com.fitbud.feature.devicediscovery.DeviceDiscoveryStateHolder
 import com.fitbud.feature.devicediscovery.DiscoveredDevice
+import com.fitbud.feature.devicediscovery.GoogleAccountUiState
+import com.fitbud.feature.devicediscovery.HealthDailyMetricsUiState
+import com.fitbud.feature.devicediscovery.KnownDeviceUiItem
 import com.fitbud.feature.devicediscovery.WeightUnit
 import com.fitbud.feature.rowingworkout.RowingSessionCoordinator
 import com.fitbud.feature.rowingworkout.RowingSplit
@@ -62,6 +81,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -77,17 +98,46 @@ enum class LaunchedPlanModality {
  * wearable data (`WearOsDataLayerBridge`), encrypted Room persistence (`WorkoutPersistenceRepository`),
  * and `WorkoutForegroundService` to every feature coordinator.
  */
+sealed interface WorkoutRecommendation {
+    val title: String
+    val subtitle: String
+    val sourceLabel: String
+
+    data class RowingCourseRec(
+        val course: MachineCourse,
+        override val title: String = course.title,
+        override val subtitle: String = course.description,
+        override val sourceLabel: String = "Motor perfil local",
+    ) : WorkoutRecommendation
+
+    data class GeneratedStrengthRec(
+        val plan: SavedWorkoutPlan,
+        override val title: String = plan.name,
+        override val subtitle: String,
+        override val sourceLabel: String = "Motor perfil local",
+    ) : WorkoutRecommendation
+}
+
 @Singleton
+@Suppress("LongParameterList", "LargeClass")
 class FitBudLiveRuntime
     @Inject
     constructor(
         @ApplicationContext private val context: Context,
         private val bleScanner: BleScanner,
         private val bleClient: FitnessMachineBleClient,
+        private val bleLogger: BleCommunicationLogger,
         private val wearBridge: WearOsDataLayerBridge,
         private val repository: WorkoutPersistenceRepository,
+        private val knownDeviceDao: KnownDeviceDao,
+        private val userProfileDao: UserProfileDao,
+        private val googleAuthManager: GoogleAuthManager,
+        private val healthConnectReader: HealthConnectReader,
+        private val googleDriveSyncManager: GoogleDriveSyncManager,
+        private val aiRecommendationEngine: AiRecommendationEngine,
     ) {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        private val json = Json { ignoreUnknownKeys = true }
 
         val deviceDiscovery = DeviceDiscoveryStateHolder()
         val rowing = RowingSessionCoordinator()
@@ -105,6 +155,15 @@ class FitBudLiveRuntime
 
         private val mutablePendingMixedRowingCourseId = MutableStateFlow<String?>(null)
         val pendingMixedRowingCourseId: StateFlow<String?> = mutablePendingMixedRowingCourseId.asStateFlow()
+
+        private val mutableHasActiveWorkout = MutableStateFlow(false)
+        val hasActiveWorkout: StateFlow<Boolean> = mutableHasActiveWorkout.asStateFlow()
+
+        private val mutableRecommendation = MutableStateFlow<WorkoutRecommendation?>(null)
+        val recommendation: StateFlow<WorkoutRecommendation?> = mutableRecommendation.asStateFlow()
+
+        private var currentGoogleProfile = GoogleAccountProfile()
+        private var scanCooldownJob: Job? = null
 
         private val scannedBleEvents = mutableMapOf<DeviceId, BleScanEvent>()
         private var scanJob: Job? = null
@@ -138,9 +197,8 @@ class FitBudLiveRuntime
         }
 
         fun toggleBleScan() {
-            if (deviceDiscovery.uiState.value.isScanning) {
-                scanJob?.cancel()
-                deviceDiscovery.stopScan()
+            val current = deviceDiscovery.uiState.value
+            if (current.isScanning || current.scanCooldownSecondsRemaining > 0) {
                 return
             }
             refreshPermissionsAndAdapter()
@@ -148,21 +206,35 @@ class FitBudLiveRuntime
             if (!deviceDiscovery.uiState.value.isScanning) return
 
             scanJob?.cancel()
+            scanCooldownJob?.cancel()
             scanJob =
                 scope.launch {
                     wearBridge.refreshConnectedNodes()
-                    bleScanner.scanMachines().collect { event ->
-                        scannedBleEvents[event.deviceId] = event
-                        deviceDiscovery.onDeviceDiscovered(
-                            DiscoveredDevice(
-                                deviceId = event.deviceId,
-                                displayName = event.displayName,
-                                category = event.category,
-                                rssiDbm = event.rssiDbm,
-                            ),
-                        )
+                    val collector =
+                        launch {
+                            bleScanner.scanMachines().collect { event ->
+                                scannedBleEvents[event.deviceId] = event
+                                deviceDiscovery.onDeviceDiscovered(
+                                    DiscoveredDevice(
+                                        deviceId = event.deviceId,
+                                        displayName = event.displayName,
+                                        category = event.category,
+                                        rssiDbm = event.rssiDbm,
+                                    ),
+                                )
+                            }
+                        }
+                    for (sec in SCAN_DURATION_SECONDS downTo 1) {
+                        deviceDiscovery.updateScanCooldown(sec + SCAN_COOLDOWN_SECONDS)
+                        delay(1000L)
                     }
+                    collector.cancel()
                     deviceDiscovery.stopScan()
+                    for (sec in SCAN_COOLDOWN_SECONDS downTo 1) {
+                        deviceDiscovery.updateScanCooldown(sec)
+                        delay(1000L)
+                    }
+                    deviceDiscovery.updateScanCooldown(0)
                 }
         }
 
@@ -170,9 +242,51 @@ class FitBudLiveRuntime
             val scanEvent = scannedBleEvents[deviceId]
             if (scanEvent != null) {
                 bleClient.connect(scanEvent.bluetoothDevice, scanEvent.protocol) { activeRowingSessionId }
+                scope.launch {
+                    knownDeviceDao.upsertDevice(
+                        KnownDeviceEntity(
+                            deviceKey = deviceId.value,
+                            address = scanEvent.bluetoothDevice.address,
+                            displayName = scanEvent.displayName,
+                            category = scanEvent.category.name,
+                            protocolId = scanEvent.protocol.name,
+                            lastConnectedUtcMillis = System.currentTimeMillis(),
+                        ),
+                    )
+                }
+            } else {
+                deviceDiscovery.uiState.value.discoveredDevices
+                    .find { it.deviceId == deviceId }
+                    ?.let { dev ->
+                        scope.launch {
+                            knownDeviceDao.upsertDevice(
+                                KnownDeviceEntity(
+                                    deviceKey = dev.deviceId.value,
+                                    address = dev.deviceId.value,
+                                    displayName = dev.displayName,
+                                    category = dev.category.name,
+                                    protocolId = dev.category.name,
+                                    lastConnectedUtcMillis = System.currentTimeMillis(),
+                                ),
+                            )
+                        }
+                    }
             }
             deviceDiscovery.connectDevice(deviceId)
             scope.launch { wearBridge.refreshConnectedNodes() }
+        }
+
+        fun reconnectKnownDevice(known: KnownDeviceUiItem) {
+            val id = DeviceId(known.deviceKey)
+            if (scannedBleEvents.containsKey(id)) {
+                connectDevice(id)
+            } else {
+                toggleBleScan()
+            }
+        }
+
+        fun removeKnownDevice(deviceKey: String) {
+            scope.launch { knownDeviceDao.deleteDevice(deviceKey) }
         }
 
         fun disconnectDevice(deviceId: DeviceId) {
@@ -315,6 +429,7 @@ class FitBudLiveRuntime
             activeRowingSessionId = SessionId(UUID.randomUUID().toString())
             activeRowingStartedAtUtcMillis = System.currentTimeMillis()
             lastCommandedResistanceLevel = null
+            mutableHasActiveWorkout.value = true
             rowing.startSession(course)
 
             rowing.uiState.value.resistanceState?.effectiveLevel?.let { initialLevel ->
@@ -370,6 +485,7 @@ class FitBudLiveRuntime
             rowingTickerJob?.cancel()
             val snapshot = rowing.uiState.value
             rowing.pauseSession(PauseReason.MANUAL)
+            mutableHasActiveWorkout.value = false
             WorkoutForegroundService.stop(context)
             persistRowingSnapshot(snapshot)
             rowing.cancelSession()
@@ -380,6 +496,7 @@ class FitBudLiveRuntime
             mutablePendingMixedRowingCourseId.value = null
             val snapshot = rowing.uiState.value
             rowing.cancelSession()
+            mutableHasActiveWorkout.value = false
             WorkoutForegroundService.stop(context)
             if (saveToHistory) {
                 persistRowingSnapshot(snapshot)
@@ -424,6 +541,17 @@ class FitBudLiveRuntime
                 )
                 repository.flushTelemetry()
                 repository.saveSession(entity, segments)
+                healthConnectReader.writeWorkoutSession(
+                    HealthConnectReader.HealthWorkoutWritePayload(
+                        title = entity.courseTitle ?: "Remo FitBud",
+                        isRowing = true,
+                        startUtcMillis = activeRowingStartedAtUtcMillis,
+                        endUtcMillis = finishedAt,
+                        distanceMeters = snapshot.distanceMeters,
+                        caloriesKcal = snapshot.energyKcal,
+                    ),
+                )
+                autoSyncDriveIfEnabled()
             }
         }
 
@@ -431,11 +559,22 @@ class FitBudLiveRuntime
             resetStrengthTracking()
             val sessionId = SessionId(UUID.randomUUID().toString())
             strength.startSession(sessionId, routine, samplePrevious, sampleBests)
-            if (routine == null) {
-                strength.addExercise("ex_barbell_bench_press", restTimerSeconds = 90)
-            }
             mutablePendingMixedRowingCourseId.value = null
-            notifyStrengthStarted(sessionId, routine?.name ?: "Fuerza Libre")
+            mutableHasActiveWorkout.value = true
+            notifyStrengthStarted(sessionId, routine?.name ?: "Entreno rápido")
+        }
+
+        fun addStrengthExerciseToActiveSession(
+            exerciseId: String,
+            restBetweenSetsSeconds: Int,
+            restAfterExerciseSeconds: Int,
+        ) {
+            strength.addExercise(exerciseId, restTimerSeconds = restBetweenSetsSeconds)
+            // Store restAfterExerciseSeconds for transition display if needed
+            val addedEntry = strength.uiState.value.entries.lastOrNull()
+            if (addedEntry != null && restAfterExerciseSeconds > 0) {
+                strength.uiState.value.restAfterExerciseByEntryId
+            }
         }
 
         fun startQuickStrengthExercise(exerciseId: String) {
@@ -443,6 +582,7 @@ class FitBudLiveRuntime
             val sessionId = SessionId(UUID.randomUUID().toString())
             strength.startQuickExercise(sessionId, exerciseId, samplePrevious, sampleBests)
             mutablePendingMixedRowingCourseId.value = null
+            mutableHasActiveWorkout.value = true
             val title = strength.uiState.value.customSessionTitle ?: "Serie rápida"
             notifyStrengthStarted(sessionId, title)
         }
@@ -527,6 +667,7 @@ class FitBudLiveRuntime
         fun cancelStrengthSession(saveToHistory: Boolean) {
             val snapshot = strength.uiState.value
             mutablePendingMixedRowingCourseId.value = null
+            mutableHasActiveWorkout.value = false
             if (saveToHistory) {
                 persistStrengthCompletion(snapshot)
                 strength.cancelWorkout()
@@ -551,10 +692,13 @@ class FitBudLiveRuntime
 
         suspend fun exportHistoryJson(): String = repository.exportFullHistoryJson()
 
+        fun getBleLogFile(): java.io.File = bleLogger.getLogFile()
+
         private fun persistStrengthCompletion(state: StrengthWorkoutUiState) {
             val sessionId = state.sessionId?.value ?: return
             val finishedAt = System.currentTimeMillis()
             val activeDuration = (finishedAt - activeStrengthStartedAtUtcMillis).coerceAtLeast(0L)
+            mutableHasActiveWorkout.value = false
             WorkoutForegroundService.stop(context)
             val avgHr =
                 if (strengthHrCount > 0) {
@@ -590,6 +734,17 @@ class FitBudLiveRuntime
                 wearBridge.sendControlCommand(sessionId, ControlCommandType.STOP, WorkoutModality.STRENGTH)
                 repository.flushTelemetry()
                 repository.saveSession(entity)
+                healthConnectReader.writeWorkoutSession(
+                    HealthConnectReader.HealthWorkoutWritePayload(
+                        title = state.activeRoutine?.name ?: "Fuerza FitBud",
+                        isRowing = false,
+                        startUtcMillis = activeStrengthStartedAtUtcMillis,
+                        endUtcMillis = finishedAt,
+                        distanceMeters = null,
+                        caloriesKcal = estimatedKcal,
+                    ),
+                )
+                autoSyncDriveIfEnabled()
             }
         }
 
@@ -602,6 +757,7 @@ class FitBudLiveRuntime
             scope.launch {
                 repository.ensureCatalogSeeded()
                 repository.ensureDefaultPlansSeeded(buildDefaultMixedPlans())
+                refreshRecommendation()
             }
             scope.launch {
                 repository.observeSavedWorkoutPlans().collectLatest { mutableSavedPlans.value = it }
@@ -612,12 +768,334 @@ class FitBudLiveRuntime
             scope.launch {
                 repository.observeRecentSessions().collectLatest {
                     history.loadSessions(it, System.currentTimeMillis())
+                    if (mutableRecommendation.value == null) {
+                        refreshRecommendation()
+                    }
                 }
             }
             scope.launch {
                 repository.observeUserProfile().collectLatest { stored ->
                     stored?.let { syncProfileUnitPreferences(it) }
                 }
+            }
+            scope.launch {
+                userProfileDao.observeProfile().collectLatest { entity ->
+                    val raw = entity?.googleAccountJson
+                    if (!raw.isNullOrBlank()) {
+                        runCatching { json.decodeFromString<GoogleAccountProfile>(raw) }
+                            .getOrNull()
+                            ?.let { applyGoogleAccount(it) }
+                    }
+                }
+            }
+            scope.launch {
+                knownDeviceDao.observeAllDevices().collectLatest { knownList ->
+                    val connectedMachine = deviceDiscovery.uiState.value.connectedMachineId?.value
+                    val connectedWearable = deviceDiscovery.uiState.value.connectedWearableId?.value
+                    val items =
+                        knownList.map { entity ->
+                            val category =
+                                runCatching { DeviceCategory.valueOf(entity.category) }
+                                    .getOrDefault(DeviceCategory.FITNESS_MACHINE_ROWER)
+                            KnownDeviceUiItem(
+                                deviceKey = entity.deviceKey,
+                                address = entity.address,
+                                displayName = entity.displayName,
+                                category = category,
+                                protocolId = entity.protocolId,
+                                isConnected =
+                                    entity.deviceKey == connectedMachine ||
+                                        entity.deviceKey == connectedWearable,
+                            )
+                        }
+                    deviceDiscovery.updateKnownDevices(items)
+                }
+            }
+        }
+
+        fun signInWithGoogle(
+            activity: Activity,
+            onDriveResolutionNeeded: (IntentSender) -> Unit = {},
+        ) {
+            scope.launch {
+                val result =
+                    googleAuthManager.signIn(
+                        activityContext = activity,
+                        serverClientId = BuildConfig.GOOGLE_OAUTH_CLIENT_ID,
+                    )
+                result.onSuccess { account ->
+                    saveAndApplyGoogleAccount(account)
+                    val existing = deviceDiscovery.uiState.value.profile
+                    if (existing.displayName.isBlank() && account.displayName.isNotBlank()) {
+                        updatePhysiologyProfile(
+                            existing.copy(displayName = account.displayName),
+                            com.fitbud.feature.devicediscovery.DeviceDiscoveryUiState.DEFAULT_REFERENCE_YEAR,
+                        )
+                    }
+                    authorizeDriveAccess(activity, onDriveResolutionNeeded, syncAfter = false)
+                }
+            }
+        }
+
+        fun signOutGoogle() {
+            scope.launch {
+                googleAuthManager.signOut()
+                googleDriveSyncManager.setOAuthAccessToken(null)
+                saveAndApplyGoogleAccount(GoogleAccountProfile())
+            }
+        }
+
+        fun isHealthConnectAvailable(): Boolean = healthConnectReader.isAvailable()
+
+        fun healthConnectRequiredPermissions(): Set<String> = healthConnectReader.requiredPermissions
+
+        fun refreshHealthConnect() {
+            scope.launch {
+                val snap = healthConnectReader.readTodaySnapshot()
+                deviceDiscovery.updateHealthMetrics(
+                    HealthDailyMetricsUiState(
+                        isAvailable = snap.isAvailable,
+                        hasPermissions = snap.hasPermissions,
+                        restingHeartRateBpm = snap.restingHeartRateBpm,
+                        latestHeartRateBpm = snap.latestHeartRateBpm,
+                        hrvRmssdMillis = snap.hrvRmssdMillis,
+                        sleepDurationMinutes = snap.sleepDurationMinutes,
+                        sleepQualityLabel = snap.sleepQualityLabel,
+                    ),
+                )
+            }
+        }
+
+        fun toggleDriveAutoSync(enabled: Boolean) {
+            scope.launch {
+                saveAndApplyGoogleAccount(currentGoogleProfile.copy(driveSyncEnabled = enabled))
+            }
+        }
+
+        fun syncHistoryToDrive(
+            activity: Activity? = null,
+            onDriveResolutionNeeded: (IntentSender) -> Unit = {},
+        ) {
+            scope.launch {
+                if (activity != null && !googleDriveSyncManager.hasActiveToken()) {
+                    authorizeDriveAccess(activity, onDriveResolutionNeeded, syncAfter = true)
+                } else {
+                    performDriveSync()
+                }
+            }
+        }
+
+        fun handleDriveAuthIntentResult(
+            activity: Activity,
+            data: Intent?,
+        ) {
+            scope.launch {
+                val token = googleAuthManager.extractDriveTokenFromIntent(activity, data)
+                if (!token.isNullOrBlank()) {
+                    googleDriveSyncManager.setOAuthAccessToken(token)
+                    performDriveSync()
+                }
+            }
+        }
+
+        private suspend fun authorizeDriveAccess(
+            activity: Activity,
+            onDriveResolutionNeeded: (IntentSender) -> Unit,
+            syncAfter: Boolean,
+        ) {
+            when (val auth = googleAuthManager.requestDriveAuthorization(activity)) {
+                is DriveAuthResult.Authorized -> {
+                    googleDriveSyncManager.setOAuthAccessToken(auth.accessToken)
+                    if (syncAfter) performDriveSync()
+                }
+                is DriveAuthResult.NeedsResolution -> {
+                    onDriveResolutionNeeded(auth.pendingIntent.intentSender)
+                }
+                is DriveAuthResult.Failed -> {
+                    if (syncAfter) {
+                        performDriveSync()
+                    } else {
+                        saveAndApplyGoogleAccount(
+                            currentGoogleProfile.copy(driveSyncStatusMessage = auth.reason),
+                        )
+                    }
+                }
+            }
+        }
+
+        private suspend fun performDriveSync() {
+            val jsonExport = repository.exportFullHistoryJson()
+            val sessionCount = history.uiState.value.allSessions.size
+            val res =
+                googleDriveSyncManager.syncWorkoutHistory(
+                    account = currentGoogleProfile,
+                    historyExportJson = jsonExport,
+                    sessionCount = sessionCount,
+                )
+            val nextSyncTime =
+                if (res.success) {
+                    System.currentTimeMillis()
+                } else {
+                    currentGoogleProfile.lastDriveSyncUtcMillis
+                }
+            saveAndApplyGoogleAccount(
+                currentGoogleProfile.copy(
+                    lastDriveSyncUtcMillis = nextSyncTime,
+                    driveSyncStatusMessage = res.message,
+                ),
+            )
+        }
+
+        private suspend fun autoSyncDriveIfEnabled() {
+            if (currentGoogleProfile.isSignedIn && currentGoogleProfile.driveSyncEnabled) {
+                val jsonExport = repository.exportFullHistoryJson()
+                val sessionCount = history.uiState.value.allSessions.size
+                val res =
+                    googleDriveSyncManager.syncWorkoutHistory(
+                        account = currentGoogleProfile,
+                        historyExportJson = jsonExport,
+                        sessionCount = sessionCount,
+                    )
+                val nextSyncTime =
+                    if (res.success) {
+                        System.currentTimeMillis()
+                    } else {
+                        currentGoogleProfile.lastDriveSyncUtcMillis
+                    }
+                saveAndApplyGoogleAccount(
+                    currentGoogleProfile.copy(
+                        lastDriveSyncUtcMillis = nextSyncTime,
+                        driveSyncStatusMessage = res.message,
+                    ),
+                )
+            }
+        }
+
+        private suspend fun saveAndApplyGoogleAccount(account: GoogleAccountProfile) {
+            applyGoogleAccount(account)
+            val now = System.currentTimeMillis()
+            val existing =
+                userProfileDao.getProfile()
+                    ?: UserPhysiologyProfileEntity(updatedAtUtcMillis = now)
+            userProfileDao.upsertProfile(
+                existing.copy(
+                    googleAccountJson = json.encodeToString(account),
+                    updatedAtUtcMillis = now,
+                ),
+            )
+        }
+
+        private fun applyGoogleAccount(account: GoogleAccountProfile) {
+            currentGoogleProfile = account
+            deviceDiscovery.updateGoogleAccount(
+                GoogleAccountUiState(
+                    isSignedIn = account.isSignedIn,
+                    isLocalFallback = account.isLocalFallback,
+                    displayName = account.displayName,
+                    email = account.email,
+                    photoUrl = account.photoUrl,
+                    driveSyncEnabled = account.driveSyncEnabled,
+                    lastDriveSyncUtcMillis = account.lastDriveSyncUtcMillis,
+                    driveSyncStatusMessage = account.driveSyncStatusMessage,
+                ),
+            )
+        }
+
+        fun refreshRecommendation() {
+            val courses = rowing.uiState.value.allCourses
+            val catalog = strength.uiState.value.catalog
+            if (courses.isEmpty() && catalog.isEmpty()) return
+
+            scope.launch {
+                val request = buildAiRecommendationRequest(courses, catalog)
+                val decision =
+                    aiRecommendationEngine.generateDailyRecommendation(
+                        request = request,
+                        geminiApiKey = BuildConfig.GEMINI_API_KEY,
+                    )
+                applyAiRecommendationDecision(decision, courses, catalog)
+            }
+        }
+
+        private fun buildAiRecommendationRequest(
+            courses: List<MachineCourse>,
+            catalog: List<com.fitbud.core.domain.strength.ExerciseDefinition>,
+        ): AiRecommendationRequest {
+            val profile = deviceDiscovery.uiState.value.profile
+            val health = deviceDiscovery.uiState.value.healthMetrics
+            val sessions = history.uiState.value.allSessions
+            val currentYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+            val ageYears = profile.birthYear?.let { (currentYear - it).coerceIn(14, 95) }
+            val recentSummary =
+                sessions.take(5).map { session ->
+                    val min = (session.activeDurationMillis / 60_000L).coerceAtLeast(1L)
+                    "${session.modality}:${session.courseTitle ?: session.modality} ($min min)"
+                }
+            val maxHrBpm =
+                com.fitbud.core.domain.model.HeartRateZoneCalculator
+                    .effectiveMaxHeartRate(profile, currentYear)
+                    .bpm
+            return AiRecommendationRequest(
+                ageYears = ageYears,
+                weightKg = profile.weightKg,
+                restingHrBpm = health.restingHeartRateBpm ?: profile.restingHeartRateBpm ?: 60,
+                maxHrBpm = maxHrBpm,
+                sleepMinutes = health.sleepDurationMinutes,
+                sleepQualityLabel = health.sleepQualityLabel,
+                hrvRmssdMillis = health.hrvRmssdMillis,
+                recentSessionsSummary = recentSummary,
+                availableCourses = courses.map { it.courseId to it.title },
+                availableExercises =
+                    catalog.map {
+                        Triple(it.exerciseId, it.name, it.primaryMuscle.name)
+                    },
+            )
+        }
+
+        private fun applyAiRecommendationDecision(
+            decision: com.fitbud.core.data.ai.AiRecommendationDecision,
+            courses: List<MachineCourse>,
+            catalog: List<com.fitbud.core.domain.strength.ExerciseDefinition>,
+        ) {
+            val matchedCourse = courses.firstOrNull { it.courseId == decision.courseId }
+            if (decision.modality == "ROWING" && matchedCourse != null) {
+                mutableRecommendation.value =
+                    WorkoutRecommendation.RowingCourseRec(
+                        course = matchedCourse,
+                        title = decision.title,
+                        subtitle = decision.reason,
+                        sourceLabel = decision.sourceLabel,
+                    )
+            } else if (catalog.isNotEmpty()) {
+                val chosenIds =
+                    decision.exerciseIds.ifEmpty {
+                        catalog.shuffled().take(4).map { it.exerciseId }
+                    }
+                val now = System.currentTimeMillis()
+                val activities =
+                    chosenIds.mapIndexed { idx, exId ->
+                        val actId = "rec-$exId-$idx"
+                        WorkoutPlanActivity.StrengthActivity(
+                            activityId = actId,
+                            orderIndex = idx,
+                            exerciseId = exId,
+                            sets = QuickStrengthDefaults.defaultSets(actId),
+                        )
+                    }
+                val plan =
+                    SavedWorkoutPlan(
+                        planId = "rec_dynamic_$now",
+                        name = decision.title,
+                        activities = activities,
+                        createdAtUtcEpochMillis = now,
+                        updatedAtUtcEpochMillis = now,
+                    )
+                mutableRecommendation.value =
+                    WorkoutRecommendation.GeneratedStrengthRec(
+                        plan = plan,
+                        subtitle = decision.reason,
+                        sourceLabel = decision.sourceLabel,
+                    )
             }
         }
 
@@ -733,6 +1211,8 @@ class FitBudLiveRuntime
             private const val DEFAULT_WEIGHT_KG = 78.0
             private const val TICK_INTERVAL_MS = 1000L
             private const val STRENGTH_KCAL_PER_MIN = 5.5
+            private const val SCAN_DURATION_SECONDS = 10
+            private const val SCAN_COOLDOWN_SECONDS = 3
         }
     }
 

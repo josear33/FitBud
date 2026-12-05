@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -73,6 +75,7 @@ fun RowingWorkoutScreen(
     val theme =
         (state.activeCourse?.mediaSource as? SceneryMediaSource.Procedural2D)?.theme
             ?: SceneryTheme.NORDIC_FJORD
+    var selectedBiome by remember(theme) { mutableStateOf(theme.toDefault3DBiome()) }
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     var showCancelDialog by remember { mutableStateOf(false) }
 
@@ -80,7 +83,8 @@ fun RowingWorkoutScreen(
         if (isLandscape) {
             RowingLandscapeLayout(
                 state = state,
-                theme = theme,
+                biome = selectedBiome,
+                onSelectBiome = { selectedBiome = it },
                 onAdjustResistance = onAdjustResistance,
                 onTogglePause = onTogglePause,
                 onFinishWorkout = onFinishWorkout,
@@ -91,7 +95,8 @@ fun RowingWorkoutScreen(
         } else {
             RowingPortraitLayout(
                 state = state,
-                theme = theme,
+                biome = selectedBiome,
+                onSelectBiome = { selectedBiome = it },
                 onAdjustResistance = onAdjustResistance,
                 onResetSmartAdjust = onResetSmartAdjust,
                 onTogglePause = onTogglePause,
@@ -122,7 +127,8 @@ fun RowingWorkoutScreen(
 @Composable
 private fun RowingLandscapeLayout(
     state: RowingWorkoutUiState,
-    theme: SceneryTheme,
+    biome: Rowing3DBiome,
+    onSelectBiome: (Rowing3DBiome) -> Unit = {},
     onAdjustResistance: (Int) -> Unit = {},
     onTogglePause: () -> Unit = {},
     onFinishWorkout: () -> Unit = {},
@@ -131,23 +137,36 @@ private fun RowingLandscapeLayout(
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
-        RowingSceneryCanvas(
-            theme = theme,
-            scenerySpeedFactor = state.scenerySpeedFactor,
+        Rowing3DViewport(
+            biome = biome,
+            speedFactor = state.scenerySpeedFactor.toFloat(),
+            cadenceSpm = state.cadenceSpm,
             modifier = Modifier.fillMaxSize(),
         )
         RowingLandscapeTopHud(
             state = state,
+            biome = biome,
+            onSelectBiome = onSelectBiome,
             onCancelClick = onCancelClick,
             onHomeClick = onHomeClick,
-            modifier = Modifier.align(Alignment.TopStart).fillMaxWidth().padding(FitBudDimens.SpaceLg),
+            modifier =
+                Modifier
+                    .align(Alignment.TopStart)
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(FitBudDimens.SpaceLg),
         )
         RowingLandscapeBottomHud(
             state = state,
             onAdjustResistance = onAdjustResistance,
             onTogglePause = onTogglePause,
             onFinishWorkout = onFinishWorkout,
-            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(FitBudDimens.SpaceLg),
+            modifier =
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(FitBudDimens.SpaceLg),
         )
     }
 }
@@ -155,6 +174,8 @@ private fun RowingLandscapeLayout(
 @Composable
 private fun RowingLandscapeTopHud(
     state: RowingWorkoutUiState,
+    biome: Rowing3DBiome,
+    onSelectBiome: (Rowing3DBiome) -> Unit = {},
     onCancelClick: () -> Unit = {},
     onHomeClick: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -188,6 +209,7 @@ private fun RowingLandscapeTopHud(
                 unit = "m",
                 containerColor = FitBudColors.ScrimDark,
             )
+            BiomeSelectorBadge(biome = biome, onSelectBiome = onSelectBiome)
         }
         state.resistanceState?.upcomingChange?.let { upcoming ->
             CountdownPill(upcoming.nextEffectiveLevel, upcoming.secondsRemaining.roundToInt())
@@ -205,6 +227,40 @@ private fun RowingLandscapeTopHud(
                 TextButton(onClick = onCancelClick) {
                     Text("Cancelar", color = FitBudColors.FailureRed)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BiomeSelectorBadge(
+    biome: Rowing3DBiome,
+    onSelectBiome: (Rowing3DBiome) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
+    ) {
+        Rowing3DBiome.entries.forEach { entry ->
+            val selected = entry == biome
+            Surface(
+                shape = RoundedCornerShape(FitBudDimens.CornerLg),
+                color =
+                    if (selected) {
+                        FitBudColors.PrimaryEmerald.copy(alpha = 0.88f)
+                    } else {
+                        FitBudColors.ScrimDark
+                    },
+                modifier = Modifier.clickable { onSelectBiome(entry) },
+            ) {
+                Text(
+                    text = entry.label,
+                    modifier = Modifier.padding(horizontal = FitBudDimens.SpaceSm, vertical = FitBudDimens.SpaceXs),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (selected) FitBudColors.BackgroundDark else FitBudColors.TextPrimaryDark,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                )
             }
         }
     }
@@ -253,7 +309,8 @@ private fun RowingLandscapeBottomHud(
 @Composable
 private fun RowingPortraitLayout(
     state: RowingWorkoutUiState,
-    theme: SceneryTheme,
+    biome: Rowing3DBiome,
+    onSelectBiome: (Rowing3DBiome) -> Unit = {},
     onAdjustResistance: (Int) -> Unit = {},
     onResetSmartAdjust: () -> Unit = {},
     onTogglePause: () -> Unit = {},
@@ -264,7 +321,12 @@ private fun RowingPortraitLayout(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier.fillMaxSize().background(FitBudColors.BackgroundDark),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(FitBudColors.BackgroundDark)
+                .statusBarsPadding()
+                .navigationBarsPadding(),
         verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
     ) {
         FitBudTopBar(
@@ -277,7 +339,17 @@ private fun RowingPortraitLayout(
             },
         )
         Box(modifier = Modifier.fillMaxWidth().height(FitBudDimens.SceneryPortraitHeight)) {
-            RowingSceneryCanvas(theme, state.scenerySpeedFactor, Modifier.fillMaxSize())
+            Rowing3DViewport(
+                biome = biome,
+                speedFactor = state.scenerySpeedFactor.toFloat(),
+                cadenceSpm = state.cadenceSpm,
+                modifier = Modifier.fillMaxSize(),
+            )
+            BiomeSelectorBadge(
+                biome = biome,
+                onSelectBiome = onSelectBiome,
+                modifier = Modifier.align(Alignment.BottomStart).padding(FitBudDimens.SpaceSm),
+            )
             Box(modifier = Modifier.align(Alignment.TopEnd).padding(FitBudDimens.SpaceMd)) {
                 HeartRateZonePill(
                     bpm = state.heartRateBpm,

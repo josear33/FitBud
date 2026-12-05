@@ -386,6 +386,12 @@ object FtmsControlPointCodec {
         }
     }
 
+    fun encodeSetResistanceRaw(level: Int): ByteArray =
+        byteArrayOf(
+            OP_SET_TARGET_RESISTANCE.toByte(),
+            (level.coerceIn(0, BYTE_MASK) and BYTE_MASK).toByte(),
+        )
+
     fun encodeStartOrResume(): ByteArray = byteArrayOf(OP_START_OR_RESUME.toByte())
 
     fun encodeStopOrPause(pause: Boolean): ByteArray =

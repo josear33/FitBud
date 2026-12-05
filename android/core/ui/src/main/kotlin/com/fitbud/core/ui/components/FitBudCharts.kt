@@ -1,11 +1,10 @@
-@file:Suppress("MagicNumber", "MatchingDeclarationName")
+@file:Suppress("MagicNumber", "MatchingDeclarationName", "LongMethod")
 
 package com.fitbud.core.ui.components
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -30,7 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,7 +57,7 @@ fun FitBudTopBar(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
+            horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
             modifier = Modifier.weight(1f),
         ) {
             IconButton(
@@ -69,13 +67,25 @@ fun FitBudTopBar(
                 Icon(
                     imageVector = FitBudIcons.Home,
                     contentDescription = "Volver a Inicio",
-                    tint = FitBudColors.PrimaryEmerald,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Surface(
+                shape = RoundedCornerShape(FitBudDimens.CornerFull),
+                color = MaterialTheme.colorScheme.primaryContainer,
+            ) {
+                Text(
+                    text = "fitbud",
+                    modifier = Modifier.padding(horizontal = FitBudDimens.SpaceSm, vertical = 2.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
             }
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineMedium,
-                color = FitBudColors.TextPrimaryDark,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -96,16 +106,17 @@ fun CancelWorkoutDialog(
 ) {
     AlertDialog(
         onDismissRequest = onKeepTraining,
-        title = { Text("¿Cancelar entrenamiento en curso?") },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text("¿Cancelar entrenamiento en curso?", color = MaterialTheme.colorScheme.onSurface) },
         text = {
             Text("Puedes guardar las métricas registradas hasta ahora en tu historial o descartar la sesión.")
         },
         confirmButton = {
             Button(
                 onClick = onSaveAndCancel,
-                colors = ButtonDefaults.buttonColors(containerColor = FitBudColors.PrimaryEmerald),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
             ) {
-                Text("Guardar y salir", color = FitBudColors.BackgroundDark)
+                Text("Guardar y salir", color = MaterialTheme.colorScheme.onPrimary)
             }
         },
         dismissButton = {
@@ -129,10 +140,13 @@ fun MetricBarChart(
     modifier: Modifier = Modifier,
 ) {
     val maxVal = buckets.maxOfOrNull { it.value }?.coerceAtLeast(1.0) ?: 1.0
+    val chartShape = RoundedCornerShape(16.dp)
+    val barActive = MaterialTheme.colorScheme.primary
+    val barEmpty = MaterialTheme.colorScheme.surfaceContainerHigh
     Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(FitBudDimens.CornerMd),
-        color = FitBudColors.SurfaceDark,
+        modifier = modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant, chartShape),
+        shape = chartShape,
+        color = MaterialTheme.colorScheme.surface,
     ) {
         Column(
             modifier = Modifier.padding(FitBudDimens.SpaceLg),
@@ -142,11 +156,15 @@ fun MetricBarChart(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(text = title, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
                 Text(
                     text = "Máx ${maxVal.roundToInt()} $unitLabel",
                     style = MaterialTheme.typography.labelMedium.tabular(),
-                    color = FitBudColors.PrimaryEmerald,
+                    color = MaterialTheme.colorScheme.primary,
                 )
             }
             Canvas(
@@ -160,13 +178,12 @@ fun MetricBarChart(
                     val barHeight = size.height * fraction
                     val left = index * slotWidth + (slotWidth - barWidth) * 0.5f
                     val top = size.height - barHeight
-                    val barColor =
-                        if (bucket.value > 0.0) FitBudColors.PrimaryEmerald else FitBudColors.SurfaceElevatedDark
+                    val barColor = if (bucket.value > 0.0) barActive else barEmpty
                     drawRoundRect(
                         color = barColor,
                         topLeft = Offset(left, top),
                         size = Size(barWidth, barHeight),
-                        cornerRadius = CornerRadius(10f, 10f),
+                        cornerRadius = CornerRadius(12f, 12f),
                     )
                 }
             }
@@ -178,7 +195,7 @@ fun MetricBarChart(
                     Text(
                         text = bucket.label,
                         style = MaterialTheme.typography.labelMedium.tabular(),
-                        color = FitBudColors.TextSecondaryDark,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -193,37 +210,38 @@ fun VisualHeroBanner(
     badgeText: String,
     modifier: Modifier = Modifier,
 ) {
-    Box(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .background(
-                    brush =
-                        Brush.linearGradient(
-                            listOf(
-                                FitBudColors.SurfaceDark,
-                                FitBudColors.PrimaryEmerald.copy(alpha = 0.22f),
-                                FitBudColors.SecondaryTeal.copy(alpha = 0.14f),
-                            ),
-                        ),
-                    shape = RoundedCornerShape(FitBudDimens.CornerLg),
-                ).padding(FitBudDimens.SpaceLg),
+    val heroShape = RoundedCornerShape(16.dp)
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = heroShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs)) {
+        Column(
+            modifier = Modifier.padding(FitBudDimens.SpaceLg),
+            verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
+        ) {
             Surface(
                 shape = RoundedCornerShape(FitBudDimens.CornerFull),
-                color = FitBudColors.PrimaryEmerald.copy(alpha = 0.2f),
+                color = MaterialTheme.colorScheme.secondaryContainer,
             ) {
                 Text(
                     text = badgeText,
                     modifier = Modifier.padding(horizontal = FitBudDimens.SpaceSm, vertical = FitBudDimens.SpaceXxs),
                     style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = FitBudColors.PrimaryEmerald,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
             }
-            Text(text = title, style = MaterialTheme.typography.titleLarge, color = FitBudColors.TextPrimaryDark)
-            Text(text = subtitle, style = MaterialTheme.typography.bodyMedium, color = FitBudColors.TextSecondaryDark)
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

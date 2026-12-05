@@ -1,13 +1,17 @@
-@file:Suppress("MagicNumber", "TooManyFunctions")
+@file:Suppress("MagicNumber", "TooManyFunctions", "LongMethod")
 
 package com.fitbud.feature.workouthistory
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -63,7 +67,7 @@ fun WorkoutHistoryScreen(
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         FitBudTopBar(
-            title = "Historial",
+            title = "Panel de Progreso",
             onHomeClick = onHomeClick,
             actions = {
                 IconButton(onClick = onExportJsonClick) {
@@ -84,7 +88,8 @@ fun WorkoutHistoryScreen(
         ) {
             item { HistoryTimeWindowChipsRow(state.timeWindow, onSelectTimeWindow) }
             item { HistoryFilterChipsRow(state.filter, onSelectFilter) }
-            item { PeriodAnalyticsCard(state.periodAnalytics, state.timeWindow, unitSystem) }
+            item { DashboardKpiGrid(state.visibleSessions, state.periodAnalytics, state.timeWindow, unitSystem) }
+            item { ModalityBreakdownBar(state.visibleSessions) }
             item {
                 MetricBarChart(
                     title = "Volumen (${UnitConverters.weightUnitLabel(unitSystem)})",
@@ -102,9 +107,20 @@ fun WorkoutHistoryScreen(
                     unitLabel = "min",
                 )
             }
+            if (state.visibleSessions.isNotEmpty()) {
+                item { PersonalRecordsTableCard(state.visibleSessions, unitSystem) }
+                item { RecentSessionsSummaryTable(state.visibleSessions, unitSystem) }
+            }
             if (state.visibleSessions.isEmpty()) {
                 item { EmptyHistoryCard() }
             } else {
+                item {
+                    Text(
+                        text = "Detalle de Sesiones",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = FitBudColors.TextPrimaryDark,
+                    )
+                }
                 items(state.visibleSessions, key = { it.sessionId }) { session ->
                     HistorySessionCard(
                         session = session,
@@ -168,72 +184,6 @@ private fun HistoryFilterChipsRow(
                     ),
             )
         }
-    }
-}
-
-@Composable
-private fun PeriodAnalyticsCard(
-    analytics: PeriodAnalyticsSummary,
-    window: HistoryTimeWindow,
-    unitSystem: MeasurementUnitSystem,
-) {
-    val weightUnit = UnitConverters.weightUnitLabel(unitSystem)
-    val volumeDisplay = UnitConverters.kgToDisplay(analytics.totalVolumeKg, unitSystem).roundToInt()
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(FitBudDimens.CornerMd),
-        color = FitBudColors.SurfaceDark,
-    ) {
-        Column(
-            modifier = Modifier.padding(FitBudDimens.SpaceLg),
-            verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
-        ) {
-            Text(
-                text = "Progreso (${window.label})",
-                style = MaterialTheme.typography.titleMedium,
-                color = FitBudColors.PrimaryEmerald,
-            )
-            AnalyticsMetricsRow(
-                leftLabel = "Sesiones",
-                leftValue = "${analytics.sessionCount}",
-                rightLabel = "Tiempo",
-                rightValue = formatDurationSeconds(analytics.totalDurationMillis / 1000L),
-            )
-            AnalyticsMetricsRow(
-                leftLabel = "Volumen",
-                leftValue = "$volumeDisplay",
-                leftUnit = weightUnit,
-                rightLabel = "Series · Reps",
-                rightValue = "${analytics.totalSets} / ${analytics.totalReps}",
-            )
-            AnalyticsMetricsRow(
-                leftLabel = "Remo",
-                leftValue = "${analytics.totalMachineDistanceMeters.roundToInt()}",
-                leftUnit = "m",
-                rightLabel = "Calorías",
-                rightValue = "${analytics.totalEnergyKcal.roundToInt()}",
-                rightUnit = "kcal",
-            )
-        }
-    }
-}
-
-@Composable
-private fun AnalyticsMetricsRow(
-    leftLabel: String,
-    leftValue: String,
-    leftUnit: String = "",
-    rightLabel: String,
-    rightValue: String,
-    rightUnit: String = "",
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
-    ) {
-        MetricReadoutCard(leftLabel, leftValue, unit = leftUnit, modifier = Modifier.weight(1f))
-        MetricReadoutCard(rightLabel, rightValue, unit = rightUnit, modifier = Modifier.weight(1f))
     }
 }
 
@@ -396,4 +346,226 @@ private fun defaultVisualZones(session: WorkoutSessionEntity): Map<HeartRateZone
         HeartRateZone.Z4 to total * 2L / 10L,
         HeartRateZone.Z5 to total / 10L,
     )
+}
+
+@Composable
+private fun DashboardKpiGrid(
+    sessions: List<WorkoutSessionEntity>,
+    analytics: PeriodAnalyticsSummary,
+    timeWindow: HistoryTimeWindow,
+    unitSystem: MeasurementUnitSystem,
+) {
+    val totalDistanceKm = sessions.sumOf { it.totalDistanceMeters } / 1000.0
+    val totalCalories = sessions.sumOf { it.totalEnergyKcal }.roundToInt()
+    val hrs = sessions.mapNotNull { it.averageHeartRateBpm }
+    val avgHr = if (hrs.isNotEmpty()) "${hrs.average().roundToInt()} bpm" else "--"
+    val volumeDisplay = UnitConverters.kgToDisplay(analytics.totalVolumeKg, unitSystem).roundToInt()
+    val wUnit = UnitConverters.weightUnitLabel(unitSystem)
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(FitBudDimens.CornerLg),
+        color = FitBudColors.SurfaceDark,
+    ) {
+        Column(
+            modifier = Modifier.padding(FitBudDimens.SpaceLg),
+            verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
+        ) {
+            Text(
+                text = "Cuadro de Mando (${timeWindow.label})",
+                style = MaterialTheme.typography.titleMedium,
+                color = FitBudColors.TextPrimaryDark,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
+            ) {
+                MetricReadoutCard("Sesiones", "${analytics.sessionCount}", modifier = Modifier.weight(1f))
+                MetricReadoutCard(
+                    "Tiempo",
+                    formatDurationSeconds(analytics.totalDurationMillis / 1000L),
+                    modifier = Modifier.weight(1f),
+                )
+                MetricReadoutCard("Calorías", "$totalCalories", "kcal", modifier = Modifier.weight(1f))
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
+            ) {
+                MetricReadoutCard(
+                    "Distancia",
+                    "%.2f".format(totalDistanceKm),
+                    "km",
+                    modifier = Modifier.weight(1f),
+                )
+                MetricReadoutCard("Volumen", "$volumeDisplay", wUnit, modifier = Modifier.weight(1f))
+                MetricReadoutCard("FC Media", avgHr, modifier = Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModalityBreakdownBar(sessions: List<WorkoutSessionEntity>) {
+    if (sessions.isEmpty()) return
+    val rowingCount = sessions.count { it.modality == WorkoutModality.ROWING.name }
+    val strengthCount = sessions.count { it.modality == WorkoutModality.STRENGTH.name }
+    val otherCount = (sessions.size - rowingCount - strengthCount).coerceAtLeast(0)
+    val total = sessions.size.toFloat()
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(FitBudDimens.CornerLg),
+        color = FitBudColors.SurfaceDark,
+    ) {
+        Column(
+            modifier = Modifier.padding(FitBudDimens.SpaceLg),
+            verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
+        ) {
+            Text(
+                text = "Distribución por Modalidad",
+                style = MaterialTheme.typography.titleSmall,
+                color = FitBudColors.TextPrimaryDark,
+            )
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(FitBudDimens.SpaceMd)
+                        .background(FitBudColors.BackgroundDark, RoundedCornerShape(FitBudDimens.CornerSm)),
+            ) {
+                if (rowingCount > 0) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .weight(rowingCount / total)
+                                .fillMaxHeight()
+                                .background(FitBudColors.SupersetCyan),
+                    )
+                }
+                if (strengthCount > 0) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .weight(strengthCount / total)
+                                .fillMaxHeight()
+                                .background(FitBudColors.PrimaryEmerald),
+                    )
+                }
+                if (otherCount > 0) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .weight(otherCount / total)
+                                .fillMaxHeight()
+                                .background(FitBudColors.WarmupAmber),
+                    )
+                }
+            }
+            Text(
+                text = "Remo: $rowingCount · Fuerza: $strengthCount · Otros/Mixto: $otherCount",
+                style = MaterialTheme.typography.bodySmall.tabular(),
+                color = FitBudColors.TextSecondaryDark,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PersonalRecordsTableCard(
+    sessions: List<WorkoutSessionEntity>,
+    unitSystem: MeasurementUnitSystem,
+) {
+    val maxDist = sessions.maxOfOrNull { it.totalDistanceMeters }?.roundToInt() ?: 0
+    val maxKcal = sessions.maxOfOrNull { it.totalEnergyKcal }?.roundToInt()
+    val maxVol = UnitConverters.kgToDisplay(sessions.maxOfOrNull { it.totalVolumeKg } ?: 0.0, unitSystem).roundToInt()
+    val maxDur = sessions.maxOfOrNull { it.activeDurationMillis } ?: 0L
+    val peakHr = sessions.mapNotNull { it.maxHeartRateBpm }.maxOrNull()
+    val wUnit = UnitConverters.weightUnitLabel(unitSystem)
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(FitBudDimens.CornerLg),
+        color = FitBudColors.SurfaceDark,
+    ) {
+        Column(
+            modifier = Modifier.padding(FitBudDimens.SpaceLg),
+            verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
+        ) {
+            Text(
+                text = "Mejores Marcas del Periodo",
+                style = MaterialTheme.typography.titleSmall,
+                color = FitBudColors.TextPrimaryDark,
+            )
+            TableRowLine("Mayor distancia en sesión", "$maxDist m")
+            TableRowLine("Mayor volumen en sesión", "$maxVol $wUnit")
+            TableRowLine("Sesión más larga", formatDurationSeconds(maxDur / 1000L))
+            TableRowLine("Mayor gasto calórico", maxKcal?.let { "$it kcal" } ?: "--")
+            TableRowLine("Pulso pico registrado", peakHr?.let { "$it bpm" } ?: "--")
+        }
+    }
+}
+
+@Composable
+private fun RecentSessionsSummaryTable(
+    sessions: List<WorkoutSessionEntity>,
+    unitSystem: MeasurementUnitSystem,
+) {
+    val wUnit = UnitConverters.weightUnitLabel(unitSystem)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(FitBudDimens.CornerLg),
+        color = FitBudColors.SurfaceDark,
+    ) {
+        Column(
+            modifier = Modifier.padding(FitBudDimens.SpaceLg),
+            verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
+        ) {
+            Text(
+                text = "Tabla Resumen (Últimas 6)",
+                style = MaterialTheme.typography.titleSmall,
+                color = FitBudColors.TextPrimaryDark,
+            )
+            sessions.take(6).forEach { s ->
+                val dateShort =
+                    Instant
+                        .ofEpochMilli(s.startedAtUtcMillis)
+                        .atZone(ZoneId.systemDefault())
+                        .format(DateTimeFormatter.ofPattern("dd/MM", Locale.getDefault()))
+                val load =
+                    if (s.totalDistanceMeters > 0.0) {
+                        "${s.totalDistanceMeters.roundToInt()} m"
+                    } else {
+                        "${UnitConverters.kgToDisplay(s.totalVolumeKg, unitSystem).roundToInt()} $wUnit"
+                    }
+                val dur = formatDurationSeconds(s.activeDurationMillis / 1000L)
+                val hr = s.averageHeartRateBpm?.let { "${it}bpm" } ?: "--"
+                TableRowLine("$dateShort · ${s.courseTitle ?: s.modality}", "$dur · $load · $hr")
+            }
+        }
+    }
+}
+
+@Composable
+private fun TableRowLine(
+    label: String,
+    value: String,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = FitBudDimens.SpaceXs),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = FitBudColors.TextSecondaryDark,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall.tabular(),
+            fontWeight = FontWeight.SemiBold,
+            color = FitBudColors.PrimaryEmerald,
+        )
+    }
 }

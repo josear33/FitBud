@@ -32,6 +32,8 @@ enum class EquipmentType {
     RESISTANCE_BAND,
     SMITH_MACHINE,
     EZ_BAR,
+    PLATE,
+    BENCH,
     OTHER,
 }
 

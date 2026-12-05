@@ -15,6 +15,7 @@ import javax.inject.Inject
  * Coordinates BLE/Wear OS device discovery, simultaneous machine + wearable connections,
  * and physiological profile calculations without storing or logging sensitive hardware identifiers.
  */
+@Suppress("TooManyFunctions")
 class DeviceDiscoveryStateHolder
     @Inject
     constructor() {
@@ -62,6 +63,22 @@ class DeviceDiscoveryStateHolder
 
         fun stopScan() {
             mutableState.update { it.copy(isScanning = false) }
+        }
+
+        fun updateScanCooldown(secondsRemaining: Int) {
+            mutableState.update { it.copy(scanCooldownSecondsRemaining = secondsRemaining.coerceAtLeast(0)) }
+        }
+
+        fun updateKnownDevices(devices: List<KnownDeviceUiItem>) {
+            mutableState.update { it.copy(knownDevices = devices) }
+        }
+
+        fun updateGoogleAccount(account: GoogleAccountUiState) {
+            mutableState.update { it.copy(googleAccount = account) }
+        }
+
+        fun updateHealthMetrics(metrics: HealthDailyMetricsUiState) {
+            mutableState.update { it.copy(healthMetrics = metrics) }
         }
 
         fun onDeviceDiscovered(device: DiscoveredDevice) {

@@ -40,6 +40,7 @@ class BleScanner
     @Inject
     constructor(
         @ApplicationContext private val context: Context,
+        private val bleLogger: BleCommunicationLogger,
     ) {
         private val bluetoothAdapter
             get() = context.getSystemService(BluetoothManager::class.java)?.adapter
@@ -65,7 +66,13 @@ class BleScanner
                             callbackType: Int,
                             result: ScanResult,
                         ) {
-                            toBleScanEvent(result)?.let { event -> trySend(event) }
+                            toBleScanEvent(result)?.let { event ->
+                                bleLogger.log(
+                                    "BLE_SCAN",
+                                    "Found '${event.displayName}' proto=${event.protocol} rssi=${event.rssiDbm}",
+                                )
+                                trySend(event)
+                            }
                         }
 
                         override fun onBatchScanResults(results: MutableList<ScanResult>) {

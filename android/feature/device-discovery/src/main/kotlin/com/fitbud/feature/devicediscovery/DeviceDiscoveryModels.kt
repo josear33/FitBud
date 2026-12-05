@@ -34,11 +34,43 @@ data class DiscoveredDevice(
     val batteryPercent: Int? = null,
 )
 
+data class KnownDeviceUiItem(
+    val deviceKey: String,
+    val address: String,
+    val displayName: String,
+    val category: DeviceCategory,
+    val protocolId: String,
+    val isConnected: Boolean = false,
+)
+
+data class GoogleAccountUiState(
+    val isSignedIn: Boolean = false,
+    val isLocalFallback: Boolean = false,
+    val displayName: String = "",
+    val email: String = "",
+    val photoUrl: String? = null,
+    val driveSyncEnabled: Boolean = true,
+    val lastDriveSyncUtcMillis: Long? = null,
+    val driveSyncStatusMessage: String? = null,
+)
+
+data class HealthDailyMetricsUiState(
+    val isAvailable: Boolean = false,
+    val hasPermissions: Boolean = false,
+    val restingHeartRateBpm: Int? = null,
+    val latestHeartRateBpm: Int? = null,
+    val hrvRmssdMillis: Double? = null,
+    val sleepDurationMinutes: Int? = null,
+    val sleepQualityLabel: String? = null,
+)
+
 data class DeviceDiscoveryUiState(
     val bluetoothEnabled: Boolean = true,
     val permissionStatus: BlePermissionStatus = BlePermissionStatus.GRANTED,
     val isScanning: Boolean = false,
+    val scanCooldownSecondsRemaining: Int = 0,
     val discoveredDevices: List<DiscoveredDevice> = emptyList(),
+    val knownDevices: List<KnownDeviceUiItem> = emptyList(),
     val connectedMachineId: DeviceId? = null,
     val connectedWearableId: DeviceId? = null,
     val watchMissingAppHint: Boolean = false,
@@ -51,6 +83,8 @@ data class DeviceDiscoveryUiState(
     val weightUnit: WeightUnit = WeightUnit.KG,
     val autoPauseEnabled: Boolean = true,
     val themePreference: AppThemePreference = AppThemePreference.DARK,
+    val googleAccount: GoogleAccountUiState = GoogleAccountUiState(),
+    val healthMetrics: HealthDailyMetricsUiState = HealthDailyMetricsUiState(),
     val errorMessage: String? = null,
 ) {
     companion object {

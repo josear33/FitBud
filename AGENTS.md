@@ -64,4 +64,17 @@ Al comenzar cualquier tarea en este repositorio, lee en este orden:
 1. `AGENTS.md` (este archivo — reglas de operación).
 2. `specs/constitution.md` (invariantes y restricciones del proyecto).
 3. `README.md` (mapa completo de carpetas y recursos).
-4. La especificación concreta de la tarea en `specs/features/`, `specs/protocols/` o `specs/changes/`, junto con los fixtures relevantes en `verification/fixtures/`.
+4. `.agents/rules/kotlin-compose-quality-and-style.md` (guía de estilo `ktlint`, límites `detekt` y buenas prácticas del stack Android/Compose/BLE).
+5. La especificación concreta de la tarea en `specs/features/`, `specs/protocols/` o `specs/changes/`, junto con los fixtures relevantes en `verification/fixtures/`.
+
+---
+
+## 6. Reglas rápidas de calidad de código (`ktlint` / `detekt` / Android)
+
+Para evitar ciclos de compilación y fallo en Quality Gates, cumple siempre [`.agents/rules/kotlin-compose-quality-and-style.md`](file:///d:/Proyectos/Antigravity%20workspace/FitBud/.agents/rules/kotlin-compose-quality-and-style.md):
+
+- **Líneas <= 120 caracteres** (ktlint no las parte automáticamente: vigila `@file:Suppress(...)`, cadenas/shaders y llamadas largas) y **parámetros en líneas nuevas** al dividir firmas o llamadas (cada parámetro en su propia línea, nunca varios agrupados).
+- **Imports y templates:** orden alfabético sin líneas en blanco entre grupos y sin `${var}` redundantes.
+- **Funciones/Composables <= 60 líneas**, máx. **6 parámetros** (usa `data class` o defaults), máx. **11 funciones** por clase, máx. **2 `return`**, complejidad ciclomática **< 15** (usa `Map` en vez de `when` largos), condiciones **< 4 cláusulas**, sin `MagicNumber` en `main` ni parámetros/miembros sin uso.
+- **Tokens y entidades reales:** verifica `FitBudColors`, `FitBudDimens`, `FitBudIcons` y `FitBudEntities` antes de escribir código; convierte `Double` a `Float` para Compose/OpenGL; aplica `WindowInsets.safeDrawing` / `statusBarsPadding()` en pantallas y overlays.
+- **Comando de verificación:** `.\gradlew.bat ktlintFormat test ktlintCheck detekt :app:assembleDebug --no-daemon` en `android/`.
