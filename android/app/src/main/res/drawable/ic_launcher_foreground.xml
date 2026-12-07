@@ -4,13 +4,18 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Kinetic Volt Bolt + Stylized Athletic Mark -->
     <path
-        android:fillColor="#10B981"
-        android:pathData="M54,24L78,34v18c0,16.5 -10.2,30.2 -24,34c-13.8,-3.8 -24,-17.5 -24,-34V34L54,24z" />
+        android:fillColor="#D4FF00"
+        android:pathData="M58,25L35,57h17l-5,22l26,-34H56l7,-20z" />
+    <!-- Hydro Cyan Rowing Water Horizon Wave -->
     <path
-        android:fillColor="#0D1117"
-        android:pathData="M37,55h8l5,-11l7,20l5,-13l4,4h9v4h-11l-2,-2l-5,13l-7,-20l-5,11H37v-6z" />
+        android:fillColor="#00000000"
+        android:pathData="M28,74c7,-5 14,-5 21,0s14,5 21,0s8,-4 10,-2"
+        android:strokeWidth="3.5"
+        android:strokeColor="#00E5FF"
+        android:strokeLineCap="round" />
     <path
-        android:fillColor="#14B8A6"
-        android:pathData="M48,36h12v4H48z" />
+        android:fillColor="#00E5FF"
+        android:pathData="M74,31a4.5,4.5 0,1 1,0 9a4.5,4.5 0,1 1,0 -9z" />
 </vector>

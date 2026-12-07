@@ -23,6 +23,7 @@ googleid = "1.1.1"
 wearCompose = "1.4.0"
 junit5 = "5.11.3"
 turbine = "1.2.0"
+sceneview = "2.3.0"
 
 [libraries]
 # Build logic plugin dependencies
@@ -79,6 +80,7 @@ junit5-engine = { module = "org.junit.jupiter:junit-jupiter-engine", version.ref
 junit5-params = { module = "org.junit.jupiter:junit-jupiter-params", version.ref = "junit5" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 turbine = { module = "app.cash.turbine:turbine", version.ref = "turbine" }
+sceneview = { module = "io.github.sceneview:sceneview", version.ref = "sceneview" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

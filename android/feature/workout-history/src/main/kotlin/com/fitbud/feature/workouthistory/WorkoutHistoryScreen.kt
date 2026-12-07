@@ -2,6 +2,7 @@
 
 package com.fitbud.feature.workouthistory
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.fitbud.core.data.db.WorkoutSessionEntity
 import com.fitbud.core.domain.model.HeartRateZone
 import com.fitbud.core.domain.model.MeasurementUnitSystem
@@ -41,7 +43,6 @@ import com.fitbud.core.ui.components.MetricReadoutCard
 import com.fitbud.core.ui.components.ZoneDistributionBar
 import com.fitbud.core.ui.components.formatDurationSeconds
 import com.fitbud.core.ui.icons.FitBudIcons
-import com.fitbud.core.ui.theme.FitBudColors
 import com.fitbud.core.ui.theme.FitBudDimens
 import com.fitbud.core.ui.theme.tabular
 import java.time.Instant
@@ -60,6 +61,8 @@ fun WorkoutHistoryScreen(
     onSelectFilter: (HistoryModalityFilter) -> Unit = {},
     onSelectTimeWindow: (HistoryTimeWindow) -> Unit = {},
     onExportJsonClick: () -> Unit = {},
+    onImportHevyClick: () -> Unit = {},
+    importStatusMessage: String? = null,
     onDeleteSession: (String) -> Unit = {},
     onRepeatSession: (WorkoutSessionEntity) -> Unit = {},
     onHomeClick: () -> Unit = {},
@@ -70,11 +73,18 @@ fun WorkoutHistoryScreen(
             title = "Panel de Progreso",
             onHomeClick = onHomeClick,
             actions = {
+                IconButton(onClick = onImportHevyClick) {
+                    Icon(
+                        imageVector = FitBudIcons.Import,
+                        contentDescription = "Importar datos de Hevy",
+                        tint = MaterialTheme.colorScheme.secondary,
+                    )
+                }
                 IconButton(onClick = onExportJsonClick) {
                     Icon(
                         imageVector = FitBudIcons.Export,
                         contentDescription = "Exportar JSON",
-                        tint = FitBudColors.PrimaryEmerald,
+                        tint = MaterialTheme.colorScheme.primary,
                     )
                 }
             },
@@ -86,6 +96,23 @@ fun WorkoutHistoryScreen(
                     .padding(horizontal = FitBudDimens.SpaceLg, vertical = FitBudDimens.SpaceSm),
             verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceMd),
         ) {
+            if (!importStatusMessage.isNullOrBlank()) {
+                item {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(FitBudDimens.CornerSm),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                    ) {
+                        Text(
+                            text = importStatusMessage,
+                            modifier = Modifier.padding(FitBudDimens.SpaceMd),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
             item { HistoryTimeWindowChipsRow(state.timeWindow, onSelectTimeWindow) }
             item { HistoryFilterChipsRow(state.filter, onSelectFilter) }
             item { DashboardKpiGrid(state.visibleSessions, state.periodAnalytics, state.timeWindow, unitSystem) }
@@ -118,7 +145,7 @@ fun WorkoutHistoryScreen(
                     Text(
                         text = "Detalle de Sesiones",
                         style = MaterialTheme.typography.titleMedium,
-                        color = FitBudColors.TextPrimaryDark,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
                 items(state.visibleSessions, key = { it.sessionId }) { session ->
@@ -148,11 +175,14 @@ private fun HistoryTimeWindowChipsRow(
                 selected = selected == window,
                 onClick = { onSelectTimeWindow(window) },
                 modifier = Modifier.heightIn(min = FitBudDimens.TouchMin),
+                shape = RoundedCornerShape(7.dp),
                 label = { Text(window.label) },
                 colors =
                     FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = FitBudColors.SupersetCyan,
-                        selectedLabelColor = FitBudColors.BackgroundDark,
+                        selectedContainerColor = MaterialTheme.colorScheme.secondary,
+                        selectedLabelColor = MaterialTheme.colorScheme.onSecondary,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     ),
             )
         }
@@ -176,11 +206,14 @@ private fun HistoryFilterChipsRow(
                 selected = selected == filter,
                 onClick = { onSelectFilter(filter) },
                 modifier = Modifier.heightIn(min = FitBudDimens.TouchMin),
+                shape = RoundedCornerShape(7.dp),
                 label = { Text(label) },
                 colors =
                     FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = FitBudColors.PrimaryEmerald,
-                        selectedLabelColor = FitBudColors.BackgroundDark,
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     ),
             )
         }
@@ -206,7 +239,8 @@ private fun HistorySessionCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(FitBudDimens.CornerMd),
-        color = FitBudColors.SurfaceDark,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(FitBudDimens.SpaceLg),
@@ -217,7 +251,7 @@ private fun HistorySessionCard(
                 Text(
                     text = "Recorrido: $course",
                     style = MaterialTheme.typography.bodySmall,
-                    color = FitBudColors.SupersetCyan,
+                    color = MaterialTheme.colorScheme.secondary,
                 )
             }
             Text(
@@ -231,7 +265,7 @@ private fun HistorySessionCard(
                             "${session.totalEnergyKcal.roundToInt()} kcal"
                     },
                 style = MaterialTheme.typography.bodyMedium.tabular(),
-                color = FitBudColors.TextSecondaryDark,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             HeartRateStatsLine(session)
             if (!isStrength) {
@@ -255,7 +289,7 @@ private fun HeartRateStatsLine(session: WorkoutSessionEntity) {
                     "med ${session.averageHeartRateBpm ?: "--"} · " +
                     "máx ${session.maxHeartRateBpm ?: "--"} bpm",
             style = MaterialTheme.typography.labelMedium.tabular(),
-            color = FitBudColors.TextSecondaryDark,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -275,29 +309,33 @@ private fun HistorySessionTitleRow(
             Text(
                 text = session.title,
                 style = MaterialTheme.typography.titleMedium,
-                color = FitBudColors.TextPrimaryDark,
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
                 text = dateText,
                 style = MaterialTheme.typography.labelSmall,
-                color = FitBudColors.TextSecondaryDark,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Surface(
-            shape = RoundedCornerShape(FitBudDimens.CornerFull),
+            shape = RoundedCornerShape(FitBudDimens.CornerXs),
             color =
                 if (isStrength) {
-                    FitBudColors.PrGold.copy(alpha = 0.2f)
+                    MaterialTheme.colorScheme.primaryContainer
                 } else {
-                    FitBudColors.PrimaryEmerald.copy(alpha = 0.2f)
+                    MaterialTheme.colorScheme.secondaryContainer
                 },
         ) {
             Text(
-                text = if (isStrength) "Fuerza" else "Remo",
+                text = if (isStrength) "FUERZA" else "REMO",
                 modifier = Modifier.padding(horizontal = FitBudDimens.SpaceSm, vertical = FitBudDimens.SpaceXxs),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = if (isStrength) FitBudColors.PrGold else FitBudColors.PrimaryEmerald,
+                style = MaterialTheme.typography.labelSmall,
+                color =
+                    if (isStrength) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    },
             )
         }
     }
@@ -316,7 +354,7 @@ private fun HistorySessionActions(
             Text(text = "Repetir")
         }
         TextButton(onClick = onDelete, modifier = Modifier.heightIn(min = FitBudDimens.TouchMin)) {
-            Text(text = "Eliminar", color = FitBudColors.FailureRed)
+            Text(text = "Eliminar", color = MaterialTheme.colorScheme.error)
         }
     }
 }
@@ -326,13 +364,14 @@ private fun EmptyHistoryCard() {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(FitBudDimens.CornerMd),
-        color = FitBudColors.SurfaceDark,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Text(
             text = "Aún no tienes sesiones en esta ventana de tiempo.",
             modifier = Modifier.padding(FitBudDimens.SpaceLg),
             style = MaterialTheme.typography.bodyLarge,
-            color = FitBudColors.TextSecondaryDark,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -364,8 +403,9 @@ private fun DashboardKpiGrid(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(FitBudDimens.CornerLg),
-        color = FitBudColors.SurfaceDark,
+        shape = RoundedCornerShape(FitBudDimens.CornerMd),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(FitBudDimens.SpaceLg),
@@ -374,7 +414,7 @@ private fun DashboardKpiGrid(
             Text(
                 text = "Cuadro de Mando (${timeWindow.label})",
                 style = MaterialTheme.typography.titleMedium,
-                color = FitBudColors.TextPrimaryDark,
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -415,8 +455,9 @@ private fun ModalityBreakdownBar(sessions: List<WorkoutSessionEntity>) {
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(FitBudDimens.CornerLg),
-        color = FitBudColors.SurfaceDark,
+        shape = RoundedCornerShape(FitBudDimens.CornerMd),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(FitBudDimens.SpaceLg),
@@ -425,14 +466,17 @@ private fun ModalityBreakdownBar(sessions: List<WorkoutSessionEntity>) {
             Text(
                 text = "Distribución por Modalidad",
                 style = MaterialTheme.typography.titleSmall,
-                color = FitBudColors.TextPrimaryDark,
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Row(
                 modifier =
                     Modifier
                         .fillMaxWidth()
                         .height(FitBudDimens.SpaceMd)
-                        .background(FitBudColors.BackgroundDark, RoundedCornerShape(FitBudDimens.CornerSm)),
+                        .background(
+                            MaterialTheme.colorScheme.surfaceContainerHighest,
+                            RoundedCornerShape(FitBudDimens.CornerSm),
+                        ),
             ) {
                 if (rowingCount > 0) {
                     Box(
@@ -440,7 +484,7 @@ private fun ModalityBreakdownBar(sessions: List<WorkoutSessionEntity>) {
                             Modifier
                                 .weight(rowingCount / total)
                                 .fillMaxHeight()
-                                .background(FitBudColors.SupersetCyan),
+                                .background(MaterialTheme.colorScheme.secondary),
                     )
                 }
                 if (strengthCount > 0) {
@@ -449,7 +493,7 @@ private fun ModalityBreakdownBar(sessions: List<WorkoutSessionEntity>) {
                             Modifier
                                 .weight(strengthCount / total)
                                 .fillMaxHeight()
-                                .background(FitBudColors.PrimaryEmerald),
+                                .background(MaterialTheme.colorScheme.primary),
                     )
                 }
                 if (otherCount > 0) {
@@ -458,14 +502,14 @@ private fun ModalityBreakdownBar(sessions: List<WorkoutSessionEntity>) {
                             Modifier
                                 .weight(otherCount / total)
                                 .fillMaxHeight()
-                                .background(FitBudColors.WarmupAmber),
+                                .background(MaterialTheme.colorScheme.tertiary),
                     )
                 }
             }
             Text(
                 text = "Remo: $rowingCount · Fuerza: $strengthCount · Otros/Mixto: $otherCount",
                 style = MaterialTheme.typography.bodySmall.tabular(),
-                color = FitBudColors.TextSecondaryDark,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -485,8 +529,9 @@ private fun PersonalRecordsTableCard(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(FitBudDimens.CornerLg),
-        color = FitBudColors.SurfaceDark,
+        shape = RoundedCornerShape(FitBudDimens.CornerMd),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(FitBudDimens.SpaceLg),
@@ -495,7 +540,7 @@ private fun PersonalRecordsTableCard(
             Text(
                 text = "Mejores Marcas del Periodo",
                 style = MaterialTheme.typography.titleSmall,
-                color = FitBudColors.TextPrimaryDark,
+                color = MaterialTheme.colorScheme.onSurface,
             )
             TableRowLine("Mayor distancia en sesión", "$maxDist m")
             TableRowLine("Mayor volumen en sesión", "$maxVol $wUnit")
@@ -514,8 +559,9 @@ private fun RecentSessionsSummaryTable(
     val wUnit = UnitConverters.weightUnitLabel(unitSystem)
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(FitBudDimens.CornerLg),
-        color = FitBudColors.SurfaceDark,
+        shape = RoundedCornerShape(FitBudDimens.CornerMd),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(FitBudDimens.SpaceLg),
@@ -524,7 +570,7 @@ private fun RecentSessionsSummaryTable(
             Text(
                 text = "Tabla Resumen (Últimas 6)",
                 style = MaterialTheme.typography.titleSmall,
-                color = FitBudColors.TextPrimaryDark,
+                color = MaterialTheme.colorScheme.onSurface,
             )
             sessions.take(6).forEach { s ->
                 val dateShort =
@@ -558,14 +604,14 @@ private fun TableRowLine(
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
-            color = FitBudColors.TextSecondaryDark,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
         Text(
             text = value,
             style = MaterialTheme.typography.bodySmall.tabular(),
             fontWeight = FontWeight.SemiBold,
-            color = FitBudColors.PrimaryEmerald,
+            color = MaterialTheme.colorScheme.primary,
         )
     }
 }

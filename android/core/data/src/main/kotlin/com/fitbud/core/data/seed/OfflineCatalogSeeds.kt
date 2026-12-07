@@ -13,6 +13,9 @@ import com.fitbud.core.domain.strength.EquipmentType
 import com.fitbud.core.domain.strength.ExerciseDefinition
 import com.fitbud.core.domain.strength.ExerciseTrackingType
 import com.fitbud.core.domain.strength.MuscleGroup
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.util.Locale
 
 /**
  * Bundled offline rowing courses available immediately without internet connectivity.
@@ -128,17 +131,77 @@ class OfflineCourseCatalog private constructor() {
 }
 
 /**
- * Bundled offline strength exercise catalog seeded into Room with Spanish execution instructions.
+ * Bundled offline strength exercise catalog seeded into Room with FitBud curated items
+ * merged with the exhaustive public-domain free-exercise-db dataset, sorted A-Z.
  */
+@Serializable
+private data class BundledExerciseDto(
+    val id: String,
+    val name: String,
+    val primary: String,
+    val secondary: List<String> = emptyList(),
+    val equipment: String,
+    val tracking: String,
+    val instructions: String,
+)
+
+private val catalogJsonParser = Json { ignoreUnknownKeys = true }
+
+private fun loadBundledDbExercises(): List<ExerciseDefinition> {
+    val stream =
+        OfflineExerciseCatalog::class.java.classLoader
+            ?.getResourceAsStream("fitbud_exercises_catalog.json")
+            ?: return emptyList()
+    val text = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+    val items = catalogJsonParser.decodeFromString<List<BundledExerciseDto>>(text)
+    return items.mapNotNull { dto -> dto.toDomainOrNull() }
+}
+
+private fun BundledExerciseDto.toDomainOrNull(): ExerciseDefinition? {
+    val primaryMuscle = parseEnumOrNull<MuscleGroup>(primary) ?: return null
+    val equip = parseEnumOrNull<EquipmentType>(equipment) ?: EquipmentType.OTHER
+    val track = parseEnumOrNull<ExerciseTrackingType>(tracking) ?: ExerciseTrackingType.WEIGHT_REPS
+    val secMuscles = secondary.mapNotNull { parseEnumOrNull<MuscleGroup>(it) }.toSet()
+    return ExerciseDefinition(
+        exerciseId = id,
+        name = name.trim(),
+        primaryMuscle = primaryMuscle,
+        secondaryMuscles = secMuscles,
+        equipment = equip,
+        trackingType = track,
+        isCustom = false,
+        instructions = instructions.ifBlank { "Mantén la técnica controlada en todo el recorrido." },
+    )
+}
+
+private inline fun <reified T : Enum<T>> parseEnumOrNull(raw: String): T? =
+    runCatching { enumValueOf<T>(raw) }.getOrNull()
+
 class OfflineExerciseCatalog private constructor() {
     companion object {
-        fun defaultExercises(): List<ExerciseDefinition> =
-            chestExercises() +
-                backExercises() +
-                lowerBackAndCoreExercises() +
-                shoulderAndArmExercises() +
-                quadAndHamstringExercises() +
-                gluteCalfAndFunctionalExercises()
+        private val cachedExercises: List<ExerciseDefinition> by lazy { loadMergedSortedExercises() }
+
+        fun defaultExercises(): List<ExerciseDefinition> = cachedExercises
+
+        private fun loadMergedSortedExercises(): List<ExerciseDefinition> {
+            val curated =
+                chestExercises() +
+                    backExercises() +
+                    lowerBackAndCoreExercises() +
+                    shoulderAndArmExercises() +
+                    quadAndHamstringExercises() +
+                    gluteCalfAndFunctionalExercises()
+            val seenNames = curated.map { it.name.trim().lowercase(Locale.ROOT) }.toMutableSet()
+            val seenIds = curated.map { it.exerciseId }.toMutableSet()
+            val extra =
+                loadBundledDbExercises().filter { exercise ->
+                    val normalizedName = exercise.name.trim().lowercase(Locale.ROOT)
+                    normalizedName.isNotEmpty() &&
+                        seenNames.add(normalizedName) &&
+                        seenIds.add(exercise.exerciseId)
+                }
+            return (curated + extra).sortedBy { it.name.lowercase(Locale.ROOT) }
+        }
 
         private fun chestExercises(): List<ExerciseDefinition> =
             listOf(

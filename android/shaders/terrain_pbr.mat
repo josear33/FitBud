@@ -1,0 +1,102 @@
+material {
+    name : "TerrainPBR",
+    shadingModel : lit,
+    vertexDomain : object,
+    culling : back,
+    requires : [ color ],
+    parameters : [
+        { type : sampler2d, name : grassAlbedo },
+        { type : sampler2d, name : grassNormal },
+        { type : sampler2d, name : rockAlbedo },
+        { type : sampler2d, name : rockNormal },
+        { type : sampler2d, name : canyonAlbedo },
+        { type : float,     name : time },
+        { type : float,     name : biomeId },
+        { type : float,     name : macroUvScale },
+        { type : float,     name : microUvScale },
+        { type : float,     name : normalStrength }
+    ]
+}
+
+fragment {
+    vec3 unpackNormalTS(vec3 texVal, float strength) {
+        vec3 n = texVal * 2.0 - 1.0;
+        n.xy *= strength;
+        return normalize(n);
+    }
+    vec3 blendRNM(vec3 n1, vec3 n2) {
+        vec3 t = n1 + vec3(0.0, 0.0, 1.0);
+        vec3 u = n2 * vec3(-1.0, -1.0, 1.0);
+        return normalize(t * dot(t, u) - u * t.z);
+    }
+    float cloudShadowMask(vec2 xz, float t) {
+        vec2 p = xz * 0.0105 + vec2(t * 0.065, t * 0.038);
+        float w1 = sin(p.x * 1.25 + cos(p.y * 1.05)) * cos(p.y * 1.35 - sin(p.x * 0.85));
+        float w2 = sin(p.x * 2.4 - p.y * 1.9 + 1.3) * 0.45;
+        return mix(0.68, 1.0, smoothstep(0.28, 0.72, (w1 + w2) * 0.36 + 0.5));
+    }
+    void material(inout MaterialInputs material) {
+        vec3 worldPos = getWorldPosition();
+        vec3 geomNormal = normalize(getWorldNormal());
+        float macroScale = max(materialParams.macroUvScale, 0.005);
+        float microScale = max(materialParams.microUvScale, 0.02);
+        float nStrength  = clamp(materialParams.normalStrength, 0.0, 1.5);
+
+        vec2 uvMacro = worldPos.xz * macroScale;
+        mat2 rotUV   = mat2(0.80, -0.60, 0.60, 0.80);
+        vec2 uvMid   = rotUV * (worldPos.xz * (macroScale * 2.5)) + vec2(3.7, 1.9);
+        vec2 uvMicro = worldPos.xz * microScale;
+
+        vec3 rockN  = blendRNM(blendRNM(
+            unpackNormalTS(texture(materialParams_rockNormal, uvMacro).xyz, nStrength),
+            unpackNormalTS(texture(materialParams_rockNormal, uvMid).xyz, nStrength * 0.65)),
+            unpackNormalTS(texture(materialParams_rockNormal, uvMicro).xyz, nStrength * 0.45));
+        vec3 grassN = blendRNM(
+            unpackNormalTS(texture(materialParams_grassNormal, uvMacro * 1.35).xyz, nStrength * 0.75),
+            unpackNormalTS(texture(materialParams_grassNormal, uvMid * 1.45).xyz, nStrength * 0.45));
+
+        material.normal = normalize(mix(grassN, rockN, 1.0 - smoothstep(0.58, 0.84, geomNormal.y)));
+        prepareMaterial(material);
+
+        float macroVar = sin(worldPos.x * 0.023 + sin(worldPos.z * 0.019) * 2.1) * 0.5 + 0.5;
+        float patchVar = cos(worldPos.z * 0.037 - worldPos.x * 0.029) * 0.5 + 0.5;
+
+        vec3 rockCol = mix(mix(texture(materialParams_rockAlbedo, uvMacro).rgb, texture(materialParams_rockAlbedo, uvMid).rgb, 0.45), texture(materialParams_rockAlbedo, uvMicro).rgb, 0.28);
+        rockCol *= mix(vec3(0.86, 0.89, 0.94), vec3(1.12, 1.04, 0.96), macroVar);
+        vec3 grassCol = mix(mix(texture(materialParams_grassAlbedo, uvMacro * 1.35).rgb, texture(materialParams_grassAlbedo, uvMid * 1.45).rgb, 0.46), texture(materialParams_grassAlbedo, uvMicro).rgb, 0.26);
+        grassCol *= mix(vec3(0.82, 0.92, 0.78), vec3(1.18, 1.06, 0.84), patchVar);
+
+        vec3 baseColor = rockCol;
+        float roughness = 0.88;
+
+        if (materialParams.biomeId < 0.5) {
+            baseColor = mix(grassCol, rockCol * 0.88, 1.0 - smoothstep(0.56, 0.84, geomNormal.y + (rockCol.r - 0.5) * 0.14));
+            baseColor = mix(baseColor, mix(vec3(0.22, 0.20, 0.18), vec3(0.34, 0.30, 0.25), patchVar) * (0.65 + rockCol.r * 0.72), 1.0 - smoothstep(0.4, 2.6, worldPos.y));
+            float snowMask = smoothstep(32.0, 56.0, worldPos.y + rockCol.r * 10.0) * smoothstep(0.46, 0.78, geomNormal.y);
+            baseColor = mix(baseColor, vec3(0.92, 0.95, 0.99), snowMask);
+            roughness = mix(0.88, 0.62, snowMask);
+        } else if (materialParams.biomeId < 1.5) {
+            vec3 canyonTex = texture(materialParams_canyonAlbedo, uvMacro * 1.15).rgb;
+            float strata = sin(worldPos.y * 0.78 + rockCol.r * 4.5 + macroVar * 1.6) * 0.5 + 0.5;
+            vec3 sandstone = mix(vec3(0.42, 0.15, 0.08), vec3(0.74, 0.38, 0.19), strata) * (0.65 + canyonTex * 0.70);
+            vec3 desertSand = mix(vec3(0.54, 0.38, 0.24), vec3(0.68, 0.48, 0.30), patchVar) * (0.75 + rockCol.r * 0.45);
+            float cliffMask = 1.0 - smoothstep(0.66, 0.88, geomNormal.y);
+            baseColor = mix(desertSand, sandstone, cliffMask);
+            roughness = mix(0.92, 0.82, cliffMask);
+        } else {
+            float wallMask = 1.0 - smoothstep(1.8, 3.0, worldPos.y);
+            baseColor = mix(grassCol * 0.48, vec3(0.18, 0.20, 0.24) * (0.72 + rockCol.r * 0.52), wallMask);
+            roughness = mix(0.88, 0.74, wallMask);
+        }
+
+        float wetBand = 1.0 - smoothstep(0.0, 1.35, worldPos.y);
+        float cShadow = cloudShadowMask(worldPos.xz, materialParams.time);
+        baseColor *= mix(1.0, 0.56, wetBand) * mix(0.78, 1.0, cShadow);
+
+        material.baseColor = vec4(baseColor, 1.0);
+        material.roughness = mix(roughness, 0.18, wetBand);
+        material.metallic = 0.0;
+        material.reflectance = mix(0.32, 0.52, wetBand);
+        material.ambientOcclusion = clamp(getColor().a * mix(0.85, 1.0, cShadow), 0.32, 1.0);
+    }
+}

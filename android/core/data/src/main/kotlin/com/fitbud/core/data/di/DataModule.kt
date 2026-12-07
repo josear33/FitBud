@@ -1,5 +1,6 @@
 package com.fitbud.core.data.di
 
+import com.fitbud.core.data.db.BodyMeasurementDao
 import com.fitbud.core.data.db.ExerciseCatalogDao
 import com.fitbud.core.data.db.FitBudDatabase
 import com.fitbud.core.data.db.FitBudDatabaseFactory
@@ -19,6 +20,7 @@ import javax.inject.Singleton
 
 @Module
 @InstallIn(SingletonComponent::class)
+@Suppress("TooManyFunctions")
 object DataModule {
     @Provides
     @Singleton
@@ -50,4 +52,7 @@ object DataModule {
 
     @Provides
     fun provideKnownDeviceDao(db: FitBudDatabase): KnownDeviceDao = db.knownDeviceDao()
+
+    @Provides
+    fun provideBodyMeasurementDao(db: FitBudDatabase): BodyMeasurementDao = db.bodyMeasurementDao()
 }

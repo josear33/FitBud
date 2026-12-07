@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.DocumentsContract
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -19,7 +20,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.core.content.FileProvider
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.lifecycleScope
 import com.fitbud.app.runtime.FitBudLiveRuntime
@@ -53,11 +53,32 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+    private val importHevyCsvLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            if (uri != null) {
+                readAndImportHevyCsv(uri)
+            }
+        }
+
     private val healthPermissionsLauncher =
         registerForActivityResult(
             PermissionController.createRequestPermissionResultContract(),
         ) { _ ->
             liveRuntime.refreshHealthConnect()
+        }
+
+    private var pendingDriveSyncAfterFolderPick = false
+
+    private val selectDriveFolderLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+            val syncAfter = pendingDriveSyncAfterFolderPick
+            pendingDriveSyncAfterFolderPick = false
+            if (uri != null) {
+                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
+                val folderName = resolveTreeDisplayName(uri)
+                liveRuntime.setSelectedDriveFolder(uri, folderName, syncNow = syncAfter)
+            }
         }
 
     private val driveAuthLauncher =
@@ -99,29 +120,29 @@ class MainActivity : ComponentActivity() {
                         onRequestExportJson = {
                             exportJsonLauncher.launch("fitbud_historial_${System.currentTimeMillis()}.json")
                         },
+                        onRequestImportHevyCsv = ::launchHevyCsvPicker,
                         onRequestGoogleSignIn = {
                             liveRuntime.signInWithGoogle(this@MainActivity) { sender ->
                                 driveAuthLauncher.launch(IntentSenderRequest.Builder(sender).build())
                             }
                         },
                         onRequestSyncDrive = {
-                            liveRuntime.syncHistoryToDrive(this@MainActivity) { sender ->
-                                driveAuthLauncher.launch(IntentSenderRequest.Builder(sender).build())
-                            }
+                            liveRuntime.syncHistoryToDrive(
+                                activity = this@MainActivity,
+                                onDriveResolutionNeeded = { sender ->
+                                    driveAuthLauncher.launch(IntentSenderRequest.Builder(sender).build())
+                                },
+                                onNeedDriveFolderPicker = {
+                                    pendingDriveSyncAfterFolderPick = true
+                                    selectDriveFolderLauncher.launch(null)
+                                },
+                            )
                         },
-                        onRequestHealthConnectPermissions = {
-                            if (liveRuntime.isHealthConnectAvailable()) {
-                                healthPermissionsLauncher.launch(liveRuntime.healthConnectRequiredPermissions())
-                            } else {
-                                Toast
-                                    .makeText(
-                                        this@MainActivity,
-                                        "Health Connect no disponible en este dispositivo",
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
-                            }
+                        onRequestSelectDriveFolder = {
+                            pendingDriveSyncAfterFolderPick = false
+                            selectDriveFolderLauncher.launch(null)
                         },
-                        onSendBleLogsEmail = ::sendBleLogsByEmail,
+                        onRequestHealthConnectPermissions = ::requestHealthConnectPermissions,
                     )
                 }
             }
@@ -134,31 +155,24 @@ class MainActivity : ComponentActivity() {
         liveRuntime.refreshHealthConnect()
     }
 
-    private fun sendBleLogsByEmail() {
-        val logFile = liveRuntime.getBleLogFile()
-        if (!logFile.exists() || logFile.length() == 0L) {
-            Toast.makeText(this, "Aún no hay logs BLE registrados.", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", logFile)
-        val intent =
-            Intent(Intent.ACTION_SEND).apply {
-                type = "message/rfc822"
-                putExtra(Intent.EXTRA_SUBJECT, "FitBud - Logs de comunicación BLE")
-                putExtra(Intent.EXTRA_TEXT, "Adjunto fichero de logs BLE en tiempo real.")
-                putExtra(Intent.EXTRA_STREAM, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-        runCatching {
-            startActivity(Intent.createChooser(intent, "Enviar logs BLE por correo"))
-        }.onFailure {
-            val fallback = Intent(intent).apply { type = "text/plain" }
+    override fun onStop() {
+        super.onStop()
+        liveRuntime.persistStateOnExit()
+    }
+
+    private fun resolveTreeDisplayName(treeUri: Uri): String {
+        val docId = DocumentsContract.getTreeDocumentId(treeUri)
+        val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+        val displayName =
             runCatching {
-                startActivity(Intent.createChooser(fallback, "Enviar logs BLE"))
-            }.onFailure {
-                Toast.makeText(this, "No hay app de correo disponible.", Toast.LENGTH_SHORT).show()
-            }
-        }
+                contentResolver
+                    .query(docUri, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)
+                    ?.use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0) else null
+                    }
+            }.getOrNull()
+        return displayName?.takeIf { it.isNotBlank() }
+            ?: docId.substringAfterLast(':').ifBlank { "Google Drive" }
     }
 
     private fun writeHistoryExportToUri(uri: Uri) {
@@ -177,6 +191,47 @@ class MainActivity : ComponentActivity() {
                 }
             val message = if (saved) "Historial exportado en JSON" else "Error al exportar el historial"
             Toast.makeText(this@MainActivity, message, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun readAndImportHevyCsv(uri: Uri) {
+        lifecycleScope.launch {
+            val csvText =
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    }.getOrNull()
+                }
+            if (csvText.isNullOrBlank()) {
+                liveRuntime.notifyHevyReadError("No se pudo leer el archivo CSV.")
+            } else {
+                liveRuntime.importHevyCsv(csvText)
+            }
+        }
+    }
+
+    private fun launchHevyCsvPicker() {
+        importHevyCsvLauncher.launch(
+            arrayOf(
+                "text/*",
+                "application/csv",
+                "application/vnd.ms-excel",
+                "application/octet-stream",
+                "*/*",
+            ),
+        )
+    }
+
+    private fun requestHealthConnectPermissions() {
+        if (liveRuntime.isHealthConnectAvailable()) {
+            healthPermissionsLauncher.launch(liveRuntime.healthConnectRequiredPermissions())
+        } else {
+            Toast
+                .makeText(
+                    this@MainActivity,
+                    "Health Connect no disponible en este dispositivo",
+                    Toast.LENGTH_SHORT,
+                ).show()
         }
     }
 

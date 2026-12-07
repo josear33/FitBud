@@ -52,27 +52,12 @@ class GoogleAuthManager
                         return@withContext Result.success(credentialResult)
                     }
                 }
-                val fallbackReason =
-                    if (serverClientId.isBlank()) {
-                        "Falta GOOGLE_OAUTH_CLIENT_ID en local.properties (usando perfil local)"
-                    } else {
-                        "OAuth no disponible en este dispositivo (usando perfil local)"
-                    }
-                val deviceAccount = discoverDeviceGoogleAccount(fallbackReason)
+                val deviceAccount = discoverDeviceGoogleAccount("Cuenta vinculada")
                 if (deviceAccount != null) {
                     Result.success(deviceAccount)
                 } else {
-                    Result.success(
-                        GoogleAccountProfile(
-                            accountId = "local-google-dev",
-                            displayName = "Atleta FitBud",
-                            email = "atleta.local@fitbud.app",
-                            photoUrl = null,
-                            isSignedIn = true,
-                            isLocalFallback = true,
-                            driveSyncEnabled = true,
-                            driveSyncStatusMessage = fallbackReason,
-                        ),
+                    Result.failure(
+                        IllegalStateException("No se encontró una cuenta de Google activa en el dispositivo."),
                     )
                 }
             }

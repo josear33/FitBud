@@ -6,15 +6,17 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.IntentSender
+import android.net.Uri
 import android.os.SystemClock
 import com.fitbud.app.BuildConfig
 import com.fitbud.app.service.WorkoutForegroundService
-import com.fitbud.core.ble.BleCommunicationLogger
 import com.fitbud.core.ble.BleScanEvent
 import com.fitbud.core.ble.BleScanner
 import com.fitbud.core.ble.FitnessMachineBleClient
 import com.fitbud.core.data.ai.AiRecommendationEngine
 import com.fitbud.core.data.ai.AiRecommendationRequest
+import com.fitbud.core.data.ai.AiRowingCourseGenerator
+import com.fitbud.core.data.ai.AiRowingCourseRequest
 import com.fitbud.core.data.db.KnownDeviceDao
 import com.fitbud.core.data.db.KnownDeviceEntity
 import com.fitbud.core.data.db.StrengthSetLogEntity
@@ -28,8 +30,11 @@ import com.fitbud.core.data.google.GoogleAccountProfile
 import com.fitbud.core.data.google.GoogleAuthManager
 import com.fitbud.core.data.google.GoogleDriveSyncManager
 import com.fitbud.core.data.google.HealthConnectReader
+import com.fitbud.core.data.hevy.HevyImportSummary
+import com.fitbud.core.data.preferences.AppPreferencesStore
 import com.fitbud.core.data.repository.WorkoutPersistenceRepository
 import com.fitbud.core.domain.courses.MachineCourse
+import com.fitbud.core.domain.model.BodyMeasurementEntry
 import com.fitbud.core.domain.model.DeviceCategory
 import com.fitbud.core.domain.model.DeviceId
 import com.fitbud.core.domain.model.MeasurementUnitSystem
@@ -50,6 +55,8 @@ import com.fitbud.core.domain.programs.SavedWorkoutPlan
 import com.fitbud.core.domain.programs.WorkoutPlanActivity
 import com.fitbud.core.domain.strength.ExerciseHistoricalBest
 import com.fitbud.core.domain.strength.StrengthRoutine
+import com.fitbud.core.domain.strength.StrengthSetType
+import com.fitbud.core.ui.components.ActionFeedbackNotice
 import com.fitbud.core.ui.components.formatDurationSeconds
 import com.fitbud.core.ui.components.formatPaceSecondsPer500m
 import com.fitbud.core.wearable.ControlCommandType
@@ -81,6 +88,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.util.UUID
@@ -107,14 +115,14 @@ sealed interface WorkoutRecommendation {
         val course: MachineCourse,
         override val title: String = course.title,
         override val subtitle: String = course.description,
-        override val sourceLabel: String = "Motor perfil local",
+        override val sourceLabel: String = "Plan sugerido",
     ) : WorkoutRecommendation
 
     data class GeneratedStrengthRec(
         val plan: SavedWorkoutPlan,
         override val title: String = plan.name,
         override val subtitle: String,
-        override val sourceLabel: String = "Motor perfil local",
+        override val sourceLabel: String = "Plan sugerido",
     ) : WorkoutRecommendation
 }
 
@@ -126,15 +134,16 @@ class FitBudLiveRuntime
         @ApplicationContext private val context: Context,
         private val bleScanner: BleScanner,
         private val bleClient: FitnessMachineBleClient,
-        private val bleLogger: BleCommunicationLogger,
         private val wearBridge: WearOsDataLayerBridge,
         private val repository: WorkoutPersistenceRepository,
+        private val appPreferencesStore: AppPreferencesStore,
         private val knownDeviceDao: KnownDeviceDao,
         private val userProfileDao: UserProfileDao,
         private val googleAuthManager: GoogleAuthManager,
         private val healthConnectReader: HealthConnectReader,
         private val googleDriveSyncManager: GoogleDriveSyncManager,
         private val aiRecommendationEngine: AiRecommendationEngine,
+        private val aiRowingCourseGenerator: AiRowingCourseGenerator,
     ) {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         private val json = Json { ignoreUnknownKeys = true }
@@ -143,9 +152,6 @@ class FitBudLiveRuntime
         val rowing = RowingSessionCoordinator()
         val strength = StrengthSessionCoordinator(bodyWeightKg = DEFAULT_WEIGHT_KG)
         val history = WorkoutHistoryCoordinator()
-
-        val samplePrevious: Map<String, List<PreviousSetRecord>> = buildDefaultPrevious()
-        val sampleBests: Map<String, ExerciseHistoricalBest> = buildDefaultBests()
 
         private val mutableSavedPlans = MutableStateFlow<List<SavedWorkoutPlan>>(emptyList())
         val savedPlans: StateFlow<List<SavedWorkoutPlan>> = mutableSavedPlans.asStateFlow()
@@ -161,6 +167,26 @@ class FitBudLiveRuntime
 
         private val mutableRecommendation = MutableStateFlow<WorkoutRecommendation?>(null)
         val recommendation: StateFlow<WorkoutRecommendation?> = mutableRecommendation.asStateFlow()
+
+        private val mutableIsRefreshingRecommendation = MutableStateFlow(false)
+        val isRefreshingRecommendation: StateFlow<Boolean> = mutableIsRefreshingRecommendation.asStateFlow()
+
+        private val mutableIsGeneratingRowingCourse = MutableStateFlow(false)
+        val isGeneratingRowingCourse: StateFlow<Boolean> = mutableIsGeneratingRowingCourse.asStateFlow()
+
+        private val mutableBodyMeasurements = MutableStateFlow<List<BodyMeasurementEntry>>(emptyList())
+        val bodyMeasurements: StateFlow<List<BodyMeasurementEntry>> = mutableBodyMeasurements.asStateFlow()
+
+        private val mutableLastHevyImportSummary = MutableStateFlow<HevyImportSummary?>(null)
+        val lastHevyImportSummary: StateFlow<HevyImportSummary?> = mutableLastHevyImportSummary.asStateFlow()
+
+        private val mutableActionFeedback = MutableStateFlow<ActionFeedbackNotice?>(null)
+        val actionFeedback: StateFlow<ActionFeedbackNotice?> = mutableActionFeedback.asStateFlow()
+
+        private val recentRecommendationTitles = ArrayDeque<String>()
+        private val recentRecommendationCourseIds = ArrayDeque<String>()
+        private var recommendationCounter = 0
+        private var recommendationJob: Job? = null
 
         private var currentGoogleProfile = GoogleAccountProfile()
         private var scanCooldownJob: Job? = null
@@ -179,7 +205,60 @@ class FitBudLiveRuntime
         private var strengthHrCount: Int = 0
 
         init {
+            restorePersistedPreferencesAndCourses()
             startObservers()
+        }
+
+        private fun restorePersistedPreferencesAndCourses() {
+            val savedPrefs = appPreferencesStore.loadPreferences()
+            val weightUnit = runCatching { WeightUnit.valueOf(savedPrefs.weightUnit) }.getOrDefault(WeightUnit.KG)
+            val theme =
+                runCatching { AppThemePreference.valueOf(savedPrefs.themePreference) }
+                    .getOrDefault(AppThemePreference.DARK)
+            deviceDiscovery.updatePreferences(weightUnit, savedPrefs.autoPauseEnabled, theme)
+            if (!savedPrefs.driveFolderUri.isNullOrBlank()) {
+                currentGoogleProfile =
+                    currentGoogleProfile.copy(
+                        driveFolderUri = savedPrefs.driveFolderUri,
+                        driveFolderName = savedPrefs.driveFolderName,
+                    )
+                applyGoogleAccount(currentGoogleProfile)
+            }
+            val savedCourses = appPreferencesStore.loadCustomRowingCourses()
+            rowing.restoreCustomCourses(savedCourses)
+        }
+
+        fun dismissActionFeedback() {
+            mutableActionFeedback.value = null
+        }
+
+        private fun showActionFeedback(
+            title: String,
+            message: String,
+            isError: Boolean = false,
+        ) {
+            mutableActionFeedback.value =
+                ActionFeedbackNotice(
+                    id = System.nanoTime(),
+                    title = title,
+                    message = message,
+                    isError = isError,
+                )
+        }
+
+        fun persistStateOnExit() {
+            val ui = deviceDiscovery.uiState.value
+            appPreferencesStore.savePreferences(
+                weightUnit = ui.weightUnit.name,
+                autoPauseEnabled = ui.autoPauseEnabled,
+                themePreference = ui.themePreference.name,
+            )
+            appPreferencesStore.saveCustomRowingCourses(rowing.uiState.value.allCourses)
+            appPreferencesStore.flushSync()
+            scope.launch {
+                repository.saveUserProfile(ui.profile, System.currentTimeMillis())
+                repository.checkpointToDisk()
+            }
         }
 
         fun refreshPermissionsAndAdapter(permanentlyDenied: Boolean = false) {
@@ -239,6 +318,12 @@ class FitBudLiveRuntime
         }
 
         fun connectDevice(deviceId: DeviceId) {
+            if (deviceDiscovery.uiState.value.isScanning || scanJob != null) {
+                scanJob?.cancel()
+                scanJob = null
+                deviceDiscovery.stopScan()
+                deviceDiscovery.updateScanCooldown(0)
+            }
             val scanEvent = scannedBleEvents[deviceId]
             if (scanEvent != null) {
                 bleClient.connect(scanEvent.bluetoothDevice, scanEvent.protocol) { activeRowingSessionId }
@@ -303,6 +388,7 @@ class FitBudLiveRuntime
         fun updatePhysiologyProfile(
             profile: UserPhysiologyProfile,
             currentYear: Int,
+            notifyUser: Boolean = false,
         ) {
             val syncedWeightUnit =
                 if (profile.unitSystem == MeasurementUnitSystem.IMPERIAL) WeightUnit.LB else WeightUnit.KG
@@ -313,7 +399,20 @@ class FitBudLiveRuntime
                 currentPrefs.autoPauseEnabled,
                 currentPrefs.themePreference,
             )
-            scope.launch { repository.saveUserProfile(profile, System.currentTimeMillis()) }
+            appPreferencesStore.savePreferences(
+                weightUnit = syncedWeightUnit.name,
+                autoPauseEnabled = currentPrefs.autoPauseEnabled,
+                themePreference = currentPrefs.themePreference.name,
+            )
+            scope.launch {
+                repository.saveUserProfile(profile, System.currentTimeMillis())
+                if (notifyUser) {
+                    showActionFeedback(
+                        title = "Perfil guardado",
+                        message = "Tus datos fisiológicos y medidas se han guardado en disco.",
+                    )
+                }
+            }
         }
 
         fun updatePreferences(
@@ -322,6 +421,11 @@ class FitBudLiveRuntime
             themePreference: AppThemePreference,
         ) {
             deviceDiscovery.updatePreferences(weightUnit, autoPauseEnabled, themePreference)
+            appPreferencesStore.savePreferences(
+                weightUnit = weightUnit.name,
+                autoPauseEnabled = autoPauseEnabled,
+                themePreference = themePreference.name,
+            )
             val targetUnitSystem =
                 if (weightUnit == WeightUnit.LB) MeasurementUnitSystem.IMPERIAL else MeasurementUnitSystem.METRIC
             val currentProfile = deviceDiscovery.uiState.value.profile
@@ -395,7 +499,7 @@ class FitBudLiveRuntime
             return if (strengthActs.isNotEmpty()) {
                 resetStrengthTracking()
                 val sessionId = SessionId(UUID.randomUUID().toString())
-                strength.startFromPlan(sessionId, plan, samplePrevious, sampleBests)
+                strength.startFromPlan(sessionId, plan, buildPreviousFromHistory(), buildBestsFromHistory())
                 mutablePendingMixedRowingCourseId.value = rowingActs.firstOrNull()?.courseId
                 notifyStrengthStarted(sessionId, plan.name)
                 LaunchedPlanModality.STRENGTH
@@ -558,7 +662,7 @@ class FitBudLiveRuntime
         fun startStrengthSession(routine: StrengthRoutine?) {
             resetStrengthTracking()
             val sessionId = SessionId(UUID.randomUUID().toString())
-            strength.startSession(sessionId, routine, samplePrevious, sampleBests)
+            strength.startSession(sessionId, routine, buildPreviousFromHistory(), buildBestsFromHistory())
             mutablePendingMixedRowingCourseId.value = null
             mutableHasActiveWorkout.value = true
             notifyStrengthStarted(sessionId, routine?.name ?: "Entreno rápido")
@@ -580,7 +684,7 @@ class FitBudLiveRuntime
         fun startQuickStrengthExercise(exerciseId: String) {
             resetStrengthTracking()
             val sessionId = SessionId(UUID.randomUUID().toString())
-            strength.startQuickExercise(sessionId, exerciseId, samplePrevious, sampleBests)
+            strength.startQuickExercise(sessionId, exerciseId, buildPreviousFromHistory(), buildBestsFromHistory())
             mutablePendingMixedRowingCourseId.value = null
             mutableHasActiveWorkout.value = true
             val title = strength.uiState.value.customSessionTitle ?: "Serie rápida"
@@ -692,7 +796,20 @@ class FitBudLiveRuntime
 
         suspend fun exportHistoryJson(): String = repository.exportFullHistoryJson()
 
-        fun getBleLogFile(): java.io.File = bleLogger.getLogFile()
+        suspend fun importHevyCsv(csvText: String): HevyImportSummary {
+            val summary = repository.importHevyCsv(csvText)
+            mutableLastHevyImportSummary.value = summary
+            showActionFeedback(
+                title = if (summary.errorMessage == null) "Importación de Hevy completada" else "Error en Hevy CSV",
+                message = summary.toUserMessage(),
+                isError = summary.errorMessage != null,
+            )
+            return summary
+        }
+
+        fun notifyHevyReadError(message: String) {
+            showActionFeedback(title = "Importación de Hevy", message = message, isError = true)
+        }
 
         private fun persistStrengthCompletion(state: StrengthWorkoutUiState) {
             val sessionId = state.sessionId?.value ?: return
@@ -779,15 +896,48 @@ class FitBudLiveRuntime
                 }
             }
             scope.launch {
+                repository.observeBodyMeasurements().collectLatest { entries ->
+                    mutableBodyMeasurements.value = entries
+                }
+            }
+            scope.launch {
+                repository.observeExercises().collectLatest { exercises ->
+                    strength.syncCatalog(exercises)
+                }
+            }
+            observeGoogleProfileStream()
+            observeKnownDevices()
+        }
+
+        private fun observeGoogleProfileStream() {
+            scope.launch {
                 userProfileDao.observeProfile().collectLatest { entity ->
                     val raw = entity?.googleAccountJson
                     if (!raw.isNullOrBlank()) {
                         runCatching { json.decodeFromString<GoogleAccountProfile>(raw) }
                             .getOrNull()
-                            ?.let { applyGoogleAccount(it) }
+                            ?.let { stored ->
+                                val savedPrefs = appPreferencesStore.loadPreferences()
+                                val needsFolder =
+                                    stored.driveFolderUri.isNullOrBlank() &&
+                                        !savedPrefs.driveFolderUri.isNullOrBlank()
+                                val merged =
+                                    if (needsFolder) {
+                                        stored.copy(
+                                            driveFolderUri = savedPrefs.driveFolderUri,
+                                            driveFolderName = savedPrefs.driveFolderName,
+                                        )
+                                    } else {
+                                        stored
+                                    }
+                                applyGoogleAccount(merged)
+                            }
                     }
                 }
             }
+        }
+
+        private fun observeKnownDevices() {
             scope.launch {
                 knownDeviceDao.observeAllDevices().collectLatest { knownList ->
                     val connectedMachine = deviceDiscovery.uiState.value.connectedMachineId?.value
@@ -849,7 +999,7 @@ class FitBudLiveRuntime
 
         fun healthConnectRequiredPermissions(): Set<String> = healthConnectReader.requiredPermissions
 
-        fun refreshHealthConnect() {
+        fun refreshHealthConnect(userInitiated: Boolean = false) {
             scope.launch {
                 val snap = healthConnectReader.readTodaySnapshot()
                 deviceDiscovery.updateHealthMetrics(
@@ -863,6 +1013,21 @@ class FitBudLiveRuntime
                         sleepQualityLabel = snap.sleepQualityLabel,
                     ),
                 )
+                if (userInitiated) {
+                    val hrPart = snap.restingHeartRateBpm?.let { "FC reposo $it bpm" } ?: "FC actualizada"
+                    val sleepPart = snap.sleepDurationMinutes?.let { " · Sueño ${it / 60}h ${it % 60}m" }.orEmpty()
+                    val msg =
+                        if (snap.hasPermissions) {
+                            "$hrPart$sleepPart sincronizados desde Google Health Connect."
+                        } else {
+                            "Permisos de Google Health Connect pendientes."
+                        }
+                    showActionFeedback(
+                        title = "Métricas de salud actualizadas",
+                        message = msg,
+                        isError = !snap.hasPermissions,
+                    )
+                }
             }
         }
 
@@ -872,15 +1037,48 @@ class FitBudLiveRuntime
             }
         }
 
+        fun setSelectedDriveFolder(
+            folderUri: Uri,
+            folderName: String,
+            syncNow: Boolean = false,
+        ) {
+            val uriStr = folderUri.toString()
+            appPreferencesStore.saveDriveFolder(uriStr, folderName, null)
+            scope.launch {
+                saveAndApplyGoogleAccount(
+                    currentGoogleProfile.copy(
+                        driveFolderUri = uriStr,
+                        driveFolderName = folderName,
+                        driveSyncStatusMessage = "Carpeta Drive configurada: $folderName",
+                    ),
+                )
+                if (syncNow) {
+                    performDriveSync(userInitiated = true)
+                } else {
+                    showActionFeedback(
+                        title = "Carpeta de Drive guardada",
+                        message = "Los respaldos de AI Coach se subirán a «$folderName».",
+                    )
+                }
+            }
+        }
+
         fun syncHistoryToDrive(
             activity: Activity? = null,
             onDriveResolutionNeeded: (IntentSender) -> Unit = {},
+            onNeedDriveFolderPicker: () -> Unit = {},
         ) {
             scope.launch {
-                if (activity != null && !googleDriveSyncManager.hasActiveToken()) {
-                    authorizeDriveAccess(activity, onDriveResolutionNeeded, syncAfter = true)
+                val hasFolder = !currentGoogleProfile.driveFolderUri.isNullOrBlank()
+                if (hasFolder || googleDriveSyncManager.hasActiveToken()) {
+                    performDriveSync(userInitiated = true)
                 } else {
-                    performDriveSync()
+                    withContext(Dispatchers.Main) {
+                        onNeedDriveFolderPicker()
+                    }
+                    if (activity != null && currentGoogleProfile.isSignedIn) {
+                        authorizeDriveAccess(activity, onDriveResolutionNeeded, syncAfter = false)
+                    }
                 }
             }
         }
@@ -893,7 +1091,7 @@ class FitBudLiveRuntime
                 val token = googleAuthManager.extractDriveTokenFromIntent(activity, data)
                 if (!token.isNullOrBlank()) {
                     googleDriveSyncManager.setOAuthAccessToken(token)
-                    performDriveSync()
+                    performDriveSync(userInitiated = true)
                 }
             }
         }
@@ -906,14 +1104,14 @@ class FitBudLiveRuntime
             when (val auth = googleAuthManager.requestDriveAuthorization(activity)) {
                 is DriveAuthResult.Authorized -> {
                     googleDriveSyncManager.setOAuthAccessToken(auth.accessToken)
-                    if (syncAfter) performDriveSync()
+                    if (syncAfter) performDriveSync(userInitiated = true)
                 }
                 is DriveAuthResult.NeedsResolution -> {
                     onDriveResolutionNeeded(auth.pendingIntent.intentSender)
                 }
                 is DriveAuthResult.Failed -> {
                     if (syncAfter) {
-                        performDriveSync()
+                        performDriveSync(userInitiated = true)
                     } else {
                         saveAndApplyGoogleAccount(
                             currentGoogleProfile.copy(driveSyncStatusMessage = auth.reason),
@@ -923,7 +1121,7 @@ class FitBudLiveRuntime
             }
         }
 
-        private suspend fun performDriveSync() {
+        private suspend fun performDriveSync(userInitiated: Boolean = false) {
             val jsonExport = repository.exportFullHistoryJson()
             val sessionCount = history.uiState.value.allSessions.size
             val res =
@@ -944,30 +1142,20 @@ class FitBudLiveRuntime
                     driveSyncStatusMessage = res.message,
                 ),
             )
+            if (userInitiated) {
+                showActionFeedback(
+                    title = if (res.success) "Respaldo en Google Drive" else "Respaldo Drive pendiente",
+                    message = res.message,
+                    isError = !res.success,
+                )
+            }
         }
 
         private suspend fun autoSyncDriveIfEnabled() {
-            if (currentGoogleProfile.isSignedIn && currentGoogleProfile.driveSyncEnabled) {
-                val jsonExport = repository.exportFullHistoryJson()
-                val sessionCount = history.uiState.value.allSessions.size
-                val res =
-                    googleDriveSyncManager.syncWorkoutHistory(
-                        account = currentGoogleProfile,
-                        historyExportJson = jsonExport,
-                        sessionCount = sessionCount,
-                    )
-                val nextSyncTime =
-                    if (res.success) {
-                        System.currentTimeMillis()
-                    } else {
-                        currentGoogleProfile.lastDriveSyncUtcMillis
-                    }
-                saveAndApplyGoogleAccount(
-                    currentGoogleProfile.copy(
-                        lastDriveSyncUtcMillis = nextSyncTime,
-                        driveSyncStatusMessage = res.message,
-                    ),
-                )
+            val hasDestination =
+                !currentGoogleProfile.driveFolderUri.isNullOrBlank() || googleDriveSyncManager.hasActiveToken()
+            if (currentGoogleProfile.driveSyncEnabled && hasDestination) {
+                performDriveSync(userInitiated = false)
             }
         }
 
@@ -997,8 +1185,57 @@ class FitBudLiveRuntime
                     driveSyncEnabled = account.driveSyncEnabled,
                     lastDriveSyncUtcMillis = account.lastDriveSyncUtcMillis,
                     driveSyncStatusMessage = account.driveSyncStatusMessage,
+                    driveFolderName = account.driveFolderName,
+                    hasDriveFolderSelected = !account.driveFolderUri.isNullOrBlank(),
                 ),
             )
+        }
+
+        fun generateAiRowingCourse(
+            request: AiRowingCourseRequest,
+            autoStart: Boolean,
+            onCourseReady: (MachineCourse) -> Unit = {},
+        ) {
+            if (mutableIsGeneratingRowingCourse.value) return
+            scope.launch {
+                mutableIsGeneratingRowingCourse.value = true
+                try {
+                    val profile = deviceDiscovery.uiState.value.profile
+                    val health = deviceDiscovery.uiState.value.healthMetrics
+                    val currentYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+                    val maxHr =
+                        com.fitbud.core.domain.model.HeartRateZoneCalculator
+                            .effectiveMaxHeartRate(profile, currentYear)
+                            .bpm
+                    val restingHr = health.restingHeartRateBpm ?: profile.restingHeartRateBpm ?: 60
+                    val recentSummary =
+                        history.uiState.value.allSessions.take(4).map { session ->
+                            val min = (session.activeDurationMillis / 60_000L).coerceAtLeast(1L)
+                            "${session.modality}:${session.courseTitle ?: session.modality} ($min min)"
+                        }
+                    val enriched =
+                        request.copy(
+                            userMaxHrBpm = maxHr,
+                            restingHrBpm = restingHr,
+                            recentSessionsSummary = recentSummary,
+                        )
+                    val result =
+                        aiRowingCourseGenerator.generateCourse(
+                            request = enriched,
+                            geminiApiKey = BuildConfig.GEMINI_API_KEY,
+                        )
+                    rowing.addGeneratedCourse(result.course)
+                    appPreferencesStore.saveCustomRowingCourses(rowing.uiState.value.allCourses)
+                    if (autoStart) {
+                        startRowingSession(result.course)
+                    }
+                    withContext(Dispatchers.Main) {
+                        onCourseReady(result.course)
+                    }
+                } finally {
+                    mutableIsGeneratingRowingCourse.value = false
+                }
+            }
         }
 
         fun refreshRecommendation() {
@@ -1006,20 +1243,44 @@ class FitBudLiveRuntime
             val catalog = strength.uiState.value.catalog
             if (courses.isEmpty() && catalog.isEmpty()) return
 
-            scope.launch {
-                val request = buildAiRecommendationRequest(courses, catalog)
-                val decision =
-                    aiRecommendationEngine.generateDailyRecommendation(
-                        request = request,
-                        geminiApiKey = BuildConfig.GEMINI_API_KEY,
-                    )
-                applyAiRecommendationDecision(decision, courses, catalog)
-            }
+            recommendationJob?.cancel()
+            recommendationJob =
+                scope.launch {
+                    mutableIsRefreshingRecommendation.value = true
+                    try {
+                        val seed = recommendationCounter++
+                        val preferredModality =
+                            if (seed == 0) {
+                                null
+                            } else if (seed % 2 == 1) {
+                                "STRENGTH"
+                            } else {
+                                "ROWING"
+                            }
+                        val request =
+                            buildAiRecommendationRequest(
+                                courses = courses,
+                                catalog = catalog,
+                                preferredModality = preferredModality,
+                                variationSeed = seed,
+                            )
+                        val decision =
+                            aiRecommendationEngine.generateDailyRecommendation(
+                                request = request,
+                                geminiApiKey = BuildConfig.GEMINI_API_KEY,
+                            )
+                        applyAiRecommendationDecision(decision, courses, catalog)
+                    } finally {
+                        mutableIsRefreshingRecommendation.value = false
+                    }
+                }
         }
 
         private fun buildAiRecommendationRequest(
             courses: List<MachineCourse>,
             catalog: List<com.fitbud.core.domain.strength.ExerciseDefinition>,
+            preferredModality: String?,
+            variationSeed: Int,
         ): AiRecommendationRequest {
             val profile = deviceDiscovery.uiState.value.profile
             val health = deviceDiscovery.uiState.value.healthMetrics
@@ -1049,6 +1310,10 @@ class FitBudLiveRuntime
                     catalog.map {
                         Triple(it.exerciseId, it.name, it.primaryMuscle.name)
                     },
+                excludedCourseIds = recentRecommendationCourseIds.toSet(),
+                excludedTitles = recentRecommendationTitles.toSet(),
+                preferredModality = preferredModality,
+                variationSeed = variationSeed,
             )
         }
 
@@ -1057,6 +1322,14 @@ class FitBudLiveRuntime
             courses: List<MachineCourse>,
             catalog: List<com.fitbud.core.domain.strength.ExerciseDefinition>,
         ) {
+            if (decision.title.isNotBlank()) {
+                recentRecommendationTitles.addLast(decision.title)
+                if (recentRecommendationTitles.size > 6) recentRecommendationTitles.removeFirst()
+            }
+            decision.courseId?.let { cid ->
+                recentRecommendationCourseIds.addLast(cid)
+                if (recentRecommendationCourseIds.size > 4) recentRecommendationCourseIds.removeFirst()
+            }
             val matchedCourse = courses.firstOrNull { it.courseId == decision.courseId }
             if (decision.modality == "ROWING" && matchedCourse != null) {
                 mutableRecommendation.value =
@@ -1098,6 +1371,41 @@ class FitBudLiveRuntime
                     )
             }
         }
+
+        private fun buildPreviousFromHistory(): Map<String, List<PreviousSetRecord>> =
+            mutableAllStrengthSets.value
+                .filter { it.isCompleted }
+                .groupBy { it.exerciseId }
+                .mapValues { (_, sets) ->
+                    sets
+                        .sortedWith(
+                            compareByDescending<StrengthSetLogEntity> {
+                                it.completedAtUtcMillis ?: it.updatedAtUtcMillis
+                            }.thenBy { it.orderIndex },
+                        ).take(4)
+                        .map { PreviousSetRecord(weightKg = it.weightKg ?: 0.0, reps = it.reps ?: 0) }
+                }
+
+        private fun buildBestsFromHistory(): Map<String, ExerciseHistoricalBest> =
+            mutableAllStrengthSets.value
+                .filter { it.isCompleted && it.setType != StrengthSetType.WARMUP.name }
+                .groupBy { it.exerciseId }
+                .mapValues { (_, sets) ->
+                    val maxWeight = sets.mapNotNull { it.weightKg }.maxOrNull() ?: 0.0
+                    val maxVol =
+                        sets.maxOfOrNull { s -> (s.weightKg ?: 0.0) * (s.reps ?: 0) } ?: 0.0
+                    val est1Rm =
+                        sets.mapNotNull { s ->
+                            val w = s.weightKg ?: return@mapNotNull null
+                            val r = (s.reps ?: 1).coerceAtLeast(1)
+                            w * (1.0 + r / 30.0)
+                        }.maxOrNull() ?: maxWeight
+                    ExerciseHistoricalBest(
+                        maxWeightKg = maxWeight,
+                        maxEstimated1RmKg = est1Rm,
+                        maxSetVolumeKg = maxVol,
+                    )
+                }
 
         private fun syncProfileUnitPreferences(profile: UserPhysiologyProfile) {
             val unit =
@@ -1300,19 +1608,4 @@ private fun defaultLegsPlan(now: Long): SavedWorkoutPlan =
             ),
         createdAtUtcEpochMillis = now,
         updatedAtUtcEpochMillis = now,
-    )
-
-private fun buildDefaultPrevious(): Map<String, List<PreviousSetRecord>> =
-    mapOf(
-        "ex_barbell_bench_press" to
-            listOf(
-                PreviousSetRecord(60.0, 10),
-                PreviousSetRecord(90.0, 5),
-                PreviousSetRecord(90.0, 5),
-            ),
-    )
-
-private fun buildDefaultBests(): Map<String, ExerciseHistoricalBest> =
-    mapOf(
-        "ex_barbell_bench_press" to ExerciseHistoricalBest(90.0, 105.0, 450.0),
     )

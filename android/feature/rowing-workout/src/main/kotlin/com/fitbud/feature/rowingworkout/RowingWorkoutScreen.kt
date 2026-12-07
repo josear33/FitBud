@@ -2,7 +2,7 @@
 
 package com.fitbud.feature.rowingworkout
 
-import android.content.res.Configuration
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,18 +14,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -35,26 +30,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.fitbud.core.data.ai.AiRowingCourseRequest
 import com.fitbud.core.data.db.WorkoutSessionEntity
 import com.fitbud.core.domain.courses.MachineCourse
 import com.fitbud.core.domain.courses.SceneryMediaSource
-import com.fitbud.core.domain.courses.SceneryTheme
-import com.fitbud.core.domain.model.SessionState
 import com.fitbud.core.ui.components.CancelWorkoutDialog
-import com.fitbud.core.ui.components.FitBudTopBar
-import com.fitbud.core.ui.components.HeartRateZonePill
-import com.fitbud.core.ui.components.MetricReadoutCard
-import com.fitbud.core.ui.components.formatDurationSeconds
 import com.fitbud.core.ui.components.formatPaceSecondsPer500m
-import com.fitbud.core.ui.icons.FitBudIcons
 import com.fitbud.core.ui.theme.FitBudColors
 import com.fitbud.core.ui.theme.FitBudDimens
 import com.fitbud.core.ui.theme.tabular
@@ -72,42 +61,20 @@ fun RowingWorkoutScreen(
     onHomeClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val theme =
-        (state.activeCourse?.mediaSource as? SceneryMediaSource.Procedural2D)?.theme
-            ?: SceneryTheme.NORDIC_FJORD
-    var selectedBiome by remember(theme) { mutableStateOf(theme.toDefault3DBiome()) }
-    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    var showCancelDialog by remember { mutableStateOf(false) }
+    var showCancelDialog by rememberSaveable { mutableStateOf(false) }
+    val callbacks =
+        RowingWorkoutCallbacks(
+            onAdjustResistance = onAdjustResistance,
+            onResetSmartAdjust = onResetSmartAdjust,
+            onTogglePause = onTogglePause,
+            onRecordSplit = onRecordSplit,
+            onFinishWorkout = onFinishWorkout,
+            onCancelWorkout = { showCancelDialog = true },
+            onHomeClick = onHomeClick,
+        )
 
     Box(modifier = modifier.fillMaxSize()) {
-        if (isLandscape) {
-            RowingLandscapeLayout(
-                state = state,
-                biome = selectedBiome,
-                onSelectBiome = { selectedBiome = it },
-                onAdjustResistance = onAdjustResistance,
-                onTogglePause = onTogglePause,
-                onFinishWorkout = onFinishWorkout,
-                onCancelClick = { showCancelDialog = true },
-                onHomeClick = onHomeClick,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            RowingPortraitLayout(
-                state = state,
-                biome = selectedBiome,
-                onSelectBiome = { selectedBiome = it },
-                onAdjustResistance = onAdjustResistance,
-                onResetSmartAdjust = onResetSmartAdjust,
-                onTogglePause = onTogglePause,
-                onRecordSplit = onRecordSplit,
-                onFinishWorkout = onFinishWorkout,
-                onCancelClick = { showCancelDialog = true },
-                onHomeClick = onHomeClick,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-
+        RowingWorkoutSceneAndHud(state = state, callbacks = callbacks)
         if (showCancelDialog) {
             CancelWorkoutDialog(
                 onSaveAndCancel = {
@@ -124,402 +91,58 @@ fun RowingWorkoutScreen(
     }
 }
 
+private data class RowingWorkoutCallbacks(
+    val onAdjustResistance: (Int) -> Unit,
+    val onResetSmartAdjust: () -> Unit,
+    val onTogglePause: () -> Unit,
+    val onRecordSplit: () -> Unit,
+    val onFinishWorkout: () -> Unit,
+    val onCancelWorkout: () -> Unit,
+    val onHomeClick: () -> Unit,
+)
+
 @Composable
-private fun RowingLandscapeLayout(
+private fun RowingWorkoutSceneAndHud(
     state: RowingWorkoutUiState,
-    biome: Rowing3DBiome,
-    onSelectBiome: (Rowing3DBiome) -> Unit = {},
-    onAdjustResistance: (Int) -> Unit = {},
-    onTogglePause: () -> Unit = {},
-    onFinishWorkout: () -> Unit = {},
-    onCancelClick: () -> Unit = {},
-    onHomeClick: () -> Unit = {},
-    modifier: Modifier = Modifier,
+    callbacks: RowingWorkoutCallbacks,
 ) {
-    Box(modifier = modifier.fillMaxSize()) {
+    val theme = (state.activeCourse?.mediaSource as? SceneryMediaSource.Procedural2D)?.theme
+    var selectedBiome by rememberSaveable(theme) { mutableStateOf(theme.toDefault3DBiome()) }
+    val effectiveCadence = if (state.cadenceSpm > 0.5) state.cadenceSpm else 22.0
+    val effectiveSpeed = if (state.cadenceSpm > 0.5) state.scenerySpeedFactor.toFloat() else 0.75f
+
+    Box(modifier = Modifier.fillMaxSize()) {
         Rowing3DViewport(
-            biome = biome,
-            speedFactor = state.scenerySpeedFactor.toFloat(),
-            cadenceSpm = state.cadenceSpm,
+            biome = selectedBiome,
+            speedFactor = effectiveSpeed,
+            cadenceSpm = effectiveCadence,
             modifier = Modifier.fillMaxSize(),
         )
-        RowingLandscapeTopHud(
-            state = state,
-            biome = biome,
-            onSelectBiome = onSelectBiome,
-            onCancelClick = onCancelClick,
-            onHomeClick = onHomeClick,
-            modifier =
-                Modifier
-                    .align(Alignment.TopStart)
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(FitBudDimens.SpaceLg),
-        )
-        RowingLandscapeBottomHud(
-            state = state,
-            onAdjustResistance = onAdjustResistance,
-            onTogglePause = onTogglePause,
-            onFinishWorkout = onFinishWorkout,
-            modifier =
-                Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(FitBudDimens.SpaceLg),
+        Rowing3DHudOverlay(
+            hudState =
+                RowingHudOverlayState(
+                    workoutState = state,
+                    selectedBiome = selectedBiome,
+                    effectiveCadenceSpm = effectiveCadence,
+                ),
+            actions =
+                RowingHudActions(
+                    onSelectBiome = { selectedBiome = it },
+                    onAdjustResistance = callbacks.onAdjustResistance,
+                    onResetSmartAdjust = callbacks.onResetSmartAdjust,
+                    onTogglePause = callbacks.onTogglePause,
+                    onRecordSplit = callbacks.onRecordSplit,
+                    onFinishWorkout = callbacks.onFinishWorkout,
+                    onCancelWorkout = callbacks.onCancelWorkout,
+                    onHomeClick = callbacks.onHomeClick,
+                ),
+            modifier = Modifier.fillMaxSize(),
         )
     }
 }
 
 @Composable
-private fun RowingLandscapeTopHud(
-    state: RowingWorkoutUiState,
-    biome: Rowing3DBiome,
-    onSelectBiome: (Rowing3DBiome) -> Unit = {},
-    onCancelClick: () -> Unit = {},
-    onHomeClick: () -> Unit = {},
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Surface(shape = RoundedCornerShape(FitBudDimens.CornerMd), color = FitBudColors.ScrimDark) {
-                IconButton(onClick = onHomeClick) {
-                    Icon(
-                        imageVector = FitBudIcons.Home,
-                        contentDescription = "Volver a Inicio",
-                        tint = FitBudColors.TextPrimaryDark,
-                    )
-                }
-            }
-            MetricReadoutCard(
-                label = "Tiempo",
-                value = formatDurationSeconds(state.activeDurationMillis / 1000L),
-                containerColor = FitBudColors.ScrimDark,
-            )
-            MetricReadoutCard(
-                label = "Distancia",
-                value = "${state.distanceMeters.roundToInt()}",
-                unit = "m",
-                containerColor = FitBudColors.ScrimDark,
-            )
-            BiomeSelectorBadge(biome = biome, onSelectBiome = onSelectBiome)
-        }
-        state.resistanceState?.upcomingChange?.let { upcoming ->
-            CountdownPill(upcoming.nextEffectiveLevel, upcoming.secondsRemaining.roundToInt())
-        }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            HeartRateZonePill(
-                bpm = state.heartRateBpm,
-                zone = state.heartRateZone,
-                sourceLabel = if (state.heartRateBpm != null) "Watch" else null,
-            )
-            Surface(shape = RoundedCornerShape(FitBudDimens.CornerMd), color = FitBudColors.ScrimDark) {
-                TextButton(onClick = onCancelClick) {
-                    Text("Cancelar", color = FitBudColors.FailureRed)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BiomeSelectorBadge(
-    biome: Rowing3DBiome,
-    onSelectBiome: (Rowing3DBiome) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
-    ) {
-        Rowing3DBiome.entries.forEach { entry ->
-            val selected = entry == biome
-            Surface(
-                shape = RoundedCornerShape(FitBudDimens.CornerLg),
-                color =
-                    if (selected) {
-                        FitBudColors.PrimaryEmerald.copy(alpha = 0.88f)
-                    } else {
-                        FitBudColors.ScrimDark
-                    },
-                modifier = Modifier.clickable { onSelectBiome(entry) },
-            ) {
-                Text(
-                    text = entry.label,
-                    modifier = Modifier.padding(horizontal = FitBudDimens.SpaceSm, vertical = FitBudDimens.SpaceXs),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (selected) FitBudColors.BackgroundDark else FitBudColors.TextPrimaryDark,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun RowingLandscapeBottomHud(
-    state: RowingWorkoutUiState,
-    onAdjustResistance: (Int) -> Unit = {},
-    onTogglePause: () -> Unit = {},
-    onFinishWorkout: () -> Unit = {},
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm)) {
-                MetricReadoutCard(
-                    label = "Ritmo",
-                    value = formatPaceSecondsPer500m(state.paceSecondsPer500m),
-                    unit = "/500m",
-                    containerColor = FitBudColors.ScrimDark,
-                )
-                MetricReadoutCard("Potencia", "${state.powerWatts.roundToInt()}", "W", FitBudColors.ScrimDark)
-                MetricReadoutCard("Cadencia", "${state.cadenceSpm.roundToInt()}", "spm", FitBudColors.ScrimDark)
-            }
-            state.activeCourse?.let { course ->
-                CourseBlockIntensityBar(course, state.resistanceState?.currentBlockIndex ?: 0)
-            }
-        }
-        SmartAdjustControlRow(
-            state = state,
-            onAdjustResistance = onAdjustResistance,
-            onTogglePause = onTogglePause,
-            onFinishWorkout = onFinishWorkout,
-        )
-    }
-}
-
-@Composable
-private fun RowingPortraitLayout(
-    state: RowingWorkoutUiState,
-    biome: Rowing3DBiome,
-    onSelectBiome: (Rowing3DBiome) -> Unit = {},
-    onAdjustResistance: (Int) -> Unit = {},
-    onResetSmartAdjust: () -> Unit = {},
-    onTogglePause: () -> Unit = {},
-    onRecordSplit: () -> Unit = {},
-    onFinishWorkout: () -> Unit = {},
-    onCancelClick: () -> Unit = {},
-    onHomeClick: () -> Unit = {},
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .background(FitBudColors.BackgroundDark)
-                .statusBarsPadding()
-                .navigationBarsPadding(),
-        verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
-    ) {
-        FitBudTopBar(
-            title = state.activeCourse?.title ?: "Remo Libre",
-            onHomeClick = onHomeClick,
-            actions = {
-                TextButton(onClick = onCancelClick) {
-                    Text("Cancelar", color = FitBudColors.FailureRed)
-                }
-            },
-        )
-        Box(modifier = Modifier.fillMaxWidth().height(FitBudDimens.SceneryPortraitHeight)) {
-            Rowing3DViewport(
-                biome = biome,
-                speedFactor = state.scenerySpeedFactor.toFloat(),
-                cadenceSpm = state.cadenceSpm,
-                modifier = Modifier.fillMaxSize(),
-            )
-            BiomeSelectorBadge(
-                biome = biome,
-                onSelectBiome = onSelectBiome,
-                modifier = Modifier.align(Alignment.BottomStart).padding(FitBudDimens.SpaceSm),
-            )
-            Box(modifier = Modifier.align(Alignment.TopEnd).padding(FitBudDimens.SpaceMd)) {
-                HeartRateZonePill(
-                    bpm = state.heartRateBpm,
-                    zone = state.heartRateZone,
-                    sourceLabel = if (state.heartRateBpm != null) "Watch" else null,
-                )
-            }
-            state.resistanceState?.upcomingChange?.let { upcoming ->
-                Box(modifier = Modifier.align(Alignment.TopCenter).padding(top = FitBudDimens.SpaceMd)) {
-                    CountdownPill(upcoming.nextEffectiveLevel, upcoming.secondsRemaining.roundToInt())
-                }
-            }
-        }
-        PortraitBodySection(
-            state = state,
-            onAdjustResistance = onAdjustResistance,
-            onResetSmartAdjust = onResetSmartAdjust,
-            onTogglePause = onTogglePause,
-            onRecordSplit = onRecordSplit,
-            onFinishWorkout = onFinishWorkout,
-        )
-    }
-}
-
-@Composable
-private fun PortraitBodySection(
-    state: RowingWorkoutUiState,
-    onAdjustResistance: (Int) -> Unit = {},
-    onResetSmartAdjust: () -> Unit = {},
-    onTogglePause: () -> Unit = {},
-    onRecordSplit: () -> Unit = {},
-    onFinishWorkout: () -> Unit = {},
-) {
-    Column(
-        modifier = Modifier.padding(horizontal = FitBudDimens.SpaceLg),
-        verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceMd),
-    ) {
-        state.activeCourse?.let { course ->
-            CourseBlockIntensityBar(course, state.resistanceState?.currentBlockIndex ?: 0)
-        }
-        SmartAdjustBannerIfActive(state, onResetSmartAdjust)
-        PortraitMetricsGrid(state)
-        SmartAdjustControlRow(state, onAdjustResistance, onTogglePause, onFinishWorkout)
-        OutlinedButton(
-            onClick = onRecordSplit,
-            modifier = Modifier.fillMaxWidth().heightIn(min = FitBudDimens.TouchMin),
-        ) {
-            Text(text = "Parcial (${state.splits.size})")
-        }
-    }
-}
-
-@Composable
-private fun PortraitMetricsGrid(state: RowingWorkoutUiState) {
-    Column(verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
-        ) {
-            MetricReadoutCard(
-                label = "Ritmo",
-                value = formatPaceSecondsPer500m(state.paceSecondsPer500m),
-                unit = "/500m",
-                modifier = Modifier.weight(1f),
-            )
-            MetricReadoutCard(
-                label = "Potencia",
-                value = "${state.powerWatts.roundToInt()}",
-                unit = "W",
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
-        ) {
-            MetricReadoutCard(
-                label = "Distancia",
-                value = "${state.distanceMeters.roundToInt()}",
-                unit = "m",
-                modifier = Modifier.weight(1f),
-            )
-            MetricReadoutCard(
-                label = "Cadencia",
-                value = "${state.cadenceSpm.roundToInt()}",
-                unit = "spm",
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
-        ) {
-            MetricReadoutCard(
-                label = "Tiempo",
-                value = formatDurationSeconds(state.activeDurationMillis / 1000L),
-                modifier = Modifier.weight(1f),
-            )
-            MetricReadoutCard(
-                label = "Calorías",
-                value = "${state.energyKcal.roundToInt()}",
-                unit = "kcal",
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun SmartAdjustControlRow(
-    state: RowingWorkoutUiState,
-    onAdjustResistance: (Int) -> Unit,
-    onTogglePause: () -> Unit,
-    onFinishWorkout: () -> Unit,
-) {
-    val isPaused = state.sessionState is SessionState.Paused
-    val offset = state.resistanceState?.userOffsetSteps ?: 0
-    val offsetLabel =
-        when {
-            offset == 0 -> ""
-            offset > 0 -> " · +$offset"
-            else -> " · $offset"
-        }
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SmartAdjustStepButton("−", "Reducir resistencia") { onAdjustResistance(-1) }
-        Surface(shape = RoundedCornerShape(FitBudDimens.CornerMd), color = FitBudColors.ScrimDark) {
-            Text(
-                text = "Nivel ${state.manualResistanceLevel}$offsetLabel",
-                modifier = Modifier.padding(horizontal = FitBudDimens.SpaceMd, vertical = FitBudDimens.SpaceSm),
-                style = MaterialTheme.typography.titleMedium.tabular(),
-                color = FitBudColors.TextPrimaryDark,
-            )
-        }
-        SmartAdjustStepButton("+", "Aumentar resistencia") { onAdjustResistance(1) }
-        OutlinedButton(onClick = onTogglePause, modifier = Modifier.heightIn(min = FitBudDimens.TouchWorkout)) {
-            Text(text = if (isPaused) "Reanudar" else "Pausar")
-        }
-        Button(
-            onClick = onFinishWorkout,
-            modifier = Modifier.heightIn(min = FitBudDimens.TouchWorkout),
-            colors = ButtonDefaults.buttonColors(containerColor = FitBudColors.PrimaryEmerald),
-        ) {
-            Text(text = "Fin", color = FitBudColors.BackgroundDark)
-        }
-    }
-}
-
-@Composable
-private fun SmartAdjustStepButton(
-    symbol: String,
-    description: String,
-    onClick: () -> Unit,
-) {
-    Button(
-        onClick = onClick,
-        modifier =
-            Modifier
-                .heightIn(min = FitBudDimens.TouchWorkout)
-                .widthIn(min = FitBudDimens.TouchWorkout)
-                .semantics { contentDescription = description },
-    ) {
-        Text(text = symbol, style = MaterialTheme.typography.titleLarge)
-    }
-}
-
-@Composable
-private fun CountdownPill(
+internal fun CountdownPill(
     nextLevel: Int,
     secondsRemaining: Int,
 ) {
@@ -538,7 +161,7 @@ private fun CountdownPill(
 }
 
 @Composable
-private fun SmartAdjustBannerIfActive(
+internal fun SmartAdjustBannerIfActive(
     state: RowingWorkoutUiState,
     onResetSmartAdjust: () -> Unit,
 ) {
@@ -553,7 +176,7 @@ private fun SmartAdjustBannerIfActive(
             Text(
                 text = "Plan ajustado ($signed)",
                 style = MaterialTheme.typography.bodyMedium,
-                color = FitBudColors.PrimaryEmerald,
+                color = MaterialTheme.colorScheme.primary,
             )
             OutlinedButton(
                 onClick = onResetSmartAdjust,
@@ -570,12 +193,13 @@ fun CourseBlockIntensityBar(
     course: MachineCourse,
     activeBlockIndex: Int,
     modifier: Modifier = Modifier,
+    barHeight: Dp = FitBudDimens.CourseProfileHeight,
 ) {
     Row(
         modifier =
             modifier
                 .fillMaxWidth()
-                .height(FitBudDimens.CourseProfileHeight),
+                .height(barHeight),
         horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
         verticalAlignment = Alignment.Bottom,
     ) {
@@ -584,16 +208,16 @@ fun CourseBlockIntensityBar(
             val heightFraction = block.normalizedIntensity.toFloat().coerceIn(0.2f, 1f)
             val barColor =
                 when {
-                    block.blockIndex < activeBlockIndex -> FitBudColors.PrimaryEmerald
-                    block.blockIndex == activeBlockIndex -> FitBudColors.WarmupAmber
-                    else -> FitBudColors.SurfaceElevatedDark
+                    block.blockIndex < activeBlockIndex -> MaterialTheme.colorScheme.primary
+                    block.blockIndex == activeBlockIndex -> MaterialTheme.colorScheme.tertiary
+                    else -> MaterialTheme.colorScheme.surfaceContainerHighest
                 }
             Box(
                 modifier =
                     Modifier
                         .weight(durationWeight)
                         .fillMaxHeight(heightFraction)
-                        .clip(RoundedCornerShape(FitBudDimens.CornerSm))
+                        .clip(RoundedCornerShape(FitBudDimens.CornerXs))
                         .background(barColor),
             )
         }
@@ -604,6 +228,8 @@ fun CourseBlockIntensityBar(
 fun RowingCourseCatalogSection(
     state: RowingWorkoutUiState,
     allSessions: List<WorkoutSessionEntity> = emptyList(),
+    isGeneratingAiCourse: Boolean = false,
+    onGenerateAiCourse: (AiRowingCourseRequest, Boolean) -> Unit = { _, _ -> },
     onSelectFilter: (RowingCourseFilter) -> Unit = {},
     onStartCourse: (MachineCourse) -> Unit = {},
     onAddCourseToPlan: (MachineCourse) -> Unit = {},
@@ -611,13 +237,25 @@ fun RowingCourseCatalogSection(
     modifier: Modifier = Modifier,
 ) {
     var inspectedCourse by remember { mutableStateOf<MachineCourse?>(null) }
-    val coordinator = remember { RowingSessionCoordinator() }
+    var showAiDialog by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceMd),
     ) {
         CourseFilterChipsRow(selectedFilter = state.selectedFilter, onSelectFilter = onSelectFilter)
+        Button(
+            onClick = { showAiDialog = true },
+            enabled = !isGeneratingAiCourse,
+            shape = RoundedCornerShape(FitBudDimens.CornerFull),
+            modifier = Modifier.fillMaxWidth().heightIn(min = FitBudDimens.TouchMin),
+            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+        ) {
+            Text(
+                text = if (isGeneratingAiCourse) "Generando recorrido IA..." else "Generar recorrido con IA",
+                color = MaterialTheme.colorScheme.onPrimary,
+            )
+        }
         OutlinedButton(
             onClick = onStartFreeRow,
             modifier = Modifier.fillMaxWidth().heightIn(min = FitBudDimens.TouchMin),
@@ -634,7 +272,50 @@ fun RowingCourseCatalogSection(
         }
     }
 
+    RowingCatalogModalsHost(
+        showAiDialog = showAiDialog,
+        isGeneratingAiCourse = isGeneratingAiCourse,
+        inspectedCourse = inspectedCourse,
+        allSessions = allSessions,
+        onGenerateAiCourse = { request, autoStart ->
+            showAiDialog = false
+            onGenerateAiCourse(request, autoStart)
+        },
+        onDismissAiDialog = { showAiDialog = false },
+        onStartCourse = { course ->
+            inspectedCourse = null
+            onStartCourse(course)
+        },
+        onAddCourseToPlan = { course ->
+            inspectedCourse = null
+            onAddCourseToPlan(course)
+        },
+        onDismissInspect = { inspectedCourse = null },
+    )
+}
+
+@Composable
+private fun RowingCatalogModalsHost(
+    showAiDialog: Boolean = false,
+    isGeneratingAiCourse: Boolean = false,
+    inspectedCourse: MachineCourse? = null,
+    allSessions: List<WorkoutSessionEntity> = emptyList(),
+    onGenerateAiCourse: (AiRowingCourseRequest, Boolean) -> Unit = { _, _ -> },
+    onDismissAiDialog: () -> Unit = {},
+    onStartCourse: (MachineCourse) -> Unit = {},
+    onAddCourseToPlan: (MachineCourse) -> Unit = {},
+    onDismissInspect: () -> Unit = {},
+) {
+    if (showAiDialog) {
+        AiRowingCourseDialog(
+            isGenerating = isGeneratingAiCourse,
+            onGenerate = onGenerateAiCourse,
+            onDismiss = onDismissAiDialog,
+        )
+    }
+
     inspectedCourse?.let { course ->
+        val coordinator = remember { RowingSessionCoordinator(courses = emptyList()) }
         val stats =
             coordinator.computeCourseThreeMonthStats(
                 courseId = course.courseId,
@@ -644,15 +325,9 @@ fun RowingCourseCatalogSection(
         RowingCourseDetailModal(
             course = course,
             stats = stats,
-            onStartCourse = {
-                inspectedCourse = null
-                onStartCourse(course)
-            },
-            onAddToPlan = {
-                inspectedCourse = null
-                onAddCourseToPlan(course)
-            },
-            onDismiss = { inspectedCourse = null },
+            onStartCourse = { onStartCourse(course) },
+            onAddToPlan = { onAddCourseToPlan(course) },
+            onDismiss = onDismissInspect,
         )
     }
 }
@@ -675,11 +350,14 @@ private fun CourseFilterChipsRow(
                 selected = selectedFilter == filter,
                 onClick = { onSelectFilter(filter) },
                 modifier = Modifier.heightIn(min = FitBudDimens.TouchMin),
+                shape = RoundedCornerShape(7.dp),
                 label = { Text(label) },
                 colors =
                     FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = FitBudColors.PrimaryEmerald,
-                        selectedLabelColor = FitBudColors.BackgroundDark,
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     ),
             )
         }
@@ -696,7 +374,8 @@ private fun CourseCatalogItemCard(
     Surface(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onInspect),
         shape = RoundedCornerShape(FitBudDimens.CornerMd),
-        color = FitBudColors.SurfaceDark,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(FitBudDimens.SpaceLg),
@@ -710,19 +389,34 @@ private fun CourseCatalogItemCard(
                 Text(text = course.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 TextButton(onClick = onInspect) { Text("Detalle") }
             }
+            if (course.courseId.startsWith("course_ai_")) {
+                Surface(
+                    shape = RoundedCornerShape(FitBudDimens.CornerXs),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                ) {
+                    Text(
+                        text = "IA · AUTO-RESISTENCIA",
+                        modifier =
+                            Modifier.padding(horizontal = FitBudDimens.SpaceSm, vertical = FitBudDimens.SpaceXxs),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+            }
             Text(
                 text = course.description,
                 style = MaterialTheme.typography.bodyMedium,
-                color = FitBudColors.TextSecondaryDark,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             CourseBlockIntensityBar(course = course, activeBlockIndex = -1)
             Row(horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm)) {
                 Button(
                     onClick = onStartCourse,
+                    shape = RoundedCornerShape(FitBudDimens.CornerFull),
                     modifier = Modifier.weight(1f).heightIn(min = FitBudDimens.TouchMin),
-                    colors = ButtonDefaults.buttonColors(containerColor = FitBudColors.PrimaryEmerald),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                 ) {
-                    Text(text = "Iniciar recorrido", color = FitBudColors.BackgroundDark)
+                    Text(text = "Iniciar recorrido", color = MaterialTheme.colorScheme.onPrimary)
                 }
                 OutlinedButton(
                     onClick = onAddToPlan,
@@ -748,13 +442,15 @@ private fun RowingCourseDetailModal(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(FitBudDimens.CornerMd),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         title = { Text(course.title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm)) {
                 Text(
                     text = "${course.difficulty.name} · Escenario $sceneryLabel · ${course.blocks.size} bloques",
                     style = MaterialTheme.typography.labelLarge,
-                    color = FitBudColors.PrimaryEmerald,
+                    color = MaterialTheme.colorScheme.primary,
                 )
                 Text(text = course.description, style = MaterialTheme.typography.bodyMedium)
                 CourseBlockIntensityBar(course = course, activeBlockIndex = -1)
@@ -764,9 +460,10 @@ private fun RowingCourseDetailModal(
         confirmButton = {
             Button(
                 onClick = onStartCourse,
-                colors = ButtonDefaults.buttonColors(containerColor = FitBudColors.PrimaryEmerald),
+                shape = RoundedCornerShape(FitBudDimens.CornerFull),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
             ) {
-                Text("Iniciar recorrido", color = FitBudColors.BackgroundDark)
+                Text("Iniciar recorrido", color = MaterialTheme.colorScheme.onPrimary)
             }
         },
         dismissButton = {
@@ -783,7 +480,8 @@ private fun CourseThreeMonthStatsBox(stats: RowingCourseThreeMonthStats) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(FitBudDimens.CornerSm),
-        color = FitBudColors.SurfaceElevatedDark,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(FitBudDimens.SpaceMd),
@@ -792,13 +490,13 @@ private fun CourseThreeMonthStatsBox(stats: RowingCourseThreeMonthStats) {
             Text(
                 text = "Historial últimos 3 meses",
                 style = MaterialTheme.typography.titleSmall,
-                color = FitBudColors.SupersetCyan,
+                color = MaterialTheme.colorScheme.secondary,
             )
             if (stats.timesCompleted == 0) {
                 Text(
                     text = "Aún no has completado este recorrido en los últimos 3 meses.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = FitBudColors.TextSecondaryDark,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
                 Text(
@@ -809,7 +507,7 @@ private fun CourseThreeMonthStatsBox(stats: RowingCourseThreeMonthStats) {
                 Text(
                     text = "Ritmo medio: $paceTxt/500m · FC media: ${stats.averageHeartRateBpm ?: "--"} bpm",
                     style = MaterialTheme.typography.bodySmall.tabular(),
-                    color = FitBudColors.TextSecondaryDark,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

@@ -1,6 +1,8 @@
 package com.fitbud.core.data.google
 
 import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -10,7 +12,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -32,6 +33,7 @@ data class FitBudAiWorkoutExportV1(
 )
 
 @Singleton
+@Suppress("TooManyFunctions")
 class GoogleDriveSyncManager
     @Inject
     constructor(
@@ -57,64 +59,137 @@ class GoogleDriveSyncManager
             historyExportJson: String,
             sessionCount: Int,
             oauthAccessToken: String? = null,
+            selectedTreeUri: String? = account.driveFolderUri,
+            selectedFolderName: String? = account.driveFolderName,
         ): DriveSyncResult =
             withContext(Dispatchers.IO) {
-                if (!account.isSignedIn) {
-                    return@withContext DriveSyncResult(
-                        success = false,
-                        message = "Inicia sesión con Google en Perfil para sincronizar con Drive.",
-                    )
-                }
-
                 val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
                 val fileName = "fitbud_session_$timestamp.json"
-                val payload =
-                    json.encodeToString(
-                        FitBudAiWorkoutExportV1(
-                            exportedAtUtcMillis = System.currentTimeMillis(),
-                            accountDisplayName = account.displayName,
-                            totalSessions = sessionCount,
-                            historyExportJson = historyExportJson,
-                            aiCoachPromptHint =
-                                "Analiza carga semanal, zonas de pulso, progresión de fuerza y " +
-                                    "eficiencia de palada en remo para generar recomendaciones personalizadas.",
-                        ),
-                    )
+                val displayName = account.displayName.ifBlank { "Atleta FitBud" }
+                val payload = buildExportPayload(displayName, sessionCount, historyExportJson)
 
-                // Always keep a local AI-ready staging copy in app filesDir for offline-first reliability.
-                val outDir = File(context.filesDir, "drive_outbox").apply { mkdirs() }
-                File(outDir, fileName).writeText(payload, Charsets.UTF_8)
+                if (!selectedTreeUri.isNullOrBlank()) {
+                    val safResult =
+                        writeToSelectedDocumentTree(
+                            treeUriString = selectedTreeUri,
+                            folderDisplayName = selectedFolderName ?: "Google Drive",
+                            fileName = fileName,
+                            jsonPayload = payload,
+                            sessionCount = sessionCount,
+                        )
+                    if (safResult.success) {
+                        return@withContext safResult
+                    }
+                    val token = oauthAccessToken?.takeIf { it.isNotBlank() } ?: cachedAccessToken
+                    if (token.isNullOrBlank()) {
+                        return@withContext safResult
+                    }
+                }
 
                 val effectiveToken = oauthAccessToken?.takeIf { it.isNotBlank() } ?: cachedAccessToken
                 if (effectiveToken.isNullOrBlank()) {
                     return@withContext DriveSyncResult(
-                        success = true,
-                        uploadedCount = sessionCount,
-                        fileName = fileName,
-                        message =
-                            "Exportado en cola local AI-Ready ($fileName). " +
-                                "Pulsa 'Sincronizar Drive ahora' para autorizar OAuth.",
+                        success = false,
+                        message = "Selecciona una carpeta de Google Drive para subir tus entrenamientos.",
                     )
                 }
 
-                val workoutsFolderId = resolveWorkoutsFolderId(effectiveToken)
+                val targetFolderName = selectedFolderName?.takeIf { it.isNotBlank() } ?: WORKOUTS_FOLDER_NAME
+                val folderId = resolveCustomFolderId(effectiveToken, targetFolderName)
                 uploadMultipartToDrive(
                     accessToken = effectiveToken,
-                    fileName = fileName,
-                    jsonPayload = payload,
-                    sessionCount = sessionCount,
-                    parentFolderId = workoutsFolderId,
+                    spec =
+                        MultipartUploadSpec(
+                            fileName = fileName,
+                            folderLabel = targetFolderName,
+                            jsonPayload = payload,
+                            sessionCount = sessionCount,
+                            parentFolderId = folderId,
+                        ),
                 )
             }
 
-        private fun resolveWorkoutsFolderId(accessToken: String): String? =
+        private fun buildExportPayload(
+            displayName: String,
+            sessionCount: Int,
+            historyExportJson: String,
+        ): String =
+            json.encodeToString(
+                FitBudAiWorkoutExportV1(
+                    exportedAtUtcMillis = System.currentTimeMillis(),
+                    accountDisplayName = displayName,
+                    totalSessions = sessionCount,
+                    historyExportJson = historyExportJson,
+                    aiCoachPromptHint =
+                        "Analiza carga semanal, zonas de pulso, progresión de fuerza y " +
+                            "eficiencia de palada en remo para generar recomendaciones personalizadas.",
+                ),
+            )
+
+        private fun writeToSelectedDocumentTree(
+            treeUriString: String,
+            folderDisplayName: String,
+            fileName: String,
+            jsonPayload: String,
+            sessionCount: Int,
+        ): DriveSyncResult =
             runCatching {
-                val rootFolderId =
-                    findFolderId(accessToken, ROOT_FOLDER_NAME, null)
-                        ?: createFolder(accessToken, ROOT_FOLDER_NAME, null)
-                        ?: return@runCatching null
-                findFolderId(accessToken, WORKOUTS_FOLDER_NAME, rootFolderId)
-                    ?: createFolder(accessToken, WORKOUTS_FOLDER_NAME, rootFolderId)
+                val treeUri = Uri.parse(treeUriString)
+                val parentDocId = DocumentsContract.getTreeDocumentId(treeUri)
+                val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, parentDocId)
+                val createdDocUri =
+                    DocumentsContract.createDocument(
+                        context.contentResolver,
+                        parentDocUri,
+                        "application/json",
+                        fileName,
+                    ) ?: return@runCatching DriveSyncResult(
+                        success = false,
+                        message = "No se pudo crear el archivo en la carpeta '$folderDisplayName'.",
+                    )
+                val written =
+                    context.contentResolver.openOutputStream(createdDocUri)?.use { stream ->
+                        stream.write(jsonPayload.toByteArray(Charsets.UTF_8))
+                        true
+                    } ?: false
+                if (written) {
+                    DriveSyncResult(
+                        success = true,
+                        uploadedCount = sessionCount,
+                        fileName = fileName,
+                        message = "Entrenamientos subidos a '$folderDisplayName/$fileName'.",
+                    )
+                } else {
+                    DriveSyncResult(
+                        success = false,
+                        message = "Error al escribir en la carpeta '$folderDisplayName'.",
+                    )
+                }
+            }.getOrElse { err ->
+                DriveSyncResult(
+                    success = false,
+                    message =
+                        "Permiso de carpeta expirado (${err.message ?: "error"}). " +
+                            "Vuelve a seleccionarla.",
+                )
+            }
+
+        private fun resolveCustomFolderId(
+            accessToken: String,
+            folderName: String,
+        ): String? =
+            runCatching {
+                if (folderName == WORKOUTS_FOLDER_NAME || folderName == ROOT_FOLDER_NAME) {
+                    val rootId =
+                        findFolderId(accessToken, ROOT_FOLDER_NAME, null)
+                            ?: createFolder(accessToken, ROOT_FOLDER_NAME, null)
+                            ?: return@runCatching null
+                    findFolderId(accessToken, WORKOUTS_FOLDER_NAME, rootId)
+                        ?: createFolder(accessToken, WORKOUTS_FOLDER_NAME, rootId)
+                } else {
+                    findFolderId(accessToken, folderName, null)
+                        ?: createFolder(accessToken, folderName, null)
+                }
             }.getOrNull()
 
         private fun findFolderId(
@@ -165,16 +240,22 @@ class GoogleDriveSyncManager
             return json.parseToJsonElement(body).jsonObject["id"]?.jsonPrimitive?.content
         }
 
+        private class MultipartUploadSpec(
+            val fileName: String,
+            val folderLabel: String,
+            val jsonPayload: String,
+            val sessionCount: Int,
+            val parentFolderId: String?,
+        )
+
         private fun uploadMultipartToDrive(
             accessToken: String,
-            fileName: String,
-            jsonPayload: String,
-            sessionCount: Int,
-            parentFolderId: String?,
+            spec: MultipartUploadSpec,
         ): DriveSyncResult {
             val boundary = "fitbud_${System.currentTimeMillis()}"
-            val parentsPart = if (parentFolderId != null) ""","parents":["$parentFolderId"]""" else ""
-            val metadata = """{"name":"$fileName","mimeType":"application/json"$parentsPart}"""
+            val parentsPart =
+                if (spec.parentFolderId != null) ""","parents":["${spec.parentFolderId}"]""" else ""
+            val metadata = """{"name":"${spec.fileName}","mimeType":"application/json"$parentsPart}"""
             val body =
                 buildString {
                     append("--$boundary\r\n")
@@ -182,7 +263,7 @@ class GoogleDriveSyncManager
                     append(metadata)
                     append("\r\n--$boundary\r\n")
                     append("Content-Type: application/json\r\n\r\n")
-                    append(jsonPayload)
+                    append(spec.jsonPayload)
                     append("\r\n--$boundary--\r\n")
                 }
 
@@ -202,22 +283,22 @@ class GoogleDriveSyncManager
                 if (code in HTTP_OK_START..HTTP_OK_END) {
                     DriveSyncResult(
                         success = true,
-                        uploadedCount = sessionCount,
-                        fileName = fileName,
-                        message = "Sincronizado en Drive ($ROOT_FOLDER_NAME/$WORKOUTS_FOLDER_NAME/$fileName)",
+                        uploadedCount = spec.sessionCount,
+                        fileName = spec.fileName,
+                        message = "Sincronizado en Google Drive (${spec.folderLabel}/${spec.fileName})",
                     )
                 } else {
                     DriveSyncResult(
                         success = false,
-                        fileName = fileName,
-                        message = "Error Drive HTTP $code (guardado en cola local)",
+                        fileName = spec.fileName,
+                        message = "Error de Drive HTTP $code al subir ${spec.fileName}",
                     )
                 }
             } catch (ex: IOException) {
                 DriveSyncResult(
                     success = false,
-                    fileName = fileName,
-                    message = "Sin conexión a Drive (${ex.message ?: "red"}); guardado en cola local.",
+                    fileName = spec.fileName,
+                    message = "Sin conexión a Google Drive (${ex.message ?: "red"}).",
                 )
             }
         }

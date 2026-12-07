@@ -2,6 +2,7 @@
 
 package com.fitbud.core.ui.theme
 
+import android.graphics.Typeface
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -9,43 +10,65 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fitbud.core.domain.model.HeartRateZone
 
+val LocalIsObsidianTheme = staticCompositionLocalOf { true }
+
 /**
- * Semantic FitBud palette aligned with UI-0001 (Default Dark athletic theme + Zone Z1–Z5).
+ * Semantic FitBud palette aligned with UI-0002 (Volt & Obsidian + Day High-Contrast + Zones Z1–Z5).
  */
 object FitBudColors {
-    val BackgroundDark = Color(0xFF0F1512)
-    val SurfaceDark = Color(0xFF1B211E)
-    val SurfaceElevatedDark = Color(0xFF252B28)
-    val BorderDark = Color(0xFF404943)
-    val HudBorderCyan = Color(0xFF404943)
-    val HudGlowCyan = Color(0xFF6CDBAE)
-    val ScrimDark = Color(0xD90F1512)
+    val BackgroundDark = Color(0xFF0E1012)
+    val SurfaceDark = Color(0xFF181C20)
+    val SurfaceElevatedDark = Color(0xFF22272D)
+    val SurfaceHighestDark = Color(0xFF2B3139)
+    val BorderDark = Color(0xFF2D333B)
+    val OutlineDark = Color(0xFF3C444F)
+    val HudBorderCyan = Color(0xFF3C444F)
+    val HudGlowCyan = Color(0xFF00E5FF)
+    val HudGlassObsidian = Color(0xC70E1012)
+    val HudGlassFallback = Color(0xDB0E1012)
+    val ScrimDark = Color(0xB3000000)
 
-    val BackgroundLight = Color(0xFFF5FBF6)
-    val SurfaceLight = Color(0xFFF5FBF6)
-    val SurfaceContainerLight = Color(0xFFE9EFEA)
-    val SurfaceElevatedLight = Color(0xFFE3E9E4)
+    val BackgroundLight = Color(0xFFF4F6F8)
+    val SurfaceLight = Color(0xFFF4F6F8)
+    val SurfaceContainerLight = Color(0xFFFFFFFF)
+    val SurfaceElevatedLight = Color(0xFFE8ECEF)
+    val SurfaceHighestLight = Color(0xFFDCE2E7)
+    val OutlineLight = Color(0xFF9CA3AF)
+    val OutlineVariantLight = Color(0xFFD8DFE6)
 
-    val PrimaryEmerald = Color(0xFF6CDBAE)
-    val PrimaryEmeraldLight = Color(0xFF006C4C)
-    val PrimaryContainerDark = Color(0xFF005138)
-    val PrimaryContainerLight = Color(0xFF89F8C7)
-    val OnPrimaryContainerLight = Color(0xFF002114)
-    val SecondaryContainerDark = Color(0xFF354B40)
-    val SecondaryContainerLight = Color(0xFFCFE9D9)
-    val OnSecondaryContainerLight = Color(0xFF092016)
-    val SecondaryTeal = Color(0xFF6CDBAE)
-    val TextPrimaryDark = Color(0xFFDEE4DF)
-    val TextSecondaryDark = Color(0xFFBFC9C2)
-    val TextPrimaryLight = Color(0xFF171D1A)
-    val TextSecondaryLight = Color(0xFF404943)
+    val PrimaryEmerald = Color(0xFFD4FF00)
+    val PrimaryEmeraldLight = Color(0xFFB8E000)
+    val PrimaryContainerDark = Color(0x24D4FF00)
+    val PrimaryContainerLight = Color(0xFFE9F7A8)
+    val OnPrimaryContainerLight = Color(0xFF111418)
+    val SecondaryTeal = Color(0xFF00E5FF)
+    val SecondaryDay = Color(0xFF007791)
+    val SecondaryContainerDark = Color(0x1F00E5FF)
+    val SecondaryContainerLight = Color(0xFFD8F3F8)
+    val OnSecondaryContainerLight = Color(0xFF004E60)
+
+    val TextPrimaryDark = Color(0xFFF3F5F7)
+    val TextSecondaryDark = Color(0xFF94A0AD)
+    val TextPrimaryLight = Color(0xFF111418)
+    val TextSecondaryLight = Color(0xFF4B5563)
+
+    val AlertDark = Color(0xFFFF5A36)
+    val AlertLight = Color(0xFFE04320)
+    val DangerDark = Color(0xFFFF4D4D)
+    val DangerLight = Color(0xFFDC2626)
+
+    val TechGridDark = Color(0x08FFFFFF)
+    val TechGridLight = Color(0x0A0E1012)
 
     val Zone1Blue = Color(0xFF60A5FA)
     val Zone2Emerald = Color(0xFF10B981)
@@ -54,15 +77,15 @@ object FitBudColors {
     val Zone5Coral = Color(0xFFF43F5E)
     val ZoneBelowMuted = Color(0xFF6E7681)
 
-    val WarmupAmber = Color(0xFFF59E0B)
-    val DropSetBlue = Color(0xFF3B82F6)
-    val FailureRed = Color(0xFFEF4444)
-    val PrGold = Color(0xFFF59E0B)
-    val SupersetCyan = Color(0xFF06B6D4)
+    val WarmupAmber = Color(0xFFFF5A36)
+    val DropSetBlue = Color(0xFF00E5FF)
+    val FailureRed = Color(0xFFFF4D4D)
+    val PrGold = Color(0xFFD4FF00)
+    val SupersetCyan = Color(0xFF00E5FF)
 }
 
 /**
- * Design tokens for spacing, corners, and accessible workout touch targets (`>= 48dp` / `>= 56dp`).
+ * Design tokens for spacing, technical corners, and accessible workout touch targets (`>= 48dp` / `>= 56dp`).
  */
 class FitBudDimens private constructor() {
     companion object {
@@ -71,33 +94,40 @@ class FitBudDimens private constructor() {
         val SpaceSm = 8.dp
         val SpaceMd = 12.dp
         val SpaceLg = 16.dp
-        val SpaceXl = 24.dp
+        val SpaceXl = 20.dp
 
+        val CornerXs = 4.dp
         val CornerSm = 8.dp
-        val CornerMd = 14.dp
-        val CornerLg = 18.dp
-        val CornerFull = 28.dp
+        val CornerMd = 12.dp
+        val CornerLg = 16.dp
+        val CornerSheet = 20.dp
+        val CornerFull = 9999.dp
 
         val TouchMin = 48.dp
         val TouchWorkout = 56.dp
-        val SupersetBarWidth = 4.dp
+        val IconButtonSize = 36.dp
+        val TechAvatarSize = 56.dp
+        val SupersetBarWidth = 3.dp
         val StatusDotSize = 8.dp
-        val ZoneBarHeight = 8.dp
+        val ZoneBarHeight = 6.dp
         val SceneryPortraitHeight = 220.dp
         val CourseProfileHeight = 36.dp
+        val TechGridStep = 20.dp
     }
 }
 
 private val FitBudDarkColorScheme =
     darkColorScheme(
         primary = FitBudColors.PrimaryEmerald,
-        onPrimary = Color(0xFF003826),
+        onPrimary = FitBudColors.BackgroundDark,
         primaryContainer = FitBudColors.PrimaryContainerDark,
-        onPrimaryContainer = FitBudColors.PrimaryContainerLight,
+        onPrimaryContainer = FitBudColors.PrimaryEmerald,
         secondary = FitBudColors.SecondaryTeal,
-        onSecondary = Color(0xFF003826),
+        onSecondary = FitBudColors.BackgroundDark,
         secondaryContainer = FitBudColors.SecondaryContainerDark,
-        onSecondaryContainer = FitBudColors.SecondaryContainerLight,
+        onSecondaryContainer = FitBudColors.SecondaryTeal,
+        tertiary = FitBudColors.AlertDark,
+        onTertiary = FitBudColors.BackgroundDark,
         background = FitBudColors.BackgroundDark,
         onBackground = FitBudColors.TextPrimaryDark,
         surface = FitBudColors.BackgroundDark,
@@ -106,21 +136,25 @@ private val FitBudDarkColorScheme =
         onSurfaceVariant = FitBudColors.TextSecondaryDark,
         surfaceContainer = FitBudColors.SurfaceDark,
         surfaceContainerHigh = FitBudColors.SurfaceElevatedDark,
-        outline = Color(0xFF89938D),
+        surfaceContainerHighest = FitBudColors.SurfaceHighestDark,
+        outline = FitBudColors.OutlineDark,
         outlineVariant = FitBudColors.BorderDark,
-        error = FitBudColors.FailureRed,
+        error = FitBudColors.DangerDark,
+        onError = Color.White,
     )
 
 private val FitBudLightColorScheme =
     lightColorScheme(
         primary = FitBudColors.PrimaryEmeraldLight,
-        onPrimary = Color.White,
+        onPrimary = FitBudColors.BackgroundDark,
         primaryContainer = FitBudColors.PrimaryContainerLight,
         onPrimaryContainer = FitBudColors.OnPrimaryContainerLight,
-        secondary = FitBudColors.PrimaryEmeraldLight,
+        secondary = FitBudColors.SecondaryDay,
         onSecondary = Color.White,
         secondaryContainer = FitBudColors.SecondaryContainerLight,
         onSecondaryContainer = FitBudColors.OnSecondaryContainerLight,
+        tertiary = FitBudColors.AlertLight,
+        onTertiary = Color.White,
         background = FitBudColors.BackgroundLight,
         onBackground = FitBudColors.TextPrimaryLight,
         surface = FitBudColors.SurfaceLight,
@@ -129,34 +163,121 @@ private val FitBudLightColorScheme =
         onSurfaceVariant = FitBudColors.TextSecondaryLight,
         surfaceContainer = FitBudColors.SurfaceContainerLight,
         surfaceContainerHigh = FitBudColors.SurfaceElevatedLight,
-        outline = Color(0xFF707973),
-        outlineVariant = Color(0xFFBFC9C2),
-        error = FitBudColors.FailureRed,
+        surfaceContainerHighest = FitBudColors.SurfaceHighestLight,
+        outline = FitBudColors.OutlineLight,
+        outlineVariant = FitBudColors.OutlineVariantLight,
+        error = FitBudColors.DangerLight,
+        onError = Color.White,
     )
 
 private val FitBudShapes =
     Shapes(
+        extraSmall = RoundedCornerShape(FitBudDimens.CornerXs),
         small = RoundedCornerShape(FitBudDimens.CornerSm),
-        medium = RoundedCornerShape(12.dp),
-        large = RoundedCornerShape(16.dp),
-        extraLarge = RoundedCornerShape(28.dp),
+        medium = RoundedCornerShape(FitBudDimens.CornerMd),
+        large = RoundedCornerShape(FitBudDimens.CornerLg),
+        extraLarge = RoundedCornerShape(FitBudDimens.CornerSheet),
     )
+
+private val CondensedDisplayFamily: FontFamily =
+    runCatching {
+        FontFamily(Typeface.create("sans-serif-condensed", Typeface.BOLD))
+    }.getOrDefault(FontFamily.SansSerif)
 
 private val FitBudTypography =
     Typography(
-        headlineMedium = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Bold),
-        titleLarge = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
-        titleMedium = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
-        bodyLarge = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Normal),
-        bodyMedium = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Normal),
-        labelLarge = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
-        labelMedium = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium),
+        displayLarge =
+            TextStyle(
+                fontFamily = CondensedDisplayFamily,
+                fontSize = 56.sp,
+                lineHeight = 56.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.5).sp,
+                fontFeatureSettings = "tnum",
+            ),
+        headlineMedium =
+            TextStyle(
+                fontFamily = CondensedDisplayFamily,
+                fontSize = 26.sp,
+                lineHeight = 28.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 0.4.sp,
+            ),
+        titleLarge =
+            TextStyle(
+                fontFamily = CondensedDisplayFamily,
+                fontSize = 24.sp,
+                lineHeight = 26.sp,
+                fontWeight = FontWeight.Bold,
+                fontFeatureSettings = "tnum",
+            ),
+        titleMedium =
+            TextStyle(
+                fontFamily = FontFamily.SansSerif,
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.SemiBold,
+            ),
+        bodyLarge =
+            TextStyle(
+                fontFamily = FontFamily.SansSerif,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.Normal,
+            ),
+        bodyMedium =
+            TextStyle(
+                fontFamily = FontFamily.SansSerif,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.Normal,
+            ),
+        bodySmall =
+            TextStyle(
+                fontFamily = FontFamily.SansSerif,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.Normal,
+            ),
+        labelLarge =
+            TextStyle(
+                fontFamily = FontFamily.SansSerif,
+                fontSize = 12.sp,
+                lineHeight = 14.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp,
+            ),
+        labelMedium =
+            TextStyle(
+                fontFamily = FontFamily.SansSerif,
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp,
+            ),
+        labelSmall =
+            TextStyle(
+                fontFamily = FontFamily.SansSerif,
+                fontSize = 10.sp,
+                lineHeight = 12.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.1.sp,
+            ),
     )
 
 /**
  * Applies monospaced tabular numerals (`tnum`) to prevent horizontal digit jitter during live updates.
  */
 fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = "tnum")
+
+val FitBudMicroLabelStyle =
+    TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontSize = 10.sp,
+        lineHeight = 11.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 1.2.sp,
+    )
 
 fun colorForHeartRateZone(zone: HeartRateZone?): Color =
     when (zone) {
@@ -185,10 +306,12 @@ fun FitBudTheme(
     content: @Composable () -> Unit,
 ) {
     val colorScheme = if (darkTheme) FitBudDarkColorScheme else FitBudLightColorScheme
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = FitBudTypography,
-        shapes = FitBudShapes,
-        content = content,
-    )
+    CompositionLocalProvider(LocalIsObsidianTheme provides darkTheme) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = FitBudTypography,
+            shapes = FitBudShapes,
+            content = content,
+        )
+    }
 }

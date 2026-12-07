@@ -56,6 +56,9 @@ interface WorkoutSessionDao {
     @Query("SELECT * FROM workout_segments WHERE deleted_at_utc_millis IS NULL ORDER BY segment_index ASC")
     suspend fun getAllActiveSegmentsOnce(): List<WorkoutSegmentEntity>
 
+    @Query("SELECT session_id FROM workout_sessions WHERE deleted_at_utc_millis IS NULL")
+    suspend fun getAllActiveSessionIdsOnce(): List<String>
+
     @Query(
         """
         UPDATE workout_sessions
@@ -138,6 +141,9 @@ interface ExerciseCatalogDao {
 
     @Query("SELECT COUNT(*) FROM exercise_definitions WHERE deleted_at_utc_millis IS NULL")
     suspend fun countActive(): Int
+
+    @Query("SELECT * FROM exercise_definitions WHERE deleted_at_utc_millis IS NULL ORDER BY name ASC")
+    suspend fun getAllActiveOnce(): List<ExerciseDefinitionEntity>
 }
 
 @Dao
@@ -255,6 +261,9 @@ interface SavedWorkoutPlanDao {
     @Query("SELECT COUNT(*) FROM saved_workout_plans WHERE deleted_at_utc_millis IS NULL")
     suspend fun countActive(): Int
 
+    @Query("SELECT plan_id FROM saved_workout_plans WHERE deleted_at_utc_millis IS NULL")
+    suspend fun getAllActivePlanIdsOnce(): List<String>
+
     @Query(
         """
         UPDATE saved_workout_plans
@@ -325,4 +334,20 @@ interface KnownDeviceDao {
 
     @Query("DELETE FROM known_devices WHERE device_key = :deviceKey")
     suspend fun deleteDevice(deviceKey: String)
+}
+
+@Dao
+interface BodyMeasurementDao {
+    @Transaction
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertEntries(entries: List<BodyMeasurementEntryEntity>)
+
+    @Query("SELECT * FROM body_measurement_entries ORDER BY recorded_at_utc_millis DESC")
+    fun observeAllEntries(): Flow<List<BodyMeasurementEntryEntity>>
+
+    @Query("SELECT * FROM body_measurement_entries ORDER BY recorded_at_utc_millis DESC")
+    suspend fun getAllEntriesOnce(): List<BodyMeasurementEntryEntity>
+
+    @Query("SELECT entry_id FROM body_measurement_entries")
+    suspend fun getExistingEntryIds(): List<String>
 }

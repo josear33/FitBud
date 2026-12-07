@@ -1,5 +1,6 @@
 package com.fitbud.feature.devicediscovery
 
+import com.fitbud.core.domain.model.BodyMeasurementEntry
 import com.fitbud.core.domain.model.DeviceCategory
 import com.fitbud.core.domain.model.DeviceConnectionState
 import com.fitbud.core.domain.model.DeviceId
@@ -52,6 +53,8 @@ data class GoogleAccountUiState(
     val driveSyncEnabled: Boolean = true,
     val lastDriveSyncUtcMillis: Long? = null,
     val driveSyncStatusMessage: String? = null,
+    val driveFolderName: String? = null,
+    val hasDriveFolderSelected: Boolean = false,
 )
 
 data class HealthDailyMetricsUiState(
@@ -62,6 +65,11 @@ data class HealthDailyMetricsUiState(
     val hrvRmssdMillis: Double? = null,
     val sleepDurationMinutes: Int? = null,
     val sleepQualityLabel: String? = null,
+)
+
+data class HevyProfileImportState(
+    val measurements: List<BodyMeasurementEntry> = emptyList(),
+    val statusMessage: String? = null,
 )
 
 data class DeviceDiscoveryUiState(

@@ -137,6 +137,36 @@ class RowingWorkoutTest {
         assertTrue(state.splits.all { it.trigger == SegmentTrigger.AUTO_DISTANCE })
     }
 
+    @Test
+    fun `addGeneratedCourse prepends AI course to catalog and filtered list`() {
+        val coordinator = RowingSessionCoordinator()
+        val initialCount = coordinator.uiState.value.allCourses.size
+        val aiCourse =
+            MachineCourse(
+                courseId = "course_ai_unit01",
+                title = "HIIT IA · 2000 m",
+                description = "Auto resistance AI workout",
+                modality = WorkoutModality.ROWING,
+                progressionType = CourseProgressionType.DISTANCE_BASED,
+                totalTargetValue = 2000.0,
+                difficulty = CourseDifficulty.ADVANCED,
+                mediaSource = SceneryMediaSource.Procedural2D(SceneryTheme.SUNSET_BAY),
+                blocks =
+                    listOf(
+                        CourseBlock(0, "Calentamiento", 0.0, 500.0, 0.25),
+                        CourseBlock(1, "Sprint", 500.0, 1500.0, 0.85),
+                        CourseBlock(2, "Enfriamiento", 1500.0, 2000.0, 0.20),
+                    ),
+            )
+
+        coordinator.addGeneratedCourse(aiCourse)
+
+        val state = coordinator.uiState.value
+        assertEquals(initialCount + 1, state.allCourses.size)
+        assertEquals("course_ai_unit01", state.allCourses.first().courseId)
+        assertEquals("course_ai_unit01", state.filteredCourses.first().courseId)
+    }
+
     private fun sample(
         category: DeviceCategory,
         type: MetricType,

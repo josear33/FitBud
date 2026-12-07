@@ -10,6 +10,7 @@ import com.fitbud.core.data.performance.TelemetryDownsampler
 import com.fitbud.core.data.seed.OfflineCourseCatalog
 import com.fitbud.core.data.seed.OfflineExerciseCatalog
 import com.fitbud.core.domain.model.BiologicalSex
+import com.fitbud.core.domain.model.BodyMeasurementEntry
 import com.fitbud.core.domain.model.BodyMeasurements
 import com.fitbud.core.domain.model.DeviceCategory
 import com.fitbud.core.domain.model.DeviceId
@@ -35,6 +36,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.util.Locale
 
 class DataLayerTest {
     @Test
@@ -94,10 +96,13 @@ class DataLayerTest {
         }
 
         val exercises = OfflineExerciseCatalog.defaultExercises()
+        assertTrue(exercises.size >= 800) { "Expected >= 800 exercises, got ${exercises.size}" }
         assertEquals(exercises.size, exercises.map { it.exerciseId }.toSet().size)
         assertTrue(exercises.all { !it.instructions.isNullOrBlank() })
         assertTrue(exercises.map { it.trackingType }.toSet().containsAll(ExerciseTrackingType.entries))
         assertTrue(exercises.map { it.equipment }.toSet().containsAll(EquipmentType.entries))
+        val expectedSortedNames = exercises.map { it.name }.sortedBy { it.lowercase(Locale.ROOT) }
+        assertEquals(expectedSortedNames, exercises.map { it.name })
     }
 
     @Test
@@ -145,6 +150,34 @@ class DataLayerTest {
                     ),
             )
         assertEquals(profile, profile.toEntity(700L).toDomain())
+    }
+
+    @Test
+    fun `body measurement entry round trips cleanly`() {
+        val entry =
+            BodyMeasurementEntry(
+                entryId = "hevy-m-1700000000000",
+                recordedAtUtcMillis = 1_700_000_000_000L,
+                weightKg = 79.8,
+                source = "hevy",
+                measurements =
+                    BodyMeasurements(
+                        waistCm = 86.0,
+                        bodyFatPercent = 14.5,
+                        leftForearmCm = 29.0,
+                        rightForearmCm = 29.5,
+                        forearmCm = 29.0,
+                        abdomenCm = 88.0,
+                        hipsCm = 98.0,
+                        leftThighCm = 57.5,
+                        rightThighCm = 58.0,
+                        thighCm = 57.5,
+                        leftCalfCm = 38.0,
+                        rightCalfCm = 38.2,
+                        calfCm = 38.0,
+                    ),
+            )
+        assertEquals(entry, entry.toEntity(700L).toDomain())
     }
 
     @Test

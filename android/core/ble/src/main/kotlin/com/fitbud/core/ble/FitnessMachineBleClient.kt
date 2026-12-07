@@ -10,6 +10,15 @@ import com.fitbud.core.ble.ftms.FtmsControlPointCodec
 import com.fitbud.core.ble.ftms.FtmsControlResponse
 import com.fitbud.core.ble.ftms.FtmsDataDecoder
 import com.fitbud.core.ble.ftms.FtmsParseResult
+import com.fitbud.core.ble.ifit.BleCommandQueue
+import com.fitbud.core.ble.ifit.BleGattChunkWriter
+import com.fitbud.core.ble.ifit.BleWriteMode
+import com.fitbud.core.ble.ifit.IfitControllerState
+import com.fitbud.core.ble.ifit.IfitRowerFrameProvider
+import com.fitbud.core.ble.ifit.ProFormResistanceController
+import com.fitbud.core.ble.ifit.ProFormRowerProfile
+import com.fitbud.core.ble.proform.ProForm750rTelemetry
+import com.fitbud.core.ble.proform.ProForm750rTelemetryParser
 import com.fitbud.core.ble.proform.ProFormRxResult
 import com.fitbud.core.ble.proform.ProFormSportRlCodec
 import com.fitbud.core.domain.model.ConnectionError
@@ -52,6 +61,11 @@ class FitnessMachineBleClient
     ) {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private val internalManager = RowerBleManager(context)
+        private val proFormCommandQueue = BleCommandQueue(internalManager.proFormChunkWriter)
+        private val proFormController = ProFormResistanceController(proFormCommandQueue)
+        private val telemetry750rParser = ProForm750rTelemetryParser()
+        val proFormResistanceState: StateFlow<IfitControllerState> = proFormController.state
+        val proFormActiveProfile: StateFlow<ProFormRowerProfile> = proFormController.activeProfile
 
         private var activeProtocol: BleMachineProtocol? = null
         private var activeDeviceId: DeviceId = DeviceId("unknown-machine")
@@ -59,13 +73,11 @@ class FitnessMachineBleClient
         private var pollJob: Job? = null
 
         @Volatile
-        private var proFormInitDone = false
-
-        @Volatile
         private var pendingResistanceWrite: Int? = null
 
         @Volatile
-        private var lastRxTimestampMs: Long = 0L
+        private var pendingResistanceRequestedAtMs: Long = 0L
+
         private var expectedResistanceLevel: Int? = null
         private var mismatchCycles = 0
         private var retrySentForMismatch = false
@@ -135,25 +147,42 @@ class FitnessMachineBleClient
             this.sessionIdProvider = sessionIdProvider
             this.expectedResistanceLevel = null
             this.pendingResistanceWrite = null
-            this.proFormInitDone = false
+            this.pendingResistanceRequestedAtMs = 0L
+            proFormController.reset()
+            telemetry750rParser.reset()
             this.mismatchCycles = 0
             this.retrySentForMismatch = false
             mutableManualOverrideWarning.value = false
             internalManager
                 .connect(device)
                 .retry(RETRY_COUNT, RETRY_DELAY_MS)
-                .useAutoConnect(true)
+                .timeout(CONNECT_TIMEOUT_MS)
+                .useAutoConnect(false)
                 .enqueue()
         }
 
+        fun setProFormCustomActivationCode(hex: String?) {
+            proFormController.setCustomActivationCode(hex)
+        }
+
         fun setTargetResistance(level: Int) {
-            bleLogger.log("BLE_CTRL", "setTargetResistance($level) protocol=$activeProtocol initDone=$proFormInitDone")
+            val resState = proFormController.state.value
+            bleLogger.log("BLE_CTRL", "setTargetResistance($level) protocol=$activeProtocol state=$resState")
             expectedResistanceLevel = level
-            pendingResistanceWrite = level
             mismatchCycles = 0
             retrySentForMismatch = false
-            mutableManualOverrideWarning.value = false
-            if (activeProtocol != BleMachineProtocol.PROFORM_SPORT_RL) {
+            if (activeProtocol == BleMachineProtocol.PROFORM_SPORT_RL) {
+                if (resState is IfitControllerState.ReadOnlyUnauthorized) {
+                    pendingResistanceWrite = null
+                    mutableManualOverrideWarning.value = true
+                    bleLogger.log("BLE_CTRL", "ProForm resistance($level) ignored: read-only mode (0x90 rejected)")
+                } else {
+                    mutableManualOverrideWarning.value = false
+                    pendingResistanceRequestedAtMs = SystemClock.elapsedRealtime()
+                    pendingResistanceWrite = level
+                }
+            } else {
+                mutableManualOverrideWarning.value = false
                 internalManager.writeResistanceLevel(level)
             }
         }
@@ -161,81 +190,150 @@ class FitnessMachineBleClient
         fun disconnect() {
             bleLogger.log("BLE_CONN", "Client requested disconnect()")
             stopPolling()
-            proFormInitDone = false
+            proFormController.reset()
+            telemetry750rParser.reset()
             pendingResistanceWrite = null
+            pendingResistanceRequestedAtMs = 0L
             internalManager.disconnect().enqueue()
         }
 
         private fun startProFormPolling() {
             stopPolling()
-            proFormInitDone = false
             pollJob =
                 scope.launch {
-                    val initSteps = ProFormSportRlCodec.btInitSequence()
-                    bleLogger.log("BLE_TX", "Starting ProForm btinit (${initSteps.size} steps)")
-                    initSteps.forEachIndexed { idx, step ->
-                        if (!isActive) return@launch
-                        val rxBefore = lastRxTimestampMs
-                        internalManager.writeProFormFrame(step.frame, tag = "btinit[${idx + 1}]")
-                        if (step.waitForRxMs > 0L) {
-                            val deadline = System.currentTimeMillis() + step.waitForRxMs
-                            while (isActive && lastRxTimestampMs == rxBefore && System.currentTimeMillis() < deadline) {
-                                delay(RX_WAIT_STEP_MS)
-                            }
-                        }
-                        delay(step.postDelayMs)
+                    bleLogger.log("BLE_TX", "Starting ProForm iFIT discovery and 0x90 negotiation")
+                    val initResult = proFormController.initializeHandshake()
+                    if (initResult.isFailure) {
+                        bleLogger.log(
+                            "BLE_TX",
+                            "ProForm iFIT handshake failed: ${initResult.exceptionOrNull()?.message}",
+                        )
+                        return@launch
                     }
-                    proFormInitDone = true
-                    bleLogger.log("BLE_TX", "ProForm btinit complete; starting 200ms poll loop")
-
-                    val sequence = ProFormSportRlCodec.pollSequence()
-                    var counterPoll = 0
+                    val profile = proFormController.activeProfile.value
+                    bleLogger.log(
+                        "BLE_TX",
+                        "ProForm iFIT init done state=${proFormController.state.value} profile=$profile",
+                    )
+                    val pollCount = IfitRowerFrameProvider.pollCommands(profile).size
+                    var pollGroupIdx = 0
                     while (isActive) {
-                        if (counterPoll == NO_OP_DATA_4_INDEX) {
-                            val target = pendingResistanceWrite
-                            if (target != null) {
-                                pendingResistanceWrite = null
-                                bleLogger.log("BLE_CTRL", "Injecting ProForm resistance level=$target at counterPoll=3")
-                                internalManager.writeProFormFrame(
-                                    ProFormSportRlCodec.unlockResistancePacket(),
-                                    tag = "res_unlock",
-                                )
-                                delay(POLL_TICK_INTERVAL_MS)
-                                internalManager.writeProFormFrame(
-                                    ProFormSportRlCodec.buildResistancePacket(target),
-                                    tag = "res_set($target)",
-                                )
-                                delay(POLL_TICK_INTERVAL_MS)
-                            }
+                        if (profile != ProFormRowerProfile.ROWER_750R && pollGroupIdx == 1) {
+                            flushPendingProFormResistanceIfDue()
                         }
-                        internalManager.writeProFormFrame(sequence[counterPoll], tag = null)
-                        counterPoll = (counterPoll + 1) % sequence.size
+                        proFormController.sendPollGroup(pollGroupIdx).onFailure { err ->
+                            bleLogger.log("BLE_TX", "ProForm poll[$pollGroupIdx] failed: ${err.message}")
+                        }
+                        if (profile == ProFormRowerProfile.ROWER_750R && pollGroupIdx == 1) {
+                            flushPendingProFormResistanceIfDue()
+                        }
+                        pollGroupIdx = (pollGroupIdx + 1) % pollCount
                         delay(POLL_TICK_INTERVAL_MS)
                     }
                 }
         }
 
+        private suspend fun flushPendingProFormResistanceIfDue() {
+            val level = pendingResistanceWrite
+            val elapsed = SystemClock.elapsedRealtime() - pendingResistanceRequestedAtMs
+            val isReady = proFormController.state.value is IfitControllerState.Ready
+            if (level != null && isReady && elapsed >= RESISTANCE_DEBOUNCE_MS) {
+                pendingResistanceWrite = null
+                proFormController.sendResistanceImmediate(level)
+                    .onSuccess { eofPacket -> handleProFormResistanceAck(level, eofPacket) }
+                    .onFailure { err ->
+                        bleLogger.log("BLE_CTRL", "ProForm resistance($level) error: ${err.message}")
+                    }
+            }
+        }
+
+        private fun handleProFormResistanceAck(
+            level: Int,
+            eofPacket: ByteArray?,
+        ) {
+            val ack = eofPacket?.let(ProFormSportRlCodec::decodeRx) as? ProFormRxResult.Ack
+            when (ack?.status) {
+                ProFormRxResult.Ack.STATUS_OK -> {
+                    bleLogger.log("BLE_CTRL", "ProForm resistance($level) ACK OK")
+                    mutableManualOverrideWarning.value = false
+                }
+                ProFormRxResult.Ack.STATUS_UNAUTHORIZED -> {
+                    bleLogger.log("BLE_CTRL", "ProForm resistance($level) REJECTED status=0x08 (UNAUTHORIZED)")
+                    mutableManualOverrideWarning.value = true
+                }
+                ProFormRxResult.Ack.STATUS_REJECTED -> {
+                    bleLogger.log("BLE_CTRL", "ProForm resistance($level) REJECTED status=0x04")
+                }
+            }
+        }
+
         private fun stopPolling() {
             pollJob?.cancel()
             pollJob = null
+            proFormController.reset()
+            telemetry750rParser.reset()
         }
 
         private fun handleProFormPacket(bytes: ByteArray) {
-            lastRxTimestampMs = System.currentTimeMillis()
-            val result = ProFormSportRlCodec.decodeRx(bytes)
-            if (result is ProFormRxResult.TypeB) {
-                bleLogger.log(
-                    "BLE_RX",
-                    "ProForm TypeB res=${result.resistanceLevel} W=${result.powerWatts} m=${result.distanceMeters}",
-                )
-                trackResistanceMismatch(result.resistanceLevel.roundToInt())
-            } else if (result is ProFormRxResult.InvalidLength || result is ProFormRxResult.Ignored) {
-                bleLogger.logHex("BLE_RX", "ProForm $result", bytes)
-            }
+            proFormController.onRxPacket(bytes)
             val now = currentSampleTimestamp()
+            val sessionId = sessionIdProvider()
+            if (proFormController.activeProfile.value == ProFormRowerProfile.ROWER_750R) {
+                telemetry750rParser.consumeFragment(bytes)?.let { telemetry ->
+                    emitProForm750rTelemetry(telemetry, sessionId, now)
+                }
+            }
+            val result = ProFormSportRlCodec.decodeRx(bytes)
+            logProFormRx(result, bytes)
             BleTelemetryMapper
-                .fromProForm(result, sessionIdProvider(), activeDeviceId, now)
+                .fromProForm(result, sessionId, activeDeviceId, now)
                 .forEach { mutableTelemetrySamples.tryEmit(it) }
+        }
+
+        private fun emitProForm750rTelemetry(
+            telemetry: ProForm750rTelemetry,
+            sessionId: SessionId,
+            now: SampleTimestamp,
+        ) {
+            bleLogger.log(
+                "BLE_RX",
+                "ProForm 750R spm=${telemetry.cadenceSpm} " +
+                    "strokes=${telemetry.strokeCount} m/s=${telemetry.speedMps}",
+            )
+            BleTelemetryMapper
+                .fromProForm750r(telemetry, sessionId, activeDeviceId, now)
+                .forEach { mutableTelemetrySamples.tryEmit(it) }
+        }
+
+        private fun logProFormRx(
+            result: ProFormRxResult,
+            bytes: ByteArray,
+        ) {
+            when (result) {
+                is ProFormRxResult.TypeA ->
+                    bleLogger.log("BLE_RX", "ProForm TypeA spm=${result.cadenceSpm} pace=${result.paceSecondsPer500m}s")
+                is ProFormRxResult.TypeB -> {
+                    bleLogger.log(
+                        "BLE_RX",
+                        "ProForm TypeB res=${result.resistanceLevel} " +
+                            "W=${result.powerWatts} m=${result.distanceMeters}",
+                    )
+                    trackResistanceMismatch(result.resistanceLevel.roundToInt())
+                }
+                is ProFormRxResult.Ack ->
+                    bleLogger.log(
+                        "BLE_RX",
+                        "ProForm ACK cmd=0x${result.command.toString(HEX_RADIX)} " +
+                            "status=0x${result.status.toString(HEX_RADIX)}",
+                    )
+                is ProFormRxResult.Ignored -> {
+                    val isInitializing = proFormController.state.value is IfitControllerState.Initializing
+                    if (isInitializing || result.reason != FRAGMENT_IGNORED_REASON) {
+                        bleLogger.logHex("BLE_RX", "ProForm $result", bytes)
+                    }
+                }
+                ProFormRxResult.InvalidLength -> bleLogger.logHex("BLE_RX", "ProForm $result", bytes)
+            }
         }
 
         private fun handleFtmsRowerPacket(bytes: ByteArray) {
@@ -258,18 +356,27 @@ class FitnessMachineBleClient
                 mismatchCycles = 0
                 retrySentForMismatch = false
                 mutableManualOverrideWarning.value = false
-            } else {
-                mismatchCycles += 1
-                if (mismatchCycles == RETRY_MISMATCH_CYCLES && !retrySentForMismatch) {
-                    retrySentForMismatch = true
-                    if (activeProtocol == BleMachineProtocol.PROFORM_SPORT_RL) {
-                        pendingResistanceWrite = expected
-                    } else {
-                        internalManager.writeResistanceLevel(expected)
-                    }
-                } else if (mismatchCycles >= MAX_MISMATCH_CYCLES) {
-                    mutableManualOverrideWarning.value = true
+                return
+            }
+            mismatchCycles += 1
+            if (mismatchCycles == RETRY_MISMATCH_CYCLES && !retrySentForMismatch) {
+                retrySentForMismatch = true
+                retryResistanceWrite(expected)
+            } else if (mismatchCycles >= MAX_MISMATCH_CYCLES) {
+                mutableManualOverrideWarning.value = true
+            }
+        }
+
+        private fun retryResistanceWrite(expected: Int) {
+            when {
+                activeProtocol != BleMachineProtocol.PROFORM_SPORT_RL ->
+                    internalManager.writeResistanceLevel(expected)
+                proFormController.state.value is IfitControllerState.Ready -> {
+                    pendingResistanceRequestedAtMs = SystemClock.elapsedRealtime() - RESISTANCE_DEBOUNCE_MS
+                    pendingResistanceWrite = expected
                 }
+                proFormController.state.value is IfitControllerState.ReadOnlyUnauthorized -> Unit
+                else -> pendingResistanceWrite = expected
             }
         }
 
@@ -395,6 +502,38 @@ class FitnessMachineBleClient
                 }
             }
 
+            val proFormChunkWriter: BleGattChunkWriter =
+                object : BleGattChunkWriter {
+                    override fun writeMode(): BleWriteMode {
+                        val char = proFormWriteChar ?: return BleWriteMode.WRITE_WITH_RESPONSE
+                        val noResp =
+                            (char.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
+                        return if (noResp) BleWriteMode.WRITE_NO_RESPONSE else BleWriteMode.WRITE_WITH_RESPONSE
+                    }
+
+                    override fun writeChunk(
+                        chunk: ByteArray,
+                        writeMode: BleWriteMode,
+                        onWriteResult: (Boolean) -> Unit,
+                    ): Boolean {
+                        val char = proFormWriteChar ?: return false
+                        val gattType =
+                            if (writeMode == BleWriteMode.WRITE_NO_RESPONSE) {
+                                BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+                            } else {
+                                BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+                            }
+                        bleLogger.logHex("BLE_TX", "0x1534 ($writeMode)", chunk)
+                        writeCharacteristic(char, chunk, gattType)
+                            .done { onWriteResult(true) }
+                            .fail { _, status ->
+                                bleLogger.log("BLE_TX", "0x1534 GATT_FAIL status=$status")
+                                onWriteResult(false)
+                            }.enqueue()
+                        return true
+                    }
+                }
+
             override fun onServicesInvalidated() {
                 proFormWriteChar = null
                 proFormNotifyChar = null
@@ -405,22 +544,6 @@ class FitnessMachineBleClient
                 ftmsUseSint16Quirk = false
                 ftmsUseRawLevelQuirk = false
                 ftmsPendingLevel = null
-            }
-
-            fun writeProFormFrame(
-                bytes: ByteArray,
-                tag: String? = null,
-            ) {
-                val char = proFormWriteChar ?: return
-                if (tag != null) {
-                    bleLogger.logHex("BLE_TX", tag, bytes)
-                }
-                writeCharacteristic(char, bytes, resolveWriteType(char))
-                    .done {
-                        if (tag != null) bleLogger.log("BLE_TX", "$tag -> GATT_OK")
-                    }.fail { _, status ->
-                        bleLogger.log("BLE_TX", "${tag ?: "poll"} -> GATT_FAIL status=$status")
-                    }.enqueue()
             }
 
             fun writeResistanceLevel(level: Int) {
@@ -476,11 +599,13 @@ class FitnessMachineBleClient
             private const val PREFERRED_MTU = 247
             private const val RETRY_COUNT = 3
             private const val RETRY_DELAY_MS = 200
-            private const val RX_WAIT_STEP_MS = 25L
+            private const val CONNECT_TIMEOUT_MS = 10_000L
+            private const val RESISTANCE_DEBOUNCE_MS = 250L
             private const val POLL_TICK_INTERVAL_MS = 200L
-            private const val NO_OP_DATA_4_INDEX = 3
             private const val RETRY_MISMATCH_CYCLES = 2
             private const val MAX_MISMATCH_CYCLES = 5
+            private const val HEX_RADIX = 16
+            private const val FRAGMENT_IGNORED_REASON = "IFIT_PROTOCOL_FRAGMENT"
             private const val OP_REQUEST_CONTROL = 0x00
             private const val OP_SET_TARGET_RESISTANCE = 0x04
             private const val OP_START_OR_RESUME = 0x07

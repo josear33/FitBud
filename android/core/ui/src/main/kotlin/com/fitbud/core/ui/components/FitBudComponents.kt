@@ -27,6 +27,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -36,10 +38,47 @@ import androidx.compose.ui.unit.dp
 import com.fitbud.core.domain.model.HeartRateZone
 import com.fitbud.core.ui.theme.FitBudColors
 import com.fitbud.core.ui.theme.FitBudDimens
+import com.fitbud.core.ui.theme.LocalIsObsidianTheme
 import com.fitbud.core.ui.theme.colorForHeartRateZone
 import com.fitbud.core.ui.theme.labelForHeartRateZone
 import com.fitbud.core.ui.theme.tabular
 import kotlin.math.roundToInt
+
+/**
+ * Technical 20dp grid texture overlay defined by UI-0002 section 2.4.
+ */
+@Composable
+fun Modifier.techGridBackground(): Modifier {
+    val gridColor =
+        if (LocalIsObsidianTheme.current) {
+            FitBudColors.TechGridDark
+        } else {
+            FitBudColors.TechGridLight
+        }
+    return drawBehind {
+        val stepPx = FitBudDimens.TechGridStep.toPx()
+        var x = 0f
+        while (x <= size.width) {
+            drawLine(
+                color = gridColor,
+                start = Offset(x, 0f),
+                end = Offset(x, size.height),
+                strokeWidth = 1f,
+            )
+            x += stepPx
+        }
+        var y = 0f
+        while (y <= size.height) {
+            drawLine(
+                color = gridColor,
+                start = Offset(0f, y),
+                end = Offset(size.width, y),
+                strokeWidth = 1f,
+            )
+            y += stepPx
+        }
+    }
+}
 
 @Composable
 fun SciFiHudBackground(
@@ -61,11 +100,11 @@ fun HudPanel(
     accentColor: Color = MaterialTheme.colorScheme.outlineVariant,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(FitBudDimens.CornerMd)
     Surface(
         modifier = modifier.fillMaxWidth().border(1.dp, accentColor, shape),
         shape = shape,
-        color = MaterialTheme.colorScheme.surface,
+        color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Column(
             modifier = Modifier.padding(FitBudDimens.SpaceLg),
@@ -84,8 +123,8 @@ fun ConnectivityStatusPill(
 ) {
     val dotColor = if (connected) accentColor else MaterialTheme.colorScheme.outline
     val borderColor =
-        if (connected) accentColor.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant
-    val shape = RoundedCornerShape(FitBudDimens.CornerFull)
+        if (connected) accentColor.copy(alpha = 0.7f) else MaterialTheme.colorScheme.outlineVariant
+    val shape = RoundedCornerShape(FitBudDimens.CornerSm)
     Surface(
         modifier = modifier.border(1.dp, borderColor, shape).semantics { contentDescription = label },
         shape = shape,
@@ -104,8 +143,8 @@ fun ConnectivityStatusPill(
                         .background(dotColor),
             )
             Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
+                text = label.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -130,10 +169,10 @@ fun HeartRateZonePill(
     Surface(
         modifier =
             modifier
-                .border(1.dp, zoneColor.copy(alpha = 0.65f), RoundedCornerShape(FitBudDimens.CornerFull))
+                .border(1.dp, zoneColor.copy(alpha = 0.75f), RoundedCornerShape(FitBudDimens.CornerSm))
                 .semantics { contentDescription = "Frecuencia cardíaca $label" },
-        shape = RoundedCornerShape(FitBudDimens.CornerFull),
-        color = zoneColor.copy(alpha = 0.18f),
+        shape = RoundedCornerShape(FitBudDimens.CornerSm),
+        color = zoneColor.copy(alpha = 0.16f),
     ) {
         Text(
             text = label,
@@ -151,10 +190,10 @@ fun MetricReadoutCard(
     label: String,
     value: String,
     unit: String = "",
-    containerColor: Color = MaterialTheme.colorScheme.surface,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(10.dp)
     Surface(
         modifier = modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
         shape = shape,
@@ -162,13 +201,14 @@ fun MetricReadoutCard(
     ) {
         Column(
             modifier = Modifier.padding(horizontal = FitBudDimens.SpaceMd, vertical = FitBudDimens.SpaceMd),
-            verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXxs),
+            verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
         ) {
             Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
+                text = label.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Row(
                 verticalAlignment = Alignment.Bottom,
@@ -177,14 +217,14 @@ fun MetricReadoutCard(
                 Text(
                     text = value,
                     style = MaterialTheme.typography.titleLarge.tabular(),
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 if (unit.isNotEmpty()) {
                     Text(
                         text = unit,
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                     )
                 }
             }
@@ -212,9 +252,9 @@ fun ZoneDistributionBar(
             modifier
                 .fillMaxWidth()
                 .height(FitBudDimens.ZoneBarHeight)
-                .clip(RoundedCornerShape(FitBudDimens.CornerSm))
-                .background(FitBudColors.SurfaceElevatedDark),
-        horizontalArrangement = Arrangement.spacedBy(1.dp),
+                .clip(RoundedCornerShape(FitBudDimens.CornerFull))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
     ) {
         zones.forEach { zone ->
             val duration = zoneDurationsMillis[zone] ?: 0L
@@ -225,6 +265,7 @@ fun ZoneDistributionBar(
                         Modifier
                             .weight(weight)
                             .fillMaxHeight()
+                            .clip(RoundedCornerShape(FitBudDimens.CornerFull))
                             .background(colorForHeartRateZone(zone)),
                 )
             }
@@ -240,17 +281,18 @@ fun ActiveSessionMiniBanner(
     onResumeClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val bannerShape = RoundedCornerShape(16.dp)
+    val bannerShape = RoundedCornerShape(FitBudDimens.CornerFull)
     Surface(
         modifier =
             modifier
                 .fillMaxWidth()
                 .heightIn(min = FitBudDimens.TouchMin)
+                .border(1.dp, MaterialTheme.colorScheme.secondary, bannerShape)
                 .clickable(onClick = onResumeClick)
                 .semantics { contentDescription = "Reanudar sesión activa $title" },
-        color = MaterialTheme.colorScheme.secondaryContainer,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
         shape = bannerShape,
-        tonalElevation = 2.dp,
+        tonalElevation = 4.dp,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = FitBudDimens.SpaceLg, vertical = FitBudDimens.SpaceSm),
@@ -261,19 +303,19 @@ fun ActiveSessionMiniBanner(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = "$elapsedText · $liveMetricText",
-                    style = MaterialTheme.typography.bodyMedium.tabular(),
-                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+                    style = MaterialTheme.typography.bodySmall.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                 )
             }
             Text(
-                text = "Abrir →",
+                text = "ABRIR →",
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
             )

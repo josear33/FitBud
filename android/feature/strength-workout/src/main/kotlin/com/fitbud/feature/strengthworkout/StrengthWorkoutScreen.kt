@@ -2,7 +2,9 @@
 
 package com.fitbud.feature.strengthworkout
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -28,6 +31,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -94,7 +98,7 @@ fun StrengthWorkoutScreen(
         modifier =
             modifier
                 .fillMaxSize()
-                .background(FitBudColors.BackgroundDark)
+                .background(MaterialTheme.colorScheme.surface)
                 .statusBarsPadding()
                 .navigationBarsPadding(),
     ) {
@@ -104,13 +108,14 @@ fun StrengthWorkoutScreen(
                 onHomeClick = onHomeClick,
                 actions = {
                     TextButton(onClick = { showCancelDialog = true }) {
-                        Text("Cancelar", color = FitBudColors.FailureRed)
+                        Text("Cancelar", color = MaterialTheme.colorScheme.error)
                     }
                     Button(
                         onClick = onFinishWorkout,
-                        colors = ButtonDefaults.buttonColors(containerColor = FitBudColors.PrimaryEmerald),
+                        shape = RoundedCornerShape(FitBudDimens.CornerFull),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                     ) {
-                        Text("Finalizar", color = FitBudColors.BackgroundDark)
+                        Text("Finalizar", color = MaterialTheme.colorScheme.onPrimary)
                     }
                 },
             )
@@ -256,7 +261,7 @@ private fun StrengthLiveSummaryBar(
         Text(
             text = "$displayVolume $unitLabel · ${state.completedSetCount} series · ${state.totalRepsCount} reps",
             style = MaterialTheme.typography.bodyMedium.tabular(),
-            color = FitBudColors.TextSecondaryDark,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (state.liveHeartRateBpm != null) {
             HeartRateZonePill(
@@ -283,7 +288,8 @@ private fun StrengthExerciseCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(FitBudDimens.CornerMd),
-        color = FitBudColors.SurfaceDark,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
             if (entry.supersetGroupId != null) {
@@ -292,7 +298,7 @@ private fun StrengthExerciseCard(
                         Modifier
                             .width(FitBudDimens.SupersetBarWidth)
                             .fillMaxHeight()
-                            .background(FitBudColors.SupersetCyan),
+                            .background(MaterialTheme.colorScheme.secondary),
                 )
             }
             Column(
@@ -336,7 +342,7 @@ private fun ExerciseCardHeader(
         Text(
             text = exerciseName,
             style = MaterialTheme.typography.titleMedium,
-            color = FitBudColors.PrimaryEmerald,
+            color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.weight(1f),
         )
         val restParts =
@@ -348,7 +354,7 @@ private fun ExerciseCardHeader(
             Text(
                 text = restParts.joinToString(" · "),
                 style = MaterialTheme.typography.labelMedium,
-                color = FitBudColors.SupersetCyan,
+                color = MaterialTheme.colorScheme.secondary,
             )
         }
     }
@@ -360,11 +366,15 @@ private fun SetTableHeaderRow(unitLabel: String) {
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text("Tipo", style = MaterialTheme.typography.labelMedium, color = FitBudColors.TextSecondaryDark)
-        Text("Anterior", style = MaterialTheme.typography.labelMedium, color = FitBudColors.TextSecondaryDark)
-        Text(unitLabel, style = MaterialTheme.typography.labelMedium, color = FitBudColors.TextSecondaryDark)
-        Text("Reps", style = MaterialTheme.typography.labelMedium, color = FitBudColors.TextSecondaryDark)
-        Text("✓", style = MaterialTheme.typography.labelMedium, color = FitBudColors.TextSecondaryDark)
+        Text("Tipo", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            "Anterior",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(unitLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Reps", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("✓", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -377,7 +387,12 @@ private fun SetTableRow(
     onCycleType: () -> Unit = {},
     onUpdateValues: (weightKg: Double?, reps: Int?) -> Unit = { _, _ -> },
 ) {
-    val bgColor = if (set.isCompleted) FitBudColors.SurfaceElevatedDark else FitBudColors.SurfaceDark
+    val bgColor =
+        if (set.isCompleted) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        }
     val initialWeightText =
         set.weightKg?.let { kg -> formatNumeric(UnitConverters.kgToDisplay(kg, unitSystem)) }.orEmpty()
     var weightText by remember(set.setId, unitSystem) { mutableStateOf(initialWeightText) }
@@ -394,40 +409,54 @@ private fun SetTableRow(
         color = bgColor,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = FitBudDimens.SpaceXs, vertical = 4.dp),
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
         ) {
-            SetTypeBadge(set = set, onCycleType = onCycleType)
-            Text(
-                text = prevText,
-                modifier = Modifier.weight(0.9f),
-                style = MaterialTheme.typography.labelMedium.tabular(),
-                color = FitBudColors.TextSecondaryDark,
-            )
-            SetNumericInputsRow(
-                weightText = weightText,
-                repsText = repsText,
-                onWeightChange = { next ->
-                    weightText = next
-                    onUpdateValues(parseDisplayWeight(next, unitSystem), repsText.toIntOrNull())
-                },
-                onRepsChange = { next ->
-                    val filtered = next.filter { ch -> ch.isDigit() }
-                    repsText = filtered
-                    onUpdateValues(parseDisplayWeight(weightText, unitSystem), filtered.toIntOrNull())
-                },
-                modifier = Modifier.weight(1.85f),
-            )
-            if (set.achievedPrTypes.isNotEmpty()) {
-                Text(
-                    text = "PR",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = FitBudColors.PrGold,
-                    fontWeight = FontWeight.Bold,
+            if (set.isCompleted) {
+                Box(
+                    modifier =
+                        Modifier
+                            .width(FitBudDimens.SupersetBarWidth)
+                            .fillMaxHeight()
+                            .background(MaterialTheme.colorScheme.primary),
                 )
             }
-            SetCompletionButton(set = set, onToggleCompleted = onToggleCompleted)
+            Row(
+                modifier = Modifier.weight(1f).padding(horizontal = FitBudDimens.SpaceXs, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
+            ) {
+                SetTypeBadge(set = set, onCycleType = onCycleType)
+                Text(
+                    text = prevText,
+                    modifier = Modifier.weight(0.9f),
+                    style = MaterialTheme.typography.labelMedium.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                SetNumericInputsRow(
+                    weightText = weightText,
+                    repsText = repsText,
+                    onWeightChange = { next ->
+                        weightText = next
+                        onUpdateValues(parseDisplayWeight(next, unitSystem), repsText.toIntOrNull())
+                    },
+                    onRepsChange = { next ->
+                        val filtered = next.filter { ch -> ch.isDigit() }
+                        repsText = filtered
+                        onUpdateValues(parseDisplayWeight(weightText, unitSystem), filtered.toIntOrNull())
+                    },
+                    modifier = Modifier.weight(1.85f),
+                )
+                if (set.achievedPrTypes.isNotEmpty()) {
+                    Text(
+                        text = "PR",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                SetCompletionButton(set = set, onToggleCompleted = onToggleCompleted)
+            }
         }
     }
 }
@@ -450,7 +479,7 @@ private fun SetNumericInputsRow(
             onValueChange = onWeightChange,
             modifier = Modifier.weight(1f),
             singleLine = true,
-            placeholder = { Text("0") },
+            placeholder = { Text("—") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             textStyle = MaterialTheme.typography.bodyMedium.tabular(),
         )
@@ -459,7 +488,7 @@ private fun SetNumericInputsRow(
             onValueChange = onRepsChange,
             modifier = Modifier.weight(0.85f),
             singleLine = true,
-            placeholder = { Text("0") },
+            placeholder = { Text("—") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             textStyle = MaterialTheme.typography.bodyMedium.tabular(),
         )
@@ -490,9 +519,9 @@ private fun SetTypeBadge(
     val color =
         when (set.setType) {
             StrengthSetType.WARMUP -> FitBudColors.Zone3Amber
-            StrengthSetType.DROP_SET -> FitBudColors.SupersetCyan
-            StrengthSetType.FAILURE -> FitBudColors.FailureRed
-            StrengthSetType.NORMAL -> FitBudColors.TextPrimaryDark
+            StrengthSetType.DROP_SET -> MaterialTheme.colorScheme.secondary
+            StrengthSetType.FAILURE -> MaterialTheme.colorScheme.error
+            StrengthSetType.NORMAL -> MaterialTheme.colorScheme.onSurface
         }
     Surface(
         modifier =
@@ -502,7 +531,8 @@ private fun SetTypeBadge(
                 .clickable(onClick = onCycleType)
                 .semantics { contentDescription = "Tipo de serie: ${set.setType.name}. Toca para cambiar" },
         shape = RoundedCornerShape(FitBudDimens.CornerSm),
-        color = FitBudColors.SurfaceElevatedDark,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
@@ -521,27 +551,33 @@ private fun SetCompletionButton(
     set: StrengthSetLog,
     onToggleCompleted: () -> Unit,
 ) {
-    Button(
-        onClick = onToggleCompleted,
+    val bgColor =
+        if (set.isCompleted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
+    val borderColor =
+        if (set.isCompleted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+    val contentColor =
+        if (set.isCompleted) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(
         modifier =
             Modifier
-                .width(FitBudDimens.TouchWorkout)
-                .heightIn(min = FitBudDimens.TouchMin)
+                .size(FitBudDimens.IconButtonSize)
+                .clickable(onClick = onToggleCompleted)
                 .semantics {
                     contentDescription =
                         if (set.isCompleted) "Completada" else "Marcar serie ${set.orderIndex + 1} como hecha"
                 },
-        colors =
-            ButtonDefaults.buttonColors(
-                containerColor =
-                    if (set.isCompleted) FitBudColors.PrimaryEmerald else FitBudColors.SurfaceElevatedDark,
-            ),
+        shape = RoundedCornerShape(FitBudDimens.CornerSm),
+        color = bgColor,
+        border = BorderStroke(1.dp, borderColor),
     ) {
-        Text(
-            text = if (set.isCompleted) "✓" else "○",
-            color = if (set.isCompleted) FitBudColors.BackgroundDark else FitBudColors.TextPrimaryDark,
-            textAlign = TextAlign.Center,
-        )
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = if (set.isCompleted) "✓" else "○",
+                color = contentColor,
+                style = MaterialTheme.typography.labelLarge,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 
@@ -557,14 +593,15 @@ private fun RestTimerFloatingBar(
     Surface(
         modifier = modifier.fillMaxWidth().padding(FitBudDimens.SpaceMd),
         shape = RoundedCornerShape(FitBudDimens.CornerMd),
-        color = FitBudColors.SurfaceElevatedDark,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary),
         tonalElevation = FitBudDimens.SpaceXs,
     ) {
         Column {
             LinearProgressIndicator(
                 progress = { progress },
                 modifier = Modifier.fillMaxWidth(),
-                color = FitBudColors.SupersetCyan,
+                color = MaterialTheme.colorScheme.secondary,
             )
             Row(
                 modifier = Modifier.fillMaxWidth().padding(FitBudDimens.SpaceMd),
@@ -574,7 +611,7 @@ private fun RestTimerFloatingBar(
                 Text(
                     text = "Descanso ${formatDurationSeconds(timer.remainingSeconds.toLong())}",
                     style = MaterialTheme.typography.titleMedium.tabular(),
-                    color = FitBudColors.TextPrimaryDark,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs)) {
                     OutlinedButton(
@@ -613,52 +650,22 @@ fun ExerciseCatalogSection(
     onAddExerciseToPlan: (ExerciseDefinition) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val muscleOptions: List<MuscleGroup?> =
-        listOf(null) + MuscleGroup.entries.filterNot { it == MuscleGroup.CARDIO }
-    val equipmentOptions: List<EquipmentType?> =
-        listOf(null) + EquipmentType.entries.filterNot { it == EquipmentType.OTHER }
     var inspectedExercise by remember { mutableStateOf<ExerciseDefinition?>(null) }
-    val coordinator = remember { StrengthSessionCoordinator() }
+    val preview = remember(state.filteredCatalog) { state.filteredCatalog.take(50) }
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
     ) {
-        OutlinedTextField(
-            value = state.searchQuery,
-            onValueChange = onQueryChange,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Buscar ejercicio (${state.filteredCatalog.size})") },
-            singleLine = true,
+        ExerciseCatalogFiltersHeader(
+            state = state,
+            visibleCount = preview.size,
+            onQueryChange = onQueryChange,
+            onSelectMuscle = onSelectMuscle,
+            onSelectEquipment = onSelectEquipment,
         )
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
-        ) {
-            muscleOptions.forEach { muscle ->
-                FilterChip(
-                    selected = state.selectedMuscle == muscle,
-                    onClick = { onSelectMuscle(muscle) },
-                    modifier = Modifier.heightIn(min = FitBudDimens.TouchMin),
-                    label = { Text(muscleLabel(muscle)) },
-                )
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
-        ) {
-            equipmentOptions.forEach { eq ->
-                FilterChip(
-                    selected = state.selectedEquipment == eq,
-                    onClick = { onSelectEquipment(eq) },
-                    modifier = Modifier.heightIn(min = FitBudDimens.TouchMin),
-                    label = { Text(equipmentLabel(eq)) },
-                )
-            }
-        }
-        state.filteredCatalog.take(50).forEach { exercise ->
-            ExerciseCatalogRow(
+        preview.forEach { exercise ->
+            ExerciseCatalogItemCard(
                 exercise = exercise,
                 onInspect = { inspectedExercise = exercise },
                 onQuickStart = { onQuickStartExercise(exercise) },
@@ -668,16 +675,10 @@ fun ExerciseCatalogSection(
     }
 
     inspectedExercise?.let { exercise ->
-        val stats =
-            coordinator.computeExerciseThreeMonthStats(
-                exerciseId = exercise.exerciseId,
-                allSets = allStrengthSets,
-                nowUtcMillis = System.currentTimeMillis(),
-            )
-        ExerciseDetailModal(
+        ExerciseDetailDialogHost(
             exercise = exercise,
-            stats = stats,
             unitSystem = unitSystem,
+            allStrengthSets = allStrengthSets,
             onQuickStart = {
                 inspectedExercise = null
                 onQuickStartExercise(exercise)
@@ -692,7 +693,107 @@ fun ExerciseCatalogSection(
 }
 
 @Composable
-private fun ExerciseCatalogRow(
+fun ExerciseCatalogFiltersHeader(
+    state: StrengthWorkoutUiState,
+    visibleCount: Int,
+    onQueryChange: (String) -> Unit = {},
+    onSelectMuscle: (MuscleGroup?) -> Unit = {},
+    onSelectEquipment: (EquipmentType?) -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    val muscleOptions: List<MuscleGroup?> =
+        listOf(null) + MuscleGroup.entries.filterNot { it == MuscleGroup.CARDIO }
+    val equipmentOptions: List<EquipmentType?> = listOf(null) + EquipmentType.entries
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
+    ) {
+        OutlinedTextField(
+            value = state.searchQuery,
+            onValueChange = onQueryChange,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Buscar ejercicio (${state.filteredCatalog.size})") },
+            singleLine = true,
+        )
+        Text(
+            text = "Ordenado A–Z · Mostrando $visibleCount de ${state.filteredCatalog.size} ejercicios",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.secondary,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
+        ) {
+            muscleOptions.forEach { muscle ->
+                FilterChip(
+                    selected = state.selectedMuscle == muscle,
+                    onClick = { onSelectMuscle(muscle) },
+                    modifier = Modifier.heightIn(min = FitBudDimens.TouchMin),
+                    shape = RoundedCornerShape(7.dp),
+                    label = { Text(muscleLabel(muscle)) },
+                    colors =
+                        FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
+        ) {
+            equipmentOptions.forEach { eq ->
+                FilterChip(
+                    selected = state.selectedEquipment == eq,
+                    onClick = { onSelectEquipment(eq) },
+                    modifier = Modifier.heightIn(min = FitBudDimens.TouchMin),
+                    shape = RoundedCornerShape(7.dp),
+                    label = { Text(equipmentLabel(eq)) },
+                    colors =
+                        FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.secondary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onSecondary,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ExerciseDetailDialogHost(
+    exercise: ExerciseDefinition,
+    unitSystem: MeasurementUnitSystem = MeasurementUnitSystem.METRIC,
+    allStrengthSets: List<StrengthSetLogEntity> = emptyList(),
+    onQuickStart: () -> Unit = {},
+    onAddToPlan: () -> Unit = {},
+    onDismiss: () -> Unit = {},
+) {
+    val coordinator = remember { StrengthSessionCoordinator(initialCatalog = emptyList()) }
+    val stats =
+        coordinator.computeExerciseThreeMonthStats(
+            exerciseId = exercise.exerciseId,
+            allSets = allStrengthSets,
+            nowUtcMillis = System.currentTimeMillis(),
+        )
+    ExerciseDetailModal(
+        exercise = exercise,
+        stats = stats,
+        unitSystem = unitSystem,
+        onQuickStart = onQuickStart,
+        onAddToPlan = onAddToPlan,
+        onDismiss = onDismiss,
+    )
+}
+
+@Composable
+fun ExerciseCatalogItemCard(
     exercise: ExerciseDefinition,
     onInspect: () -> Unit,
     onQuickStart: () -> Unit,
@@ -701,7 +802,8 @@ private fun ExerciseCatalogRow(
     Surface(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onInspect),
         shape = RoundedCornerShape(FitBudDimens.CornerMd),
-        color = FitBudColors.SurfaceDark,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(FitBudDimens.SpaceMd),
@@ -717,7 +819,7 @@ private fun ExerciseCatalogRow(
                     Text(
                         text = "${exercise.primaryMuscle.name} · ${exercise.equipment.name}",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = FitBudColors.TextSecondaryDark,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 TextButton(onClick = onInspect) { Text("Detalle") }
@@ -725,14 +827,15 @@ private fun ExerciseCatalogRow(
             Row(horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm)) {
                 Button(
                     onClick = onQuickStart,
+                    shape = RoundedCornerShape(FitBudDimens.CornerFull),
                     modifier = Modifier.weight(1f).heightIn(min = FitBudDimens.TouchMin),
-                    colors = ButtonDefaults.buttonColors(containerColor = FitBudColors.PrimaryEmerald),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                 ) {
                     Text(
                         text =
                             "Iniciar ${QuickStrengthDefaults.DEFAULT_SETS}×${QuickStrengthDefaults.DEFAULT_REPS} " +
                                 "(${QuickStrengthDefaults.DEFAULT_REST_BETWEEN_SETS_SECONDS}s)",
-                        color = FitBudColors.BackgroundDark,
+                        color = MaterialTheme.colorScheme.onPrimary,
                     )
                 }
                 OutlinedButton(
@@ -755,20 +858,17 @@ private fun ExerciseDetailModal(
     onAddToPlan: () -> Unit = {},
     onDismiss: () -> Unit = {},
 ) {
-    val weightUnit = UnitConverters.weightUnitLabel(unitSystem)
-    val volumeDisplay = UnitConverters.kgToDisplay(stats.totalVolumeKg, unitSystem).roundToInt()
-    val bestDisplay =
-        stats.bestWeightKg?.let { "${formatNumeric(UnitConverters.kgToDisplay(it, unitSystem))} $weightUnit" } ?: "--"
-
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(FitBudDimens.CornerMd),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         title = { Text(exercise.name) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm)) {
                 Text(
                     text = "${exercise.primaryMuscle.name} · ${exercise.equipment.name}",
                     style = MaterialTheme.typography.labelLarge,
-                    color = FitBudColors.PrimaryEmerald,
+                    color = MaterialTheme.colorScheme.primary,
                 )
                 Text(
                     text = exercise.instructions ?: "Mantén la técnica controlada en todo el recorrido.",
@@ -780,11 +880,12 @@ private fun ExerciseDetailModal(
         confirmButton = {
             Button(
                 onClick = onQuickStart,
-                colors = ButtonDefaults.buttonColors(containerColor = FitBudColors.PrimaryEmerald),
+                shape = RoundedCornerShape(FitBudDimens.CornerFull),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
             ) {
                 Text(
                     "Iniciar ${QuickStrengthDefaults.DEFAULT_SETS}×${QuickStrengthDefaults.DEFAULT_REPS}",
-                    color = FitBudColors.BackgroundDark,
+                    color = MaterialTheme.colorScheme.onPrimary,
                 )
             }
         },
@@ -810,7 +911,8 @@ private fun ExerciseThreeMonthStatsBox(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(FitBudDimens.CornerSm),
-        color = FitBudColors.SurfaceElevatedDark,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(FitBudDimens.SpaceMd),
@@ -819,13 +921,13 @@ private fun ExerciseThreeMonthStatsBox(
             Text(
                 text = "Historial últimos 3 meses",
                 style = MaterialTheme.typography.titleSmall,
-                color = FitBudColors.SupersetCyan,
+                color = MaterialTheme.colorScheme.secondary,
             )
             if (stats.completedSets == 0) {
                 Text(
                     text = "Sin registros todavía en los últimos 3 meses.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = FitBudColors.TextSecondaryDark,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
                 Text(
@@ -837,7 +939,7 @@ private fun ExerciseThreeMonthStatsBox(
                 Text(
                     text = "Sesiones: ${stats.sessionCount} · Máximo: $bestDisplay",
                     style = MaterialTheme.typography.bodySmall.tabular(),
-                    color = FitBudColors.TextSecondaryDark,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

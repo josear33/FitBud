@@ -23,6 +23,10 @@ fun resolveConfigSecret(key: String): String {
 android {
     namespace = "com.fitbud.app"
 
+    androidResources {
+        noCompress += listOf("filamat", "ktx", "glb")
+    }
+
     defaultConfig {
         versionCode = 1
         versionName = "0.1.0"

@@ -1,6 +1,7 @@
 package com.fitbud.core.ble
 
 import com.fitbud.core.ble.ftms.FtmsRowerData
+import com.fitbud.core.ble.proform.ProForm750rTelemetry
 import com.fitbud.core.ble.proform.ProFormRxResult
 import com.fitbud.core.domain.model.DeviceCategory
 import com.fitbud.core.domain.model.DeviceId
@@ -63,7 +64,26 @@ object BleTelemetryMapper {
                 samples.addSample(sessionId, deviceId, MetricType.DISTANCE, rx.distanceMeters, timestamp)
             }
 
-            is ProFormRxResult.Ignored, ProFormRxResult.InvalidLength -> Unit
+            is ProFormRxResult.Ack, is ProFormRxResult.Ignored, ProFormRxResult.InvalidLength -> Unit
+        }
+        return samples
+    }
+
+    fun fromProForm750r(
+        telemetry: ProForm750rTelemetry,
+        sessionId: SessionId,
+        deviceId: DeviceId,
+        timestamp: SampleTimestamp,
+    ): List<MetricSample> {
+        val samples = mutableListOf<MetricSample>()
+        telemetry.cadenceSpm?.let {
+            samples.addSample(sessionId, deviceId, MetricType.CADENCE, it, timestamp)
+        }
+        telemetry.strokeCount?.let {
+            samples.addSample(sessionId, deviceId, MetricType.STROKE_COUNT, it.toDouble(), timestamp)
+        }
+        telemetry.speedMps?.takeIf { it > 0.0 }?.let {
+            samples.addSample(sessionId, deviceId, MetricType.SPEED, it, timestamp)
         }
         return samples
     }

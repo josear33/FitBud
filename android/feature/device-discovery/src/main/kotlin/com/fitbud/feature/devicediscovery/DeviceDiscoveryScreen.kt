@@ -2,6 +2,7 @@
 
 package com.fitbud.feature.devicediscovery
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,13 +24,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.fitbud.core.domain.model.DeviceCategory
 import com.fitbud.core.domain.model.DeviceConnectionState
 import com.fitbud.core.domain.model.DeviceId
 import com.fitbud.core.ui.components.ConnectivityStatusPill
 import com.fitbud.core.ui.components.FitBudTopBar
 import com.fitbud.core.ui.icons.FitBudIcons
-import com.fitbud.core.ui.theme.FitBudColors
 import com.fitbud.core.ui.theme.FitBudDimens
 import com.fitbud.core.ui.theme.tabular
 
@@ -42,7 +43,6 @@ fun DeviceDiscoveryScreen(
     onToggleFavorite: (DeviceId) -> Unit = {},
     onReconnectKnownDevice: (KnownDeviceUiItem) -> Unit = {},
     onRemoveKnownDevice: (String) -> Unit = {},
-    onSendBleLogsEmail: () -> Unit = {},
     onHomeClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -76,7 +76,7 @@ fun DeviceDiscoveryScreen(
             Text(
                 text = "Dispositivos Habituales",
                 style = MaterialTheme.typography.titleMedium,
-                color = FitBudColors.TextPrimaryDark,
+                color = MaterialTheme.colorScheme.onSurface,
             )
         }
 
@@ -85,13 +85,14 @@ fun DeviceDiscoveryScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(FitBudDimens.CornerMd),
-                    color = FitBudColors.SurfaceDark,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     Text(
                         text = "Aún no hay máquinas o wearables guardados. Escanea y conéctate para recordarlos aquí.",
                         modifier = Modifier.padding(FitBudDimens.SpaceMd),
                         style = MaterialTheme.typography.bodySmall,
-                        color = FitBudColors.TextSecondaryDark,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -109,7 +110,7 @@ fun DeviceDiscoveryScreen(
             Text(
                 text = "Sensores Conectados y Cercanos",
                 style = MaterialTheme.typography.titleMedium,
-                color = FitBudColors.TextPrimaryDark,
+                color = MaterialTheme.colorScheme.onSurface,
             )
         }
 
@@ -120,41 +121,6 @@ fun DeviceDiscoveryScreen(
                 onDisconnect = { onDisconnectDevice(device.deviceId) },
                 onToggleFavorite = { onToggleFavorite(device.deviceId) },
             )
-        }
-
-        item {
-            BleDiagnosticsLogCard(onSendEmail = onSendBleLogsEmail)
-        }
-    }
-}
-
-@Composable
-private fun BleDiagnosticsLogCard(onSendEmail: () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(FitBudDimens.CornerLg),
-        color = FitBudColors.SurfaceDark,
-    ) {
-        Column(
-            modifier = Modifier.padding(FitBudDimens.SpaceLg),
-            verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
-        ) {
-            Text(
-                text = "Diagnóstico Bluetooth",
-                style = MaterialTheme.typography.titleMedium,
-                color = FitBudColors.TextPrimaryDark,
-            )
-            Text(
-                text = "Registra en tiempo real únicamente las tramas y comandos BLE en un fichero.",
-                style = MaterialTheme.typography.bodySmall,
-                color = FitBudColors.TextSecondaryDark,
-            )
-            OutlinedButton(
-                onClick = onSendEmail,
-                modifier = Modifier.fillMaxWidth().heightIn(min = FitBudDimens.TouchMin),
-            ) {
-                Text("Enviar logs BLE por correo")
-            }
         }
     }
 }
@@ -178,11 +144,12 @@ private fun DeviceHeaderRow(
         Button(
             onClick = onToggleScan,
             enabled = !scanDisabled,
+            shape = RoundedCornerShape(FitBudDimens.CornerFull),
             modifier = Modifier.heightIn(min = FitBudDimens.TouchMin),
             colors =
                 ButtonDefaults.buttonColors(
-                    containerColor = FitBudColors.PrimaryEmerald,
-                    contentColor = FitBudColors.BackgroundDark,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
                 ),
         ) {
             Text(text = buttonLabel)
@@ -203,12 +170,14 @@ private fun KnownDeviceRowCard(
             -> FitBudIcons.Devices
             else -> FitBudIcons.Train
         }
-    val statusColor = if (device.isConnected) FitBudColors.PrimaryEmerald else FitBudColors.TextSecondaryDark
+    val statusColor =
+        if (device.isConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     val statusLabel = if (device.isConnected) "Conectado" else "Desconectado"
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(FitBudDimens.CornerLg),
-        color = FitBudColors.SurfaceDark,
+        shape = RoundedCornerShape(FitBudDimens.CornerMd),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(FitBudDimens.SpaceMd),
@@ -225,7 +194,7 @@ private fun KnownDeviceRowCard(
                     Text(
                         text = device.displayName,
                         style = MaterialTheme.typography.titleSmall,
-                        color = FitBudColors.TextPrimaryDark,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
                         text = "${categoryLabel(device.category)} · $statusLabel",
@@ -239,7 +208,7 @@ private fun KnownDeviceRowCard(
                     OutlinedButton(onClick = onReconnect) { Text("Conectar") }
                 }
                 TextButton(onClick = onRemove) {
-                    Text("Quitar", color = FitBudColors.TextSecondaryDark)
+                    Text("Quitar", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -251,13 +220,14 @@ private fun PermissionOrAdapterBanner(message: String) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(FitBudDimens.CornerMd),
-        color = FitBudColors.WarmupAmber.copy(alpha = 0.16f),
+        color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.6f)),
     ) {
         Text(
             text = message,
             modifier = Modifier.padding(FitBudDimens.SpaceMd),
             style = MaterialTheme.typography.bodyMedium,
-            color = FitBudColors.WarmupAmber,
+            color = MaterialTheme.colorScheme.tertiary,
         )
     }
 }
@@ -275,7 +245,8 @@ private fun DeviceRowCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(FitBudDimens.CornerMd),
-        color = FitBudColors.SurfaceDark,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(
             modifier = Modifier.padding(FitBudDimens.SpaceMd),
@@ -289,12 +260,12 @@ private fun DeviceRowCard(
                 Text(
                     text = device.displayName,
                     style = MaterialTheme.typography.titleMedium,
-                    color = FitBudColors.TextPrimaryDark,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium.tabular(),
-                    color = FitBudColors.TextSecondaryDark,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 ConnectivityStatusPill(
                     label = if (isConnected) "Conectado" else "Disponible",
@@ -309,7 +280,13 @@ private fun DeviceRowCard(
             }
             Button(
                 onClick = if (isConnected) onDisconnect else onConnect,
+                shape = RoundedCornerShape(FitBudDimens.CornerFull),
                 modifier = Modifier.heightIn(min = FitBudDimens.TouchMin),
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
             ) {
                 Text(text = if (isConnected) "Desconectar" else "Conectar")
             }

@@ -393,3 +393,53 @@ data class KnownDeviceEntity(
     @ColumnInfo(name = "last_connected_utc_millis")
     val lastConnectedUtcMillis: Long,
 )
+
+@Entity(
+    tableName = "body_measurement_entries",
+    indices = [
+        Index(value = ["recorded_at_utc_millis"]),
+    ],
+)
+data class BodyMeasurementEntryEntity(
+    @PrimaryKey
+    @ColumnInfo(name = "entry_id")
+    val entryId: String,
+    @ColumnInfo(name = "recorded_at_utc_millis")
+    val recordedAtUtcMillis: Long,
+    @ColumnInfo(name = "weight_kg")
+    val weightKg: Double? = null,
+    @ColumnInfo(name = "body_fat_percent")
+    val bodyFatPercent: Double? = null,
+    @ColumnInfo(name = "neck_cm")
+    val neckCm: Double? = null,
+    @ColumnInfo(name = "shoulder_cm")
+    val shoulderCm: Double? = null,
+    @ColumnInfo(name = "chest_cm")
+    val chestCm: Double? = null,
+    @ColumnInfo(name = "left_bicep_cm")
+    val leftBicepCm: Double? = null,
+    @ColumnInfo(name = "right_bicep_cm")
+    val rightBicepCm: Double? = null,
+    @ColumnInfo(name = "left_forearm_cm")
+    val leftForearmCm: Double? = null,
+    @ColumnInfo(name = "right_forearm_cm")
+    val rightForearmCm: Double? = null,
+    @ColumnInfo(name = "abdomen_cm")
+    val abdomenCm: Double? = null,
+    @ColumnInfo(name = "waist_cm")
+    val waistCm: Double? = null,
+    @ColumnInfo(name = "hips_cm")
+    val hipsCm: Double? = null,
+    @ColumnInfo(name = "left_thigh_cm")
+    val leftThighCm: Double? = null,
+    @ColumnInfo(name = "right_thigh_cm")
+    val rightThighCm: Double? = null,
+    @ColumnInfo(name = "left_calf_cm")
+    val leftCalfCm: Double? = null,
+    @ColumnInfo(name = "right_calf_cm")
+    val rightCalfCm: Double? = null,
+    @ColumnInfo(name = "source")
+    val source: String = "manual",
+    @ColumnInfo(name = "updated_at_utc_millis")
+    val updatedAtUtcMillis: Long,
+)

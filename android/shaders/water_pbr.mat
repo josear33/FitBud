@@ -1,0 +1,72 @@
+material {
+    name : "WaterPBR",
+    shadingModel : lit,
+    vertexDomain : object,
+    culling : back,
+    parameters : [
+        { type : sampler2d, name : waterNormal },
+        { type : float,     name : time },
+        { type : float3,    name : deepColor },
+        { type : float3,    name : shallowColor },
+        { type : float3,    name : foamColor },
+        { type : float3,    name : boatPos },
+        { type : float,     name : wakeStrength },
+        { type : float,     name : bankAsymmetry },
+        { type : float,     name : worldPeriodZ },
+        { type : float,     name : urbanShimmer }
+    ]
+}
+
+fragment {
+    const float TWO_PI = 6.28318530718;
+    float getRiverCenterX(float z, float periodZ) { return sin((z / periodZ) * TWO_PI) * 13.0; }
+    float getRiverHalfWidth(float z, float side, float periodZ, float asym) {
+        float a = (z / periodZ) * TWO_PI;
+        float wave = (side < 0.0) ? (sin(a * 2.0 + 0.4) * 3.8 + cos(a * 3.0 + 1.7) * 2.2) : (cos(a * 2.0 + 2.3) * 3.8 + sin(a * 3.0 + 4.1) * 2.2);
+        return 21.5 + wave * asym;
+    }
+    float cloudShadowMask(vec2 xz, float t) {
+        vec2 p = xz * 0.0105 + vec2(t * 0.065, t * 0.038);
+        float w1 = sin(p.x * 1.25 + cos(p.y * 1.05)) * cos(p.y * 1.35 - sin(p.x * 0.85));
+        return mix(0.75, 1.0, smoothstep(0.28, 0.72, w1 * 0.45 + 0.5));
+    }
+    void material(inout MaterialInputs material) {
+        vec3 worldPos = getWorldPosition();
+        float t = materialParams.time;
+        vec3 n1 = texture(materialParams_waterNormal, worldPos.xz * 0.038 + vec2( t * 0.022,  t * 0.038)).xyz * 2.0 - 1.0;
+        vec3 n2 = texture(materialParams_waterNormal, worldPos.xz * 0.078 + vec2(-t * 0.028,  t * 0.015)).xyz * 2.0 - 1.0;
+        vec3 n3 = texture(materialParams_waterNormal, worldPos.xz * 0.220 + vec2( t * 0.012, -t * 0.045)).xyz * 2.0 - 1.0;
+        vec2 combinedXY = (n1.xy + n2.xy * 0.80 + n3.xy * 0.40) * 0.30;
+        material.normal = normalize(vec3(combinedXY.x, combinedXY.y, 1.0));
+        prepareMaterial(material);
+
+        float periodZ = max(materialParams.worldPeriodZ, 200.0);
+        float asym = clamp(materialParams.bankAsymmetry, 0.0, 1.0);
+        float dx = worldPos.x - getRiverCenterX(worldPos.z, periodZ);
+        float side = (dx < 0.0) ? -1.0 : 1.0;
+        float halfWidth = getRiverHalfWidth(worldPos.z, side, periodZ, asym);
+        float distFromCenter = abs(dx);
+        float bankProx = smoothstep(halfWidth * 0.25, halfWidth, distFromCenter);
+        vec3 waterBody = mix(materialParams.deepColor, materialParams.shallowColor, 0.24 + bankProx * 0.48) * cloudShadowMask(worldPos.xz, t);
+
+        float waveMask = (n1.x + n2.y) * 0.5 + 0.5;
+        float shoreFoam = (1.0 - smoothstep(0.0, 2.6, abs(distFromCenter - halfWidth))) * smoothstep(0.36, 0.80, sin(worldPos.z * 0.45 + t * 2.4 + waveMask * 4.5) * 0.5 + 0.5) * 0.72;
+        float wakeFoam = 0.0;
+        vec2 rel = worldPos.xz - materialParams.boatPos.xz;
+        if (rel.y > -4.8 && rel.y < 14.0) {
+            float wakeX = abs(rel.x) - (rel.y + 4.8) * 0.22;
+            wakeFoam = exp(-wakeX * wakeX * 6.5) * smoothstep(-4.8, -2.0, rel.y) * (1.0 - smoothstep(3.0, 13.5, rel.y)) * (0.28 + 0.36 * (sin(rel.y * 4.2 - t * 9.0) * 0.5 + 0.5)) * clamp(materialParams.wakeStrength, 0.0, 1.5);
+        }
+        float totalFoam = clamp(max(shoreFoam, wakeFoam), 0.0, 1.0);
+        material.baseColor = vec4(mix(waterBody, materialParams.foamColor, totalFoam), 1.0);
+        material.metallic = 0.0;
+        material.reflectance = 0.55;
+        material.roughness = mix(0.055, 0.78, totalFoam);
+
+        if (materialParams.urbanShimmer > 0.5) {
+            float bands = sin(worldPos.z * 0.18 + combinedXY.x * 16.0) * 0.5 + 0.5;
+            vec3 cityLights = mix(vec3(1.0, 0.68, 0.30), vec3(0.0, 0.90, 1.0), step(0.68, bands));
+            material.emissive = vec4(cityLights * bankProx * (1.0 - totalFoam) * (0.22 + 0.25 * waveMask) * 0.55, 0.0);
+        }
+    }
+}

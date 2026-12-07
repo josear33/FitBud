@@ -2,6 +2,7 @@
 
 package com.fitbud.app
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -140,9 +141,10 @@ private fun PlanEditorTopBar(
             TextButton(onClick = onCancelEdit) { Text("Volver") }
             Button(
                 onClick = onSaveClick,
-                colors = ButtonDefaults.buttonColors(containerColor = FitBudColors.PrimaryEmerald),
+                shape = RoundedCornerShape(FitBudDimens.CornerFull),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
             ) {
-                Text("Guardar", color = FitBudColors.BackgroundDark)
+                Text("Guardar", color = MaterialTheme.colorScheme.onPrimary)
             }
         },
     )
@@ -274,7 +276,8 @@ private fun StrengthActivityEditorCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(FitBudDimens.CornerMd),
-        color = FitBudColors.SurfaceDark,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(FitBudDimens.SpaceMd),
@@ -317,14 +320,14 @@ private fun StrengthActivityHeader(
         Text(
             text = exerciseTitle,
             style = MaterialTheme.typography.titleMedium,
-            color = FitBudColors.PrimaryEmerald,
+            color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.weight(1f),
         )
         IconButton(onClick = onDelete) {
             Icon(
                 imageVector = FitBudIcons.Delete,
                 contentDescription = "Quitar ejercicio",
-                tint = FitBudColors.FailureRed,
+                tint = MaterialTheme.colorScheme.error,
             )
         }
     }
@@ -428,7 +431,8 @@ private fun PlannedSetEditorRow(
                     .heightIn(min = FitBudDimens.TouchMin)
                     .clickable { onUpdateSet(set.copy(setType = nextSetType(set.setType))) },
             shape = RoundedCornerShape(FitBudDimens.CornerSm),
-            color = FitBudColors.SurfaceElevatedDark,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                 Text(
@@ -464,7 +468,7 @@ private fun PlannedSetEditorRow(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         )
         TextButton(onClick = onDeleteSet) {
-            Text("✕", color = FitBudColors.FailureRed)
+            Text("✕", color = MaterialTheme.colorScheme.error)
         }
     }
 }
@@ -477,7 +481,8 @@ private fun RowingActivityEditorCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(FitBudDimens.CornerMd),
-        color = FitBudColors.SurfaceDark,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(FitBudDimens.SpaceMd),
@@ -488,19 +493,19 @@ private fun RowingActivityEditorCard(
                 Text(
                     text = courseTitle,
                     style = MaterialTheme.typography.titleMedium,
-                    color = FitBudColors.SupersetCyan,
+                    color = MaterialTheme.colorScheme.secondary,
                 )
                 Text(
                     text = "Recorrido de remo en máquina",
                     style = MaterialTheme.typography.bodySmall,
-                    color = FitBudColors.TextSecondaryDark,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             IconButton(onClick = onDelete) {
                 Icon(
                     imageVector = FitBudIcons.Delete,
                     contentDescription = "Quitar recorrido",
-                    tint = FitBudColors.FailureRed,
+                    tint = MaterialTheme.colorScheme.error,
                 )
             }
         }
@@ -517,12 +522,14 @@ private fun ExercisePickerDialog(
     val filtered =
         remember(query, catalog) {
             val q = query.trim().lowercase()
-            catalog.filter { q.isEmpty() || it.name.lowercase().contains(q) }.take(12)
+            catalog
+                .filter { q.isEmpty() || it.name.lowercase().contains(q) }
+                .sortedBy { it.name.lowercase(Locale.ROOT) }
         }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Añadir ejercicio de fuerza") },
+        title = { Text("Añadir ejercicio de fuerza (${filtered.size})") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs)) {
                 OutlinedTextField(
@@ -531,9 +538,11 @@ private fun ExercisePickerDialog(
                     label = { Text("Buscar ejercicio") },
                     singleLine = true,
                 )
-                filtered.forEach { exercise ->
-                    TextButton(onClick = { onSelect(exercise) }, modifier = Modifier.fillMaxWidth()) {
-                        Text(text = exercise.name, modifier = Modifier.weight(1f))
+                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
+                    items(filtered, key = { it.exerciseId }) { exercise ->
+                        TextButton(onClick = { onSelect(exercise) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(text = exercise.name, modifier = Modifier.weight(1f))
+                        }
                     }
                 }
             }
@@ -585,12 +594,13 @@ private fun setTypeLabel(set: PlannedStrengthSet): String =
         StrengthSetType.NORMAL -> "${set.orderIndex + 1}"
     }
 
+@Composable
 private fun setTypeColor(type: StrengthSetType) =
     when (type) {
         StrengthSetType.WARMUP -> FitBudColors.Zone3Amber
-        StrengthSetType.DROP_SET -> FitBudColors.SupersetCyan
-        StrengthSetType.FAILURE -> FitBudColors.FailureRed
-        StrengthSetType.NORMAL -> FitBudColors.TextPrimaryDark
+        StrengthSetType.DROP_SET -> MaterialTheme.colorScheme.secondary
+        StrengthSetType.FAILURE -> MaterialTheme.colorScheme.error
+        StrengthSetType.NORMAL -> MaterialTheme.colorScheme.onSurface
     }
 
 private fun reindexActivity(

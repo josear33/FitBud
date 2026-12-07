@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -35,11 +36,12 @@ class StrengthSessionCoordinator(
     initialCatalog: List<ExerciseDefinition> = OfflineExerciseCatalog.defaultExercises(),
     private val bodyWeightKg: Double? = null,
 ) {
+    private val initialSortedCatalog = initialCatalog.sortedBy { it.name.lowercase(Locale.ROOT) }
     private val mutableState =
         MutableStateFlow(
             StrengthWorkoutUiState(
-                catalog = initialCatalog,
-                filteredCatalog = initialCatalog,
+                catalog = initialSortedCatalog,
+                filteredCatalog = initialSortedCatalog,
             ),
         )
     val uiState: StateFlow<StrengthWorkoutUiState> = mutableState.asStateFlow()
@@ -62,12 +64,29 @@ class StrengthSessionCoordinator(
     fun createCustomExercise(exercise: ExerciseDefinition) {
         val custom = exercise.copy(isCustom = true)
         mutableState.update { current ->
-            val updatedCatalog = current.catalog + custom
+            val updatedCatalog = (current.catalog + custom).sortedBy { it.name.lowercase(Locale.ROOT) }
             current.copy(
                 catalog = updatedCatalog,
                 filteredCatalog =
                     applyCatalogFilter(
                         updatedCatalog,
+                        current.searchQuery,
+                        current.selectedMuscle,
+                        current.selectedEquipment,
+                    ),
+            )
+        }
+    }
+
+    fun syncCatalog(exercises: List<ExerciseDefinition>) {
+        if (exercises.isEmpty()) return
+        val sorted = exercises.sortedBy { it.name.lowercase(Locale.ROOT) }
+        mutableState.update { current ->
+            current.copy(
+                catalog = sorted,
+                filteredCatalog =
+                    applyCatalogFilter(
+                        sorted,
                         current.searchQuery,
                         current.selectedMuscle,
                         current.selectedEquipment,

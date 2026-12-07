@@ -16,8 +16,9 @@ import androidx.room.RoomDatabase
         UserPhysiologyProfileEntity::class,
         SyncOutboxEntity::class,
         KnownDeviceEntity::class,
+        BodyMeasurementEntryEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class FitBudDatabase : RoomDatabase() {
@@ -38,4 +39,6 @@ abstract class FitBudDatabase : RoomDatabase() {
     abstract fun syncOutboxDao(): SyncOutboxDao
 
     abstract fun knownDeviceDao(): KnownDeviceDao
+
+    abstract fun bodyMeasurementDao(): BodyMeasurementDao
 }

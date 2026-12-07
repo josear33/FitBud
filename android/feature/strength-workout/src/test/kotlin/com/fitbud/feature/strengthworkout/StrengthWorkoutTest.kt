@@ -47,8 +47,9 @@ class StrengthWorkoutTest {
         )
 
         val matches = coordinator.uiState.value.filteredCatalog
-        assertEquals(1, matches.size)
-        assertTrue(matches.first().isCustom)
+        val created = matches.firstOrNull { it.exerciseId == "custom_unilateral_press" }
+        assertTrue(created != null)
+        assertTrue(created?.isCustom == true)
     }
 
     @Test

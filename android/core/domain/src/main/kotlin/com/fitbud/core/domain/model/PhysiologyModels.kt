@@ -64,10 +64,26 @@ data class BodyMeasurements(
     val rightBicepCm: Double? = null,
     val chestCm: Double? = null,
     val forearmCm: Double? = null,
+    val leftForearmCm: Double? = null,
+    val rightForearmCm: Double? = null,
     val shoulderCm: Double? = null,
     val neckCm: Double? = null,
+    val abdomenCm: Double? = null,
+    val hipsCm: Double? = null,
     val thighCm: Double? = null,
+    val leftThighCm: Double? = null,
+    val rightThighCm: Double? = null,
     val calfCm: Double? = null,
+    val leftCalfCm: Double? = null,
+    val rightCalfCm: Double? = null,
+)
+
+data class BodyMeasurementEntry(
+    val entryId: String,
+    val recordedAtUtcMillis: Long,
+    val weightKg: Double? = null,
+    val measurements: BodyMeasurements = BodyMeasurements(),
+    val source: String = "manual",
 )
 
 object UnitConverters {

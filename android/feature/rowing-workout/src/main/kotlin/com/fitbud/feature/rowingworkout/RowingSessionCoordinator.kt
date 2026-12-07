@@ -63,6 +63,28 @@ class RowingSessionCoordinator(
         }
     }
 
+    fun addGeneratedCourse(course: MachineCourse) {
+        mutableState.update { current ->
+            val updated = listOf(course) + current.allCourses.filterNot { it.courseId == course.courseId }
+            current.copy(
+                allCourses = updated,
+                filteredCourses = filterCourseList(updated, current.selectedFilter, current.selectedDifficulty),
+            )
+        }
+    }
+
+    fun restoreCustomCourses(customCourses: List<MachineCourse>) {
+        if (customCourses.isEmpty()) return
+        mutableState.update { current ->
+            val customIds = customCourses.map { it.courseId }.toSet()
+            val merged = customCourses + current.allCourses.filterNot { it.courseId in customIds }
+            current.copy(
+                allCourses = merged,
+                filteredCourses = filterCourseList(merged, current.selectedFilter, current.selectedDifficulty),
+            )
+        }
+    }
+
     fun startSession(course: MachineCourse?) {
         fusionEngine = SensorFusionEngine()
         resistanceController = CourseResistanceController(minResistanceLevel, maxResistanceLevel)

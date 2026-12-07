@@ -1,6 +1,8 @@
 package com.fitbud.core.data.repository
 
+import com.fitbud.core.data.db.BodyMeasurementDao
 import com.fitbud.core.data.db.ExerciseCatalogDao
+import com.fitbud.core.data.db.FitBudDatabase
 import com.fitbud.core.data.db.MetricSampleDao
 import com.fitbud.core.data.db.SavedWorkoutPlanDao
 import com.fitbud.core.data.db.StrengthLogDao
@@ -12,14 +14,20 @@ import com.fitbud.core.data.db.WorkoutSessionEntity
 import com.fitbud.core.data.db.toDomain
 import com.fitbud.core.data.db.toEntity
 import com.fitbud.core.data.export.HistoryJsonExporter
+import com.fitbud.core.data.hevy.HevyCsvImporter
+import com.fitbud.core.data.hevy.HevyImportSummary
 import com.fitbud.core.data.performance.MetricSampleBatchBuffer
 import com.fitbud.core.data.seed.OfflineExerciseCatalog
+import com.fitbud.core.domain.model.BodyMeasurementEntry
 import com.fitbud.core.domain.model.MetricSample
 import com.fitbud.core.domain.model.UserPhysiologyProfile
 import com.fitbud.core.domain.programs.SavedWorkoutPlan
+import com.fitbud.core.domain.strength.ExerciseDefinition
 import com.fitbud.core.domain.strength.StrengthSetLog
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -38,6 +46,9 @@ class WorkoutPersistenceRepository
         private val strengthLogDao: StrengthLogDao,
         private val userProfileDao: UserProfileDao,
         private val savedWorkoutPlanDao: SavedWorkoutPlanDao,
+        private val bodyMeasurementDao: BodyMeasurementDao,
+        private val hevyCsvImporter: HevyCsvImporter,
+        private val database: FitBudDatabase,
     ) {
         private val sampleBatchBuffer =
             MetricSampleBatchBuffer(batchSize = MetricSampleBatchBuffer.DEFAULT_BATCH_SIZE) { batch ->
@@ -46,11 +57,10 @@ class WorkoutPersistenceRepository
             }
 
         suspend fun ensureCatalogSeeded() {
-            if (exerciseCatalogDao.countActive() == 0) {
+            val bundled = OfflineExerciseCatalog.defaultExercises()
+            if (exerciseCatalogDao.countActive() < bundled.size) {
                 val nowUtcMillis = System.currentTimeMillis()
-                exerciseCatalogDao.upsertAll(
-                    OfflineExerciseCatalog.defaultExercises().map { it.toEntity(nowUtcMillis) },
-                )
+                exerciseCatalogDao.upsertAll(bundled.map { it.toEntity(nowUtcMillis) })
             }
         }
 
@@ -80,6 +90,17 @@ class WorkoutPersistenceRepository
 
         suspend fun flushTelemetry(): Int = sampleBatchBuffer.flush()
 
+        suspend fun checkpointToDisk() {
+            sampleBatchBuffer.flush()
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    database.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").use { cursor ->
+                        cursor.moveToFirst()
+                    }
+                }
+            }
+        }
+
         suspend fun saveSession(
             session: WorkoutSessionEntity,
             segments: List<WorkoutSegmentEntity> = emptyList(),
@@ -103,7 +124,12 @@ class WorkoutPersistenceRepository
             profile: UserPhysiologyProfile,
             updatedAtUtcMillis: Long,
         ) {
-            userProfileDao.upsertProfile(profile.toEntity(updatedAtUtcMillis))
+            val existing = userProfileDao.getProfile()
+            val entity =
+                profile.toEntity(updatedAtUtcMillis).copy(
+                    googleAccountJson = existing?.googleAccountJson,
+                )
+            userProfileDao.upsertProfile(entity)
         }
 
         suspend fun softDeleteSession(
@@ -134,6 +160,14 @@ class WorkoutPersistenceRepository
 
         fun observeUserProfile(): Flow<UserPhysiologyProfile?> =
             userProfileDao.observeProfile().map { entity -> entity?.toDomain() }
+
+        fun observeBodyMeasurements(): Flow<List<BodyMeasurementEntry>> =
+            bodyMeasurementDao.observeAllEntries().map { list -> list.map { it.toDomain() } }
+
+        fun observeExercises(): Flow<List<ExerciseDefinition>> =
+            exerciseCatalogDao.observeAllActive().map { list -> list.map { it.toDomain() } }
+
+        suspend fun importHevyCsv(csvText: String): HevyImportSummary = hevyCsvImporter.importCsv(csvText)
 
         companion object {
             const val DEFAULT_HISTORY_LIMIT = 500

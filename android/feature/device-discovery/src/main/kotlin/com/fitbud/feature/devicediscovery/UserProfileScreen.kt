@@ -2,6 +2,7 @@
 
 package com.fitbud.feature.devicediscovery
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,9 +12,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -35,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import com.fitbud.core.domain.model.BiologicalSex
 import com.fitbud.core.domain.model.BodyMeasurements
 import com.fitbud.core.domain.model.HeartRateZone
@@ -43,10 +47,16 @@ import com.fitbud.core.domain.model.UnitConverters
 import com.fitbud.core.domain.model.UserPhysiologyProfile
 import com.fitbud.core.ui.components.FitBudTopBar
 import com.fitbud.core.ui.components.VisualHeroBanner
-import com.fitbud.core.ui.theme.FitBudColors
 import com.fitbud.core.ui.theme.FitBudDimens
 import com.fitbud.core.ui.theme.colorForHeartRateZone
 import com.fitbud.core.ui.theme.tabular
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val MEASUREMENT_DATE_FORMAT: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.getDefault())
 
 private class CircumferenceStates(
     val waist: MutableState<String>,
@@ -71,7 +81,10 @@ fun UserProfileScreen(
     onRequestHealthConnectPermissions: () -> Unit = {},
     onRefreshHealthConnect: () -> Unit = {},
     onToggleDriveAutoSync: (Boolean) -> Unit = {},
+    onSelectDriveFolder: () -> Unit = {},
     onSyncDriveNow: () -> Unit = {},
+    hevyImport: HevyProfileImportState = HevyProfileImportState(),
+    onImportHevyCsv: () -> Unit = {},
     onHomeClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -125,6 +138,7 @@ fun UserProfileScreen(
             GoogleDriveSyncCard(
                 account = state.googleAccount,
                 onToggleAutoSync = onToggleDriveAutoSync,
+                onSelectFolder = onSelectDriveFolder,
                 onSyncNow = onSyncDriveNow,
             )
         }
@@ -171,6 +185,15 @@ fun UserProfileScreen(
             )
         }
         item { CircumferencesCard(lenUnit = lenUnit, states = circ) }
+        item {
+            HevyImportCard(
+                hevyImport = hevyImport,
+                isMetric = isMetric,
+                weightUnit = weightUnit,
+                lenUnit = lenUnit,
+                onImportHevyCsv = onImportHevyCsv,
+            )
+        }
         item { ProfileZonesLegendCard() }
         item {
             Button(
@@ -185,7 +208,7 @@ fun UserProfileScreen(
                             weightKg = parseWeightToKg(weightText, isMetric),
                             heightCm = parseLengthToCm(heightText, isMetric),
                             bodyMeasurements =
-                                BodyMeasurements(
+                                profile.bodyMeasurements.copy(
                                     waistCm = parseLengthToCm(circ.waist.value, isMetric),
                                     bodyFatPercent = bodyFatText.replace(',', '.').toDoubleOrNull(),
                                     leftBicepCm = parseLengthToCm(circ.leftBicep.value, isMetric),
@@ -201,10 +224,37 @@ fun UserProfileScreen(
                     onSaveProfile(updated)
                 },
                 modifier = Modifier.fillMaxWidth().heightIn(min = FitBudDimens.TouchWorkout),
-                colors = ButtonDefaults.buttonColors(containerColor = FitBudColors.PrimaryEmerald),
+                shape = RoundedCornerShape(FitBudDimens.CornerFull),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
             ) {
-                Text("Guardar perfil", color = FitBudColors.BackgroundDark)
+                Text("Guardar perfil", color = MaterialTheme.colorScheme.onPrimary)
             }
+        }
+    }
+}
+
+@Composable
+private fun TechnicalAvatar(displayName: String) {
+    val initials =
+        displayName
+            .trim()
+            .split(' ')
+            .filter { it.isNotBlank() }
+            .take(2)
+            .mapNotNull { it.firstOrNull()?.uppercaseChar() }
+            .joinToString("")
+            .ifEmpty { "FB" }
+    Surface(
+        modifier = Modifier.size(FitBudDimens.TechAvatarSize),
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.primary,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = initials,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onPrimary,
+            )
         }
     }
 }
@@ -217,8 +267,9 @@ private fun GoogleAccountCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(FitBudDimens.CornerLg),
-        color = FitBudColors.SurfaceDark,
+        shape = RoundedCornerShape(FitBudDimens.CornerMd),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(FitBudDimens.SpaceLg),
@@ -227,23 +278,30 @@ private fun GoogleAccountCard(
             Text(
                 text = "Cuenta de Google",
                 style = MaterialTheme.typography.titleMedium,
-                color = FitBudColors.TextPrimaryDark,
+                color = MaterialTheme.colorScheme.onSurface,
             )
             if (account.isSignedIn) {
-                Text(
-                    text = "${account.displayName} · ${account.email}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = FitBudColors.PrimaryEmerald,
-                )
-                if (account.isLocalFallback) {
-                    Text(
-                        text = "Perfil local vinculado (modo desarrollo / emulador)",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = FitBudColors.TextSecondaryDark,
-                    )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceMd),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TechnicalAvatar(displayName = account.displayName)
+                    Column(verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXxs)) {
+                        Text(
+                            text = account.displayName,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = account.email,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
                 OutlinedButton(
                     onClick = onSignOut,
+                    shape = RoundedCornerShape(FitBudDimens.CornerFull),
                     modifier = Modifier.heightIn(min = FitBudDimens.TouchMin),
                 ) {
                     Text("Cerrar sesión de Google")
@@ -252,14 +310,15 @@ private fun GoogleAccountCard(
                 Text(
                     text = "Inicia sesión con tu perfil de Google del teléfono para sincronizar datos y Drive.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = FitBudColors.TextSecondaryDark,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Button(
                     onClick = onSignIn,
+                    shape = RoundedCornerShape(FitBudDimens.CornerFull),
                     modifier = Modifier.fillMaxWidth().heightIn(min = FitBudDimens.TouchMin),
-                    colors = ButtonDefaults.buttonColors(containerColor = FitBudColors.PrimaryEmerald),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                 ) {
-                    Text("Iniciar sesión con Google", color = FitBudColors.BackgroundDark)
+                    Text("Iniciar sesión con Google", color = MaterialTheme.colorScheme.onPrimary)
                 }
             }
         }
@@ -274,8 +333,9 @@ private fun HealthConnectDailyCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(FitBudDimens.CornerLg),
-        color = FitBudColors.SurfaceDark,
+        shape = RoundedCornerShape(FitBudDimens.CornerMd),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(FitBudDimens.SpaceLg),
@@ -289,7 +349,7 @@ private fun HealthConnectDailyCard(
                 Text(
                     text = "Google Health Connect (Hoy)",
                     style = MaterialTheme.typography.titleMedium,
-                    color = FitBudColors.TextPrimaryDark,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 if (health.hasPermissions) {
                     TextButton(onClick = onRefresh) { Text("Actualizar") }
@@ -297,15 +357,15 @@ private fun HealthConnectDailyCard(
             }
             if (!health.isAvailable) {
                 Text(
-                    text = "Health Connect no disponible en este dispositivo/emulador.",
+                    text = "Health Connect no disponible en este dispositivo.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = FitBudColors.TextSecondaryDark,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else if (!health.hasPermissions) {
                 Text(
                     text = "Concede permisos de Health Connect para leer FC en reposo, HRV y sueño del día.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = FitBudColors.TextSecondaryDark,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 OutlinedButton(
                     onClick = onRequestPermissions,
@@ -323,14 +383,14 @@ private fun HealthConnectDailyCard(
                         "FC reposo: ${health.restingHeartRateBpm ?: "--"} bpm · " +
                             "FC reciente: ${health.latestHeartRateBpm ?: "--"} bpm",
                     style = MaterialTheme.typography.bodyMedium.tabular(),
-                    color = FitBudColors.TextPrimaryDark,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     text =
                         "Recuperación HRV: ${health.hrvRmssdMillis?.let { "%.1f ms".format(it) } ?: "--"} · " +
                             "Sueño: $sleepText",
                     style = MaterialTheme.typography.bodyMedium.tabular(),
-                    color = FitBudColors.PrimaryEmerald,
+                    color = MaterialTheme.colorScheme.secondary,
                 )
             }
         }
@@ -341,12 +401,16 @@ private fun HealthConnectDailyCard(
 private fun GoogleDriveSyncCard(
     account: GoogleAccountUiState,
     onToggleAutoSync: (Boolean) -> Unit,
+    onSelectFolder: () -> Unit,
     onSyncNow: () -> Unit,
 ) {
+    var askFolderDialogOpen by remember { mutableStateOf(false) }
+
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(FitBudDimens.CornerLg),
-        color = FitBudColors.SurfaceDark,
+        shape = RoundedCornerShape(FitBudDimens.CornerMd),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(FitBudDimens.SpaceLg),
@@ -360,7 +424,7 @@ private fun GoogleDriveSyncCard(
                 Text(
                     text = "Respaldo AI Coach (Google Drive)",
                     style = MaterialTheme.typography.titleMedium,
-                    color = FitBudColors.TextPrimaryDark,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Switch(
                     checked = account.driveSyncEnabled,
@@ -369,18 +433,83 @@ private fun GoogleDriveSyncCard(
             }
             Text(
                 text =
-                    account.driveSyncStatusMessage
-                        ?: "Exporta tus sesiones en JSON estructurado a Drive para análisis con IA.",
+                    account.driveFolderName?.let { "Carpeta de destino en Drive: $it" }
+                        ?: "Aún no has elegido la carpeta de Google Drive donde guardar las sesiones.",
                 style = MaterialTheme.typography.bodySmall,
-                color = FitBudColors.TextSecondaryDark,
+                color =
+                    if (account.hasDriveFolderSelected) {
+                        MaterialTheme.colorScheme.secondary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
             )
+            account.driveSyncStatusMessage?.takeIf { it.isNotBlank() }?.let { status ->
+                Text(
+                    text = status,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
             OutlinedButton(
-                onClick = onSyncNow,
+                onClick = { askFolderDialogOpen = true },
+                shape = RoundedCornerShape(FitBudDimens.CornerFull),
                 modifier = Modifier.fillMaxWidth().heightIn(min = FitBudDimens.TouchMin),
             ) {
-                Text("Exportar y sincronizar sesiones ahora")
+                Text(
+                    if (account.hasDriveFolderSelected) {
+                        "Cambiar carpeta de Drive"
+                    } else {
+                        "Elegir carpeta de Google Drive"
+                    },
+                )
+            }
+            Button(
+                onClick = {
+                    if (account.hasDriveFolderSelected) {
+                        onSyncNow()
+                    } else {
+                        askFolderDialogOpen = true
+                    }
+                },
+                shape = RoundedCornerShape(FitBudDimens.CornerFull),
+                modifier = Modifier.fillMaxWidth().heightIn(min = FitBudDimens.TouchMin),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+            ) {
+                Text("Subir entrenamientos a Drive ahora", color = MaterialTheme.colorScheme.onPrimary)
             }
         }
+    }
+
+    if (askFolderDialogOpen) {
+        AlertDialog(
+            onDismissRequest = { askFolderDialogOpen = false },
+            shape = RoundedCornerShape(FitBudDimens.CornerMd),
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            title = { Text("Carpeta en Google Drive", color = MaterialTheme.colorScheme.secondary) },
+            text = {
+                Text(
+                    text =
+                        "Selecciona en el selector del sistema la carpeta de tu Google Drive donde " +
+                            "quieres guardar las exportaciones JSON para AI Coach.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        askFolderDialogOpen = false
+                        onSelectFolder()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                ) {
+                    Text("Seleccionar carpeta", color = MaterialTheme.colorScheme.onPrimary)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { askFolderDialogOpen = false }) { Text("Cancelar") }
+            },
+        )
     }
 }
 
@@ -395,8 +524,9 @@ private fun ProfileUnitsAndAutoPauseCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(FitBudDimens.CornerLg),
+        shape = RoundedCornerShape(FitBudDimens.CornerMd),
         color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(FitBudDimens.SpaceLg),
@@ -414,12 +544,12 @@ private fun ProfileUnitsAndAutoPauseCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Modo oscuro",
+                        text = "Tema Obsidian (oscuro)",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = "Tema Material Design 3",
+                        text = "Desactiva para Modo Día (alto contraste)",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -431,6 +561,7 @@ private fun ProfileUnitsAndAutoPauseCard(
             }
             OutlinedButton(
                 onClick = onToggleUnit,
+                shape = RoundedCornerShape(FitBudDimens.CornerFull),
                 modifier = Modifier.fillMaxWidth().heightIn(min = FitBudDimens.TouchMin),
             ) {
                 Text(if (isMetric) "Cambiar unidades a Imperial (lb / in)" else "Cambiar unidades a Métrico (kg / cm)")
@@ -492,7 +623,8 @@ private fun ProfileIdentityCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(FitBudDimens.CornerMd),
-        color = FitBudColors.SurfaceDark,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(FitBudDimens.SpaceLg),
@@ -516,7 +648,11 @@ private fun ProfileIdentityCard(
                     modifier = Modifier.weight(1f),
                 )
             }
-            Text("Sexo", style = MaterialTheme.typography.labelMedium, color = FitBudColors.TextSecondaryDark)
+            Text(
+                "Sexo",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs)) {
                 sexOptions.forEach { (sex, label) ->
                     FilterChip(
@@ -525,8 +661,8 @@ private fun ProfileIdentityCard(
                         label = { Text(label) },
                         colors =
                             FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = FitBudColors.PrimaryEmerald,
-                                selectedLabelColor = FitBudColors.BackgroundDark,
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
                             ),
                     )
                 }
@@ -549,7 +685,8 @@ private fun CoreBodyStatsCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(FitBudDimens.CornerMd),
-        color = FitBudColors.SurfaceDark,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(FitBudDimens.SpaceLg),
@@ -573,7 +710,8 @@ private fun CircumferencesCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(FitBudDimens.CornerMd),
-        color = FitBudColors.SurfaceDark,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(FitBudDimens.SpaceLg),
@@ -635,6 +773,70 @@ private fun NumericMetricField(
 }
 
 @Composable
+private fun HevyImportCard(
+    hevyImport: HevyProfileImportState,
+    isMetric: Boolean,
+    weightUnit: String,
+    lenUnit: String,
+    onImportHevyCsv: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(FitBudDimens.CornerMd),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier.padding(FitBudDimens.SpaceLg),
+            verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
+        ) {
+            Text(
+                text = "Importar datos de Hevy",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text =
+                    "Importa tus archivos workout_data.csv o measurement_data.csv sin duplicados. " +
+                        "Las últimas medidas se aplican automáticamente a tu perfil.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(
+                onClick = onImportHevyCsv,
+                shape = RoundedCornerShape(FitBudDimens.CornerFull),
+                modifier = Modifier.fillMaxWidth().heightIn(min = FitBudDimens.TouchMin),
+            ) {
+                Text("Importar CSV de Hevy")
+            }
+            if (hevyImport.measurements.isNotEmpty()) {
+                Text(
+                    text = "Últimas medidas registradas (${hevyImport.measurements.size}):",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+                hevyImport.measurements.take(5).forEach { entry ->
+                    val date =
+                        MEASUREMENT_DATE_FORMAT.format(
+                            Instant.ofEpochMilli(entry.recordedAtUtcMillis).atZone(ZoneId.systemDefault()),
+                        )
+                    val weightText =
+                        entry.weightKg?.let { "${formatWeightForInput(it, isMetric)} $weightUnit" } ?: "--"
+                    val fatText = entry.measurements.bodyFatPercent?.let { "%.1f%%".format(it) } ?: "--"
+                    val waistText =
+                        entry.measurements.waistCm?.let { "${formatLengthForInput(it, isMetric)} $lenUnit" } ?: "--"
+                    Text(
+                        text = "$date · Peso: $weightText · Grasa: $fatText · Cintura: $waistText",
+                        style = MaterialTheme.typography.bodySmall.tabular(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun ProfileZonesLegendCard() {
     val zoneItems =
         listOf(
@@ -647,7 +849,8 @@ private fun ProfileZonesLegendCard() {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(FitBudDimens.CornerMd),
-        color = FitBudColors.SurfaceDark,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(FitBudDimens.SpaceLg),

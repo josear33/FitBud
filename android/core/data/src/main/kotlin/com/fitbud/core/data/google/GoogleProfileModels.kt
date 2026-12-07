@@ -13,6 +13,8 @@ data class GoogleAccountProfile(
     val driveSyncEnabled: Boolean = true,
     val lastDriveSyncUtcMillis: Long? = null,
     val driveSyncStatusMessage: String? = null,
+    val driveFolderUri: String? = null,
+    val driveFolderName: String? = null,
 )
 
 data class HealthConnectDailySnapshot(

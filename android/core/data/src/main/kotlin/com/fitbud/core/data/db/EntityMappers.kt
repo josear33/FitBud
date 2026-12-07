@@ -3,6 +3,7 @@
 package com.fitbud.core.data.db
 
 import com.fitbud.core.domain.model.BiologicalSex
+import com.fitbud.core.domain.model.BodyMeasurementEntry
 import com.fitbud.core.domain.model.BodyMeasurements
 import com.fitbud.core.domain.model.DeviceCategory
 import com.fitbud.core.domain.model.DeviceId
@@ -57,10 +58,18 @@ private data class BodyProfileDto(
     val rightBicepCm: Double? = null,
     val chestCm: Double? = null,
     val forearmCm: Double? = null,
+    val leftForearmCm: Double? = null,
+    val rightForearmCm: Double? = null,
     val shoulderCm: Double? = null,
     val neckCm: Double? = null,
+    val abdomenCm: Double? = null,
+    val hipsCm: Double? = null,
     val thighCm: Double? = null,
+    val leftThighCm: Double? = null,
+    val rightThighCm: Double? = null,
     val calfCm: Double? = null,
+    val leftCalfCm: Double? = null,
+    val rightCalfCm: Double? = null,
 )
 
 @Serializable
@@ -208,10 +217,18 @@ fun UserPhysiologyProfile.toEntity(updatedAtUtcMillis: Long): UserPhysiologyProf
                     rightBicepCm = bodyMeasurements.rightBicepCm,
                     chestCm = bodyMeasurements.chestCm,
                     forearmCm = bodyMeasurements.forearmCm,
+                    leftForearmCm = bodyMeasurements.leftForearmCm,
+                    rightForearmCm = bodyMeasurements.rightForearmCm,
                     shoulderCm = bodyMeasurements.shoulderCm,
                     neckCm = bodyMeasurements.neckCm,
+                    abdomenCm = bodyMeasurements.abdomenCm,
+                    hipsCm = bodyMeasurements.hipsCm,
                     thighCm = bodyMeasurements.thighCm,
+                    leftThighCm = bodyMeasurements.leftThighCm,
+                    rightThighCm = bodyMeasurements.rightThighCm,
                     calfCm = bodyMeasurements.calfCm,
+                    leftCalfCm = bodyMeasurements.leftCalfCm,
+                    rightCalfCm = bodyMeasurements.rightCalfCm,
                 ),
             ),
         syncState = SyncState.PENDING.name,
@@ -249,10 +266,18 @@ fun UserPhysiologyProfileEntity.toDomain(): UserPhysiologyProfile {
                 rightBicepCm = bodyDto?.rightBicepCm,
                 chestCm = bodyDto?.chestCm,
                 forearmCm = bodyDto?.forearmCm,
+                leftForearmCm = bodyDto?.leftForearmCm,
+                rightForearmCm = bodyDto?.rightForearmCm,
                 shoulderCm = bodyDto?.shoulderCm,
                 neckCm = bodyDto?.neckCm,
+                abdomenCm = bodyDto?.abdomenCm,
+                hipsCm = bodyDto?.hipsCm,
                 thighCm = bodyDto?.thighCm,
+                leftThighCm = bodyDto?.leftThighCm,
+                rightThighCm = bodyDto?.rightThighCm,
                 calfCm = bodyDto?.calfCm,
+                leftCalfCm = bodyDto?.leftCalfCm,
+                rightCalfCm = bodyDto?.rightCalfCm,
             ),
     )
 }
@@ -413,3 +438,56 @@ fun StrengthSetLogEntity.toDomain(): StrengthSetLog {
         achievedPrTypes = prTypes,
     )
 }
+
+fun BodyMeasurementEntry.toEntity(updatedAtUtcMillis: Long): BodyMeasurementEntryEntity =
+    BodyMeasurementEntryEntity(
+        entryId = entryId,
+        recordedAtUtcMillis = recordedAtUtcMillis,
+        weightKg = weightKg,
+        bodyFatPercent = measurements.bodyFatPercent,
+        neckCm = measurements.neckCm,
+        shoulderCm = measurements.shoulderCm,
+        chestCm = measurements.chestCm,
+        leftBicepCm = measurements.leftBicepCm,
+        rightBicepCm = measurements.rightBicepCm,
+        leftForearmCm = measurements.leftForearmCm ?: measurements.forearmCm,
+        rightForearmCm = measurements.rightForearmCm ?: measurements.forearmCm,
+        abdomenCm = measurements.abdomenCm,
+        waistCm = measurements.waistCm,
+        hipsCm = measurements.hipsCm,
+        leftThighCm = measurements.leftThighCm ?: measurements.thighCm,
+        rightThighCm = measurements.rightThighCm ?: measurements.thighCm,
+        leftCalfCm = measurements.leftCalfCm ?: measurements.calfCm,
+        rightCalfCm = measurements.rightCalfCm ?: measurements.calfCm,
+        source = source,
+        updatedAtUtcMillis = updatedAtUtcMillis,
+    )
+
+fun BodyMeasurementEntryEntity.toDomain(): BodyMeasurementEntry =
+    BodyMeasurementEntry(
+        entryId = entryId,
+        recordedAtUtcMillis = recordedAtUtcMillis,
+        weightKg = weightKg,
+        source = source,
+        measurements =
+            BodyMeasurements(
+                waistCm = waistCm,
+                bodyFatPercent = bodyFatPercent,
+                leftBicepCm = leftBicepCm,
+                rightBicepCm = rightBicepCm,
+                chestCm = chestCm,
+                forearmCm = leftForearmCm ?: rightForearmCm,
+                leftForearmCm = leftForearmCm,
+                rightForearmCm = rightForearmCm,
+                shoulderCm = shoulderCm,
+                neckCm = neckCm,
+                abdomenCm = abdomenCm,
+                hipsCm = hipsCm,
+                thighCm = leftThighCm ?: rightThighCm,
+                leftThighCm = leftThighCm,
+                rightThighCm = rightThighCm,
+                calfCm = leftCalfCm ?: rightCalfCm,
+                leftCalfCm = leftCalfCm,
+                rightCalfCm = rightCalfCm,
+            ),
+    )

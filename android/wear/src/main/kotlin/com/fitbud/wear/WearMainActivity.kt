@@ -54,7 +54,7 @@ class WearMainActivity : ComponentActivity() {
                             }
                         },
                         label = {
-                            Text(text = if (uiState.isTracking) "Detener" else "Iniciar prueba")
+                            Text(text = if (uiState.isTracking) "Detener" else "Iniciar sesión")
                         },
                     )
                 }
