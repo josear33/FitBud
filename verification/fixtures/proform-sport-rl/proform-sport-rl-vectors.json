@@ -89,5 +89,100 @@
       "unlockHex": "FE 02 0D 02",
       "commandHex": "FF 0D 02 04 02 09 14 09 02 01 04 E6 26 00 30 00 00 00 00 00"
     }
+  ],
+  "ackVectors": [
+    {
+      "id": "PF-RX-ACK-90-OK",
+      "characteristicUuid": "00001535-1412-efde-1523-785feabcd123",
+      "description": "iFIT Enable 0x90 accepted (status=0x02)",
+      "payloadHex": "FF 09 01 04 02 05 14 05 90 02 AB 00 00 00 00 00 00 00 00 00",
+      "expected": {
+        "command": 144,
+        "status": 2
+      }
+    },
+    {
+      "id": "PF-RX-ACK-90-REJ",
+      "characteristicUuid": "00001535-1412-efde-1523-785feabcd123",
+      "description": "Captured from fitbud_ble_comm.log line 84: Enable 0x90 rejected (status=0x04)",
+      "payloadHex": "FF 09 01 04 02 05 14 05 90 04 AD C6 32 35 33 36 34 2D 50 50",
+      "expected": {
+        "command": 144,
+        "status": 4
+      }
+    },
+    {
+      "id": "PF-RX-ACK-02-OK",
+      "characteristicUuid": "00001535-1412-efde-1523-785feabcd123",
+      "description": "iFIT Write/Read 0x02 accepted (status=0x02)",
+      "payloadHex": "FF 09 01 04 02 05 14 05 02 02 1D 00 00 00 00 00 00 00 00 00",
+      "expected": {
+        "command": 2,
+        "status": 2
+      }
+    },
+    {
+      "id": "PF-RX-ACK-02-UNAUTH",
+      "characteristicUuid": "00001535-1412-efde-1523-785feabcd123",
+      "description": "Captured from fitbud_ble_comm.log line 107: command 0x02 unauthorized (status=0x08)",
+      "payloadHex": "FF 09 01 04 02 05 14 05 02 08 23 B8 16 00 00 B4 00 00 00 C4",
+      "expected": {
+        "command": 2,
+        "status": 8
+      }
+    }
+  ],
+  "multiPacket750rVectors": [
+    {
+      "id": "PF-750R-STROKE-01",
+      "characteristicUuid": "00001535-1412-efde-1523-785feabcd123",
+      "description": "750R 50-byte stroke count (1) and cadence (10 spm) multi-packet continuation",
+      "fragmentsHex": [
+        "FE 02 32 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+        "00 12 01 04 02 2E 14 2E 02 02 00 00 60 00 13 00 00 00 46 00",
+        "01 12 00 00 01 02 2F 00 00 00 2F 00 00 00 4B B2 00 00 00 2C",
+        "FF 0E 01 02 00 B4 00 00 00 00 00 00 01 00 0A 4B 00 00 00 00"
+      ],
+      "expected": {
+        "strokeCount": 1,
+        "cadenceSpm": 10.0
+      }
+    },
+    {
+      "id": "PF-750R-PACE-01",
+      "characteristicUuid": "00001535-1412-efde-1523-785feabcd123",
+      "description": "750R 33-byte pace (153 s/500m) multi-packet continuation",
+      "fragmentsHex": [
+        "FE 02 21 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+        "00 12 01 04 02 1D 14 1D 02 02 00 00 FF FF FF FF FF FF FF FF",
+        "FF 0F 00 00 00 00 00 00 00 00 00 99 00 C3 04 00 8D 00 00 00"
+      ],
+      "expected": {
+        "paceSecondsPer500m": 153
+      }
+    }
+  ],
+  "tx750rResistanceVectors": [
+    {
+      "id": "PF-750R-TX-RES-01",
+      "characteristicUuid": "00001534-1412-efde-1523-785feabcd123",
+      "targetLevel": 1,
+      "unlockHex": "FE 02 0D 02",
+      "commandHex": "FF 0D 02 04 02 09 14 09 02 01 04 9F 01 00 C4 00 00 00 00 00"
+    },
+    {
+      "id": "PF-750R-TX-RES-12",
+      "characteristicUuid": "00001534-1412-efde-1523-785feabcd123",
+      "targetLevel": 12,
+      "unlockHex": "FE 02 0D 02",
+      "commandHex": "FF 0D 02 04 02 09 14 09 02 01 04 7F 13 00 B6 00 00 00 00 00"
+    },
+    {
+      "id": "PF-750R-TX-RES-24",
+      "characteristicUuid": "00001534-1412-efde-1523-785feabcd123",
+      "targetLevel": 24,
+      "unlockHex": "FE 02 0D 02",
+      "commandHex": "FF 0D 02 04 02 09 14 09 02 01 04 FF 26 00 49 00 00 00 00 00"
+    }
   ]
 }

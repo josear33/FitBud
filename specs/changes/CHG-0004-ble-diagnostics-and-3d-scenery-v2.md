@@ -1,7 +1,8 @@
 # [CHG-0004] Control BLE de Resistencia, Logger BLE en Fichero y Entorno 3D Enriquecido
 
 - **ID:** `CHG-0004`
-- **Estado:** `Approved`
+- **Estado:** `Superseded`
+- **Sustituido por:** [`PROTO-0002`](../protocols/ble-ftms/PROTO-0002-proform-sport-rl.md), [`UI-0005`](../ui/UI-0005-filament-sceneview-3d-engine.md), [`CHG-0015`](./CHG-0015-hevy-plans-persistence-calendar-drive-icon-and-ux-polish.md)
 - **Fecha:** `2026-12-05`
 - **Specs afectadas:** `PROTO-0001`, `PROTO-0002`, `SPEC-0001`, `SPEC-0002`
 

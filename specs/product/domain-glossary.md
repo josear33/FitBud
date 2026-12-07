@@ -1,10 +1,10 @@
 # [GLOSS-0001] Glosario de Dominio y Lenguaje Ubicuo de FitBud
 
 - **ID:** `GLOSS-0001`
-- **Versión:** `1.0.0`
+- **Versión:** `1.1.0`
 - **Estado:** `Approved`
-- **Fecha:** `2026-11-28`
-- **Constitución de referencia:** [`specs/constitution.md`](file:///d:/Proyectos/Antigravity%20workspace/FitBud/specs/constitution.md) (`v1.0.0`)
+- **Fecha:** `2026-12-07`
+- **Constitución de referencia:** [`CONST-0001`](../constitution.md) (`v1.1.0`)
 
 ---
 
@@ -60,6 +60,13 @@ Este documento establece el **lenguaje ubicuo** oficial de FitBud. Todo término
 | **Récord personal** | `PersonalRecordType` | Tipo de marca superada en un ejercicio (`MAX_WEIGHT`, `MAX_ESTIMATED_1RM`, `MAX_SET_VOLUME`). |
 | **Motor analítico de fuerza** | `StrengthAnalyticsEngine` | Componente puro de dominio que calcula volumen efectivo, 1RM estimado (Epley), PRs excluyendo calentamiento y conversión `kg`/`lb`. |
 | **Temporizador de descanso** | `RestTimerState` | Máquina de estados determinista del descanso entre series (`Idle`, `Running`, `Finished`) con ajustes de `±15 s` y salto. |
+| **Plan de entrenamiento mixto** | `SavedWorkoutPlan` | Plantilla reutilizable y editable que ordena actividades de fuerza (`StrengthActivity`) y recorridos de máquina (`RowingCourseActivity`). |
+| **Entrada de medidas corporales** | `BodyMeasurementEntry` | Registro cronológico cifrado con peso y perímetros corporales (`BodyMeasurements`) proveniente de entrada manual o importación CSV. |
+| **Almacén de preferencias** | `AppPreferencesStore` | Almacenamiento local no biométrico (`SharedPreferences` privado) para unidad de peso, auto-pausa, tema visual, carpeta de Drive y cursos generados. |
+| **Sistema visual Volt & Obsidian** | `UI-0002` | Sistema de diseño Material 3 propio de FitBud (fondo `#0E1012`, acento Volt `#D4FF00`, telemetría `#00E5FF`, Modo Día de alto contraste). |
+| **Motor 3D Filament PBR** | `FilamentWorldController` | Subsistema gráfico sobre Google Filament + SceneView para renderizar el entorno procedural del río de remo en tiempo real sin quilla/proa. |
+| **Exportación AI Coach / Drive** | `FitBudAiWorkoutExportV1` | Sobre JSON estructurado compatible con Google Drive (SAF/REST) que empaqueta historial, perfil resumido no-PII y contexto para coach de IA. |
+| **Importación CSV de Hevy** | `HevyCsvImporter` | Importador idempotente desde `workout_data.csv` y `measurement_data.csv` capaz de reconstruir sesiones históricas, planes en `Explorar` y medidas corporales. |
 
 ---
 

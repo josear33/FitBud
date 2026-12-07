@@ -3,7 +3,7 @@
 - **ID:** `ADR-0004`
 - **Fecha:** `2026-11-28`
 - **Estado:** `Accepted`
-- **Specs afectadas:** [`specs/constitution.md`](file:///d:/Proyectos/Antigravity%20workspace/FitBud/specs/constitution.md) (`Secciones 3, 4, 8 y 9`)
+- **Specs afectadas:** [`CONST-0001`](../../constitution.md) (`Secciones 3, 4, 8 y 9`)
 
 ---
 

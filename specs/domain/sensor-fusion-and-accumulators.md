@@ -4,7 +4,7 @@
 - **Versión:** `1.0.0`
 - **Estado:** `Approved`
 - **Fecha:** `2026-11-28`
-- **Depende de:** [`specs/domain/canonical-domain-model.md`](file:///d:/Proyectos/Antigravity%20workspace/FitBud/specs/domain/canonical-domain-model.md) (`DOM-0001`)
+- **Depende de:** [`DOM-0001`](./canonical-domain-model.md)
 - **Módulo derivado:** `android/core/domain`
 
 ---

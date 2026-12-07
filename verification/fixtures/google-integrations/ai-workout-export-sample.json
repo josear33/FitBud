@@ -1,0 +1,8 @@
+{
+  "schemaVersion": "fitbud.ai.workout.v1",
+  "exportedAtUtcMillis": 1765065600000,
+  "accountDisplayName": "Atleta Demo",
+  "totalSessions": 1,
+  "historyExportJson": "{\"schemaVersion\":1,\"exportedAtUtcMillis\":1765065600000,\"profile\":{\"displayName\":\"Atleta Demo\",\"birthYear\":1992,\"sex\":\"MALE\",\"weightKg\":76.5,\"heightCm\":178.0,\"unitSystem\":\"METRIC\",\"measurements\":{\"waistCm\":81.0,\"bodyFatPercent\":14.2,\"leftBicepCm\":36.5,\"rightBicepCm\":36.8,\"chestCm\":102.0,\"forearmCm\":29.5,\"shoulderCm\":118.0,\"neckCm\":38.5,\"thighCm\":57.0,\"calfCm\":37.5}},\"sessions\":[{\"sessionId\":\"sess-row-001\",\"modality\":\"ROWING\",\"title\":\"Lago Alpino 2000m\",\"courseId\":\"course-alpine-2k\",\"courseTitle\":\"Lago Alpino 2000m\",\"routineId\":null,\"startedAtUtcMillis\":1765062000000,\"endedAtUtcMillis\":1765062510000,\"activeDurationMillis\":510000,\"totalDistanceMeters\":2000.0,\"totalEnergyKcal\":142.5,\"totalVolumeKg\":0.0,\"totalSets\":0,\"totalReps\":0,\"minHeartRateBpm\":108,\"averageHeartRateBpm\":146,\"maxHeartRateBpm\":169,\"notes\":null,\"segments\":[{\"segmentId\":\"seg-1\",\"index\":0,\"trigger\":\"MANUAL\",\"activeDurationMillis\":510000,\"distanceMeters\":2000.0,\"energyKcal\":142.5,\"averagePowerWatts\":192.0,\"averageHeartRateBpm\":146}],\"strengthSets\":[]}]}",
+  "aiCoachPromptHint": "Analiza las sesiones adjuntas en historyExportJson para evaluar progresión de volumen, ritmo de remo /500m, potencia media en vatios y distribución de frecuencia cardíaca."
+}

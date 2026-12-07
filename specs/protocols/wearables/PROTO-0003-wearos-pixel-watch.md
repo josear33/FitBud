@@ -6,8 +6,8 @@
 - **Estado:** `Approved`
 - **Estándar base:** `Jetpack Health Services (ExerciseClient) + Wear OS Data Layer API (MessageClient + CapabilityClient)`
 - **Módulos derivados:** `android/wear`, `android/core/wearable`
-- **Contrato formal:** [`specs/contracts/wearos-telemetry-v1.schema.json`](file:///d:/Proyectos/Antigravity%20workspace/FitBud/specs/contracts/wearos-telemetry-v1.schema.json)
-- **Referencias de dominio:** [`DOM-0001`](file:///d:/Proyectos/Antigravity%20workspace/FitBud/specs/domain/canonical-domain-model.md), [`DOM-0002`](file:///d:/Proyectos/Antigravity%20workspace/FitBud/specs/domain/sensor-fusion-and-accumulators.md)
+- **Contrato formal:** [`wearos-telemetry-v1.schema.json`](../../contracts/wearos-telemetry-v1.schema.json)
+- **Referencias de dominio:** [`DOM-0001`](../../domain/canonical-domain-model.md), [`DOM-0002`](../../domain/sensor-fusion-and-accumulators.md)
 
 ---
 
@@ -72,7 +72,7 @@ El teléfono descubre relojes emparejados activos mediante `CapabilityClient.get
 
 ## 4. Formato de tramas, buffering ante microcortes y deduplicación
 
-Todos los payloads viajan en **JSON UTF-8** conformes estrictamente a [`specs/contracts/wearos-telemetry-v1.schema.json`](file:///d:/Proyectos/Antigravity%20workspace/FitBud/specs/contracts/wearos-telemetry-v1.schema.json).
+Todos los payloads viajan en **JSON UTF-8** conformes estrictamente a [`wearos-telemetry-v1.schema.json`](../../contracts/wearos-telemetry-v1.schema.json).
 
 ### 4.1 Numeración secuencial e idempotencia
 - Cada muestra generada durante una `sessionId` recibe un `sequenceNumber` entero estrictamente creciente (base `1`).
@@ -108,7 +108,7 @@ Todos los payloads viajan en **JSON UTF-8** conformes estrictamente a [`specs/co
 
 ## 7. Vectores de prueba y fixtures (`verification/fixtures/`)
 
-Vectores deterministas ubicados en [`verification/fixtures/wearos-pixel-watch/wearos-vectors.json`](file:///d:/Proyectos/Antigravity%20workspace/FitBud/verification/fixtures/wearos-pixel-watch/wearos-vectors.json):
+Vectores deterministas ubicados en [`wearos-vectors.json`](../../../verification/fixtures/wearos-pixel-watch/wearos-vectors.json):
 - `WEAR-LIVE-01`: Trama `TELEMETRY_LIVE` nominal (`146 bpm`, `42.5 kcal`, `AVAILABLE`).
 - `WEAR-BATCH-01`: Lote `TELEMETRY_BATCH` de recuperación con muestra duplicada (`seq 101` ya vista + `102, 103` nuevas).
 - `WEAR-STATUS-01`: Heartbeat `WATCH_STATUS` (`ACQUIRING`, batería `82%`, buffer `0`).

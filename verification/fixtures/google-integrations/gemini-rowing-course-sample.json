@@ -1,0 +1,30 @@
+{
+  "title": "Intervalos Aeróbicos en Lago Alpino",
+  "description": "Bloques progresivos de resistencia aeróbica con recuperación técnica controlada sin información personal.",
+  "blocks": [
+    {
+      "label": "Calentamiento Técnico",
+      "fraction": 0.2,
+      "normalizedIntensity": 0.45,
+      "minCadenceSpm": 18,
+      "maxCadenceSpm": 20,
+      "cueText": "Paladas largas y relajadas enfocadas en la conexión de piernas."
+    },
+    {
+      "label": "Bloque Principal Umbral",
+      "fraction": 0.6,
+      "normalizedIntensity": 0.78,
+      "minCadenceSpm": 24,
+      "maxCadenceSpm": 26,
+      "cueText": "Mantén ritmo estable con empuje firme y recuperación fluida."
+    },
+    {
+      "label": "Vuelta a la Calma",
+      "fraction": 0.2,
+      "normalizedIntensity": 0.35,
+      "minCadenceSpm": 16,
+      "maxCadenceSpm": 18,
+      "cueText": "Reduce cadencia gradualmente hasta estabilizar pulso."
+    }
+  ]
+}

@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fitbud.app/specs/contracts/history-export-v1.schema.json",
+  "title": "FitBud History Export v1 (FitBudHistoryExportV1)",
+  "description": "Esquema formal del JSON exportado por HistoryJsonExporter (CONT-HIST-001).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "exportedAtUtcMillis", "sessions"],
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1
+    },
+    "exportedAtUtcMillis": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "profile": {
+      "oneOf": [
+        { "$ref": "#/$defs/ExportedProfileDto" },
+        { "type": "null" }
+      ]
+    },
+    "sessions": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/ExportedSessionDto" }
+    }
+  },
+  "$defs": {
+    "ExportedBodyMeasurementsDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "waistCm": { "type": ["number", "null"], "minimum": 0 },
+        "bodyFatPercent": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "leftBicepCm": { "type": ["number", "null"], "minimum": 0 },
+        "rightBicepCm": { "type": ["number", "null"], "minimum": 0 },
+        "chestCm": { "type": ["number", "null"], "minimum": 0 },
+        "forearmCm": { "type": ["number", "null"], "minimum": 0 },
+        "shoulderCm": { "type": ["number", "null"], "minimum": 0 },
+        "neckCm": { "type": ["number", "null"], "minimum": 0 },
+        "thighCm": { "type": ["number", "null"], "minimum": 0 },
+        "calfCm": { "type": ["number", "null"], "minimum": 0 }
+      }
+    },
+    "ExportedProfileDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["displayName", "sex", "unitSystem", "measurements"],
+      "properties": {
+        "displayName": { "type": "string" },
+        "birthYear": { "type": ["integer", "null"], "minimum": 1900, "maximum": 2100 },
+        "sex": { "type": "string" },
+        "weightKg": { "type": ["number", "null"], "minimum": 0 },
+        "heightCm": { "type": ["number", "null"], "minimum": 0 },
+        "unitSystem": { "type": "string", "enum": ["METRIC", "IMPERIAL"] },
+        "measurements": { "$ref": "#/$defs/ExportedBodyMeasurementsDto" }
+      }
+    },
+    "ExportedSegmentDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["segmentId", "index", "trigger", "activeDurationMillis", "distanceMeters", "energyKcal"],
+      "properties": {
+        "segmentId": { "type": "string", "minLength": 1 },
+        "index": { "type": "integer", "minimum": 0 },
+        "trigger": { "type": "string", "minLength": 1 },
+        "activeDurationMillis": { "type": "integer", "minimum": 0 },
+        "distanceMeters": { "type": "number", "minimum": 0 },
+        "energyKcal": { "type": "number", "minimum": 0 },
+        "averagePowerWatts": { "type": ["number", "null"], "minimum": 0 },
+        "averageHeartRateBpm": { "type": ["integer", "null"], "minimum": 20, "maximum": 250 }
+      }
+    },
+    "ExportedStrengthSetDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["setId", "exerciseId", "orderIndex", "setType", "isCompleted"],
+      "properties": {
+        "setId": { "type": "string", "minLength": 1 },
+        "exerciseId": { "type": "string", "minLength": 1 },
+        "orderIndex": { "type": "integer", "minimum": 0 },
+        "setType": { "type": "string", "minLength": 1 },
+        "weightKg": { "type": ["number", "null"], "minimum": 0 },
+        "reps": { "type": ["integer", "null"], "minimum": 0 },
+        "durationSeconds": { "type": ["integer", "null"], "minimum": 0 },
+        "rpe": { "type": ["number", "null"], "minimum": 0, "maximum": 10 },
+        "isCompleted": { "type": "boolean" }
+      }
+    },
+    "ExportedSessionDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sessionId",
+        "modality",
+        "title",
+        "startedAtUtcMillis",
+        "activeDurationMillis",
+        "totalDistanceMeters",
+        "totalEnergyKcal",
+        "totalVolumeKg",
+        "totalSets",
+        "totalReps",
+        "segments",
+        "strengthSets"
+      ],
+      "properties": {
+        "sessionId": { "type": "string", "minLength": 1 },
+        "modality": { "type": "string", "minLength": 1 },
+        "title": { "type": "string" },
+        "courseId": { "type": ["string", "null"] },
+        "courseTitle": { "type": ["string", "null"] },
+        "routineId": { "type": ["string", "null"] },
+        "startedAtUtcMillis": { "type": "integer", "minimum": 0 },
+        "endedAtUtcMillis": { "type": ["integer", "null"], "minimum": 0 },
+        "activeDurationMillis": { "type": "integer", "minimum": 0 },
+        "totalDistanceMeters": { "type": "number", "minimum": 0 },
+        "totalEnergyKcal": { "type": "number", "minimum": 0 },
+        "totalVolumeKg": { "type": "number", "minimum": 0 },
+        "totalSets": { "type": "integer", "minimum": 0 },
+        "totalReps": { "type": "integer", "minimum": 0 },
+        "minHeartRateBpm": { "type": ["integer", "null"], "minimum": 20, "maximum": 250 },
+        "averageHeartRateBpm": { "type": ["integer", "null"], "minimum": 20, "maximum": 250 },
+        "maxHeartRateBpm": { "type": ["integer", "null"], "minimum": 20, "maximum": 250 },
+        "notes": { "type": ["string", "null"] },
+        "segments": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ExportedSegmentDto" }
+        },
+        "strengthSets": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ExportedStrengthSetDto" }
+        }
+      }
+    }
+  }
+}

@@ -1,18 +1,18 @@
 # [DOM-0003] Modelo de Dominio de Programas de Máquina y Entrenamiento de Fuerza
 
 - **ID:** `DOM-0003`
-- **Versión:** `1.0.0`
+- **Versión:** `1.1.0`
 - **Estado:** `Approved`
-- **Fecha:** `2026-11-28`
-- **Extiende:** [`DOM-0001`](file:///d:/Proyectos/Antigravity%20workspace/FitBud/specs/domain/canonical-domain-model.md)
+- **Fecha:** `2026-12-07`
+- **Extiende:** [`DOM-0001`](./canonical-domain-model.md)
 - **Módulo derivado:** `android/core/domain`
-- **Constitución de referencia:** [`specs/constitution.md`](file:///d:/Proyectos/Antigravity%20workspace/FitBud/specs/constitution.md) (`v1.0.0`)
+- **Constitución de referencia:** [`CONST-0001`](../constitution.md) (`v1.1.0`)
 
 ---
 
 ## 1. Principios y alcance
 
-Este documento extiende el modelo canónico de [`DOM-0001`](file:///d:/Proyectos/Antigravity%20workspace/FitBud/specs/domain/canonical-domain-model.md) en Kotlin puro (sin dependencias Android, Compose, BLE ni Room) para cubrir las dos grandes experiencias funcionales de entrenamiento:
+Este documento extiende el modelo canónico de [`DOM-0001`](./canonical-domain-model.md) en Kotlin puro (sin dependencias Android, Compose, BLE ni Room) para cubrir las dos grandes experiencias funcionales de entrenamiento:
 1. **Recorridos guiados en máquinas de fitness** con control dinámico de resistencia, ajuste inteligente (*SmartAdjust*) y escenografía sincronizada.
 2. **Entrenamiento de fuerza estructurado** con catálogo de ejercicios, rutinas en carpetas, series tipadas, superseries, temporizador de descanso, récords personales (PRs) y detección de cambios en plantilla.
 
@@ -257,6 +257,50 @@ sealed interface RestTimerState {
 }
 ```
 - Acciones deterministas: `start(exerciseId, seconds)`, `adjust(deltaSeconds /* +15 o -15; mínimo 0 */)`, `skip()`.
+
+### 3.7 Entrenamientos Guardados Mixtos (`SavedWorkoutPlan`, `v1.1.0`)
+Para combinar en una misma sesión ejercicios de fuerza y recorridos de máquina (remo):
+
+```kotlin
+data class PlannedStrengthSet(
+    val setId: String,
+    val orderIndex: Int,
+    val setType: StrengthSetType = StrengthSetType.NORMAL,
+    val weightKg: Double? = null,
+    val reps: Int? = QuickStrengthDefaults.DEFAULT_REPS,
+)
+
+sealed interface WorkoutPlanActivity {
+    val activityId: String
+    val orderIndex: Int
+
+    data class StrengthActivity(
+        override val activityId: String,
+        override val orderIndex: Int,
+        val exerciseId: String,
+        val restBetweenSetsSeconds: Int = QuickStrengthDefaults.DEFAULT_REST_BETWEEN_SETS_SECONDS,
+        val restBetweenRepsSeconds: Int = QuickStrengthDefaults.DEFAULT_REST_BETWEEN_REPS_SECONDS,
+        val restAfterExerciseSeconds: Int = 0,
+        val sets: List<PlannedStrengthSet>,
+    ) : WorkoutPlanActivity
+
+    data class RowingCourseActivity(
+        override val activityId: String,
+        override val orderIndex: Int,
+        val courseId: String,
+    ) : WorkoutPlanActivity
+}
+
+data class SavedWorkoutPlan(
+    val planId: String,
+    val name: String,
+    val activities: List<WorkoutPlanActivity>,
+    val createdAtUtcEpochMillis: Long,
+    val updatedAtUtcEpochMillis: Long,
+)
+```
+- **Valores rápidos por defecto (`QuickStrengthDefaults`):** `4` series × `12` reps, `90 s` de descanso entre series y `0 s` entre repeticiones/al terminar, peso inicial `null` (editable inline en cualquier momento).
+- **Invariantes para recorridos generados por IA (`AiRowingCourseGenerator`):** Todo `MachineCourse` generado por IA o motor local debe cumplir partición contigua `[0.0 .. totalTargetValue]`, `normalizedIntensity ∈ [0.15 .. 0.95]` y `targetCadenceSpmRange` válido sin huecos entre bloques.
 
 ---
 

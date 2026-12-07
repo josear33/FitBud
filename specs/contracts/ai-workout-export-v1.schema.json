@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fitbud.app/specs/contracts/ai-workout-export-v1.schema.json",
+  "title": "FitBud AI Workout Export v1 (FitBudAiWorkoutExportV1)",
+  "description": "Esquema formal del paquete JSON respaldado en Google Drive / SAF para análisis con AI Coach (CONT-AI-EXPORT-001).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "exportedAtUtcMillis",
+    "accountDisplayName",
+    "totalSessions",
+    "historyExportJson",
+    "aiCoachPromptHint"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "fitbud.ai.workout.v1"
+    },
+    "exportedAtUtcMillis": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "accountDisplayName": {
+      "type": "string"
+    },
+    "totalSessions": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "historyExportJson": {
+      "type": "string",
+      "minLength": 2,
+      "description": "Cadena JSON serializada conforme a history-export-v1.schema.json."
+    },
+    "aiCoachPromptHint": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

@@ -6,7 +6,7 @@
 - **Estado:** `Approved`
 - **Estándar base:** `BLE GATT (0x1826)`
 - **Módulo derivado:** `android/core/ble`
-- **Referencias de dominio:** [`DOM-0001`](file:///d:/Proyectos/Antigravity%20workspace/FitBud/specs/domain/canonical-domain-model.md), [`DOM-0002`](file:///d:/Proyectos/Antigravity%20workspace/FitBud/specs/domain/sensor-fusion-and-accumulators.md)
+- **Referencias de dominio:** [`DOM-0001`](../../domain/canonical-domain-model.md), [`DOM-0002`](../../domain/sensor-fusion-and-accumulators.md)
 
 ---
 
@@ -18,7 +18,7 @@
   - `FITNESS_MACHINE_INDOOR_BIKE` (bicicletas estáticas / rodillos FTMS)
   - `FITNESS_MACHINE_ELLIPTICAL` (elípticas / cross trainers FTMS)
 - **Alcance funcional en v1:** Lectura de telemetría en tiempo real **y** control activo de la máquina mediante `Fitness Machine Control Point` (`0x2AD9`) (inicio, pausa/parada y ajuste de resistencia/inclinación/potencia objetivo cuando el perfil de la máquina lo soporte).
-- **Nota de compatibilidad:** Las máquinas que no expongan el servicio GATT `0x1826` (como la **ProForm Sport RL**) se gestionan mediante su protocolo específico (ver [`PROTO-0002`](file:///d:/Proyectos/Antigravity%20workspace/FitBud/specs/protocols/ble-ftms/PROTO-0002-proform-sport-rl.md)).
+- **Nota de compatibilidad:** Las máquinas que no expongan el servicio GATT `0x1826` (como la **ProForm Sport RL**) se gestionan mediante su protocolo específico (ver [`PROTO-0002`](./PROTO-0002-proform-sport-rl.md)).
 
 ---
 
@@ -226,7 +226,7 @@ Los *offsets* de las características FTMS **no son fijos**: cada paquete comien
 
 ## 8. Vectores de prueba y fixtures (`verification/fixtures/`)
 
-Todos los vectores deterministas sin hardware se encuentran en [`verification/fixtures/ble-ftms/ftms-vectors.json`](file:///d:/Proyectos/Antigravity%20workspace/FitBud/verification/fixtures/ble-ftms/ftms-vectors.json):
+Todos los vectores deterministas sin hardware se encuentran en [`ftms-vectors.json`](../../../verification/fixtures/ble-ftms/ftms-vectors.json):
 - `FTMS-ROW-01`: Trama completa `0x2AD1` de 20 bytes (`Bit 0 = 0`).
 - `FTMS-ROW-02`: Trama dividida `0x2AD1` (`Bit 0 = 1`, sin campos base).
 - `FTMS-ROW-03`: Trama truncada `0x2AD1` (manejo de error sin crash).

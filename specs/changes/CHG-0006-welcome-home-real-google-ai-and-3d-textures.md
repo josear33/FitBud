@@ -3,7 +3,7 @@
 - **ID:** `CHG-0006`
 - **Estado:** `Approved`
 - **Fecha:** `2026-12-05`
-- **Specs afectadas:** `UI-0001`, `PROTO-0004`, `SPEC-0002`, `CHG-0002`, `CHG-0004`
+- **Specs afectadas:** `UI-0001`, `PROTO-0004`, `SPEC-0002`, `CHG-0002`, `CHG-0004` *(histórico, sustituido por `UI-0005`)*
 
 ---
 
@@ -32,7 +32,7 @@ La primera pestaña de navegación (`Inicio`) se rediseña como un panel de bien
 
 ---
 
-## 3. Texturas procedurales 3D y fondo irregular (`SPEC-0002` / `CHG-0004`)
+## 3. Texturas procedurales 3D y fondo irregular (`SPEC-0002` / histórico `CHG-0004` sustituido)
 
 `Rowing3DViewport` evoluciona el renderizado OpenGL ES 2.0 añadiendo coordenadas UV (`aTexCoord`) y texturas `GL_TEXTURE_2D` generadas proceduralmente en memoria (`Bitmap` + `GLUtils.texImage2D`):
 1. **Superficie del agua:** Textura tileable de ondas, espuma y cáusticas animadas con desplazamiento UV en el shader.

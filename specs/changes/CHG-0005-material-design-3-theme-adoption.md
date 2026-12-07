@@ -1,7 +1,8 @@
 # [CHG-0005] Adopción del Tema Material Design 3 (`fitbud_m3_template`)
 
 - **ID:** `CHG-0005`
-- **Estado:** `Approved`
+- **Estado:** `Superseded`
+- **Sustituido por:** [`CHG-0007`](./CHG-0007-volt-obsidian-design-system-adoption.md), [`UI-0002`](../ui/UI-0002-volt-obsidian-design-system.md)
 - **Fecha:** `2026-12-05`
 - **Specs afectadas:** `UI-0001`, `CHG-0003` (reemplazada en estética visual por Material Design 3)
 

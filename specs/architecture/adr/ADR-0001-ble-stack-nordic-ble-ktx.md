@@ -3,7 +3,7 @@
 - **ID:** `ADR-0001`
 - **Fecha:** `2026-11-28`
 - **Estado:** `Accepted`
-- **Specs afectadas:** [`PROTO-0001`](file:///d:/Proyectos/Antigravity%20workspace/FitBud/specs/protocols/ble-ftms/PROTO-0001-ble-ftms.md), [`PROTO-0002`](file:///d:/Proyectos/Antigravity%20workspace/FitBud/specs/protocols/ble-ftms/PROTO-0002-proform-sport-rl.md), [`DOM-0001`](file:///d:/Proyectos/Antigravity%20workspace/FitBud/specs/domain/canonical-domain-model.md)
+- **Specs afectadas:** [`PROTO-0001`](../../protocols/ble-ftms/PROTO-0001-ble-ftms.md), [`PROTO-0002`](../../protocols/ble-ftms/PROTO-0002-proform-sport-rl.md), [`DOM-0001`](../../domain/canonical-domain-model.md)
 
 ---
 

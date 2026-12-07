@@ -1,8 +1,9 @@
 # Constitución del Proyecto FitBud
 
-- **Versión:** `1.0.0`
-- **Estado:** `Aprobada (v1.0)`
-- **Fecha:** `2026-11-28`
+- **ID:** `CONST-0001`
+- **Versión:** `1.1.0`
+- **Estado:** `Approved`
+- **Fecha:** `2026-12-07`
 - **Gobernanza de cambios:** Cualquier modificación requiere aprobación humana explícita.
 
 Este documento define los principios rectores, invariantes técnicos, pila arquitectónica y reglas de gobernanza no negociables de **FitBud**. Toda especificación en `specs/` y toda implementación en `android/` deben cumplir estrictamente esta constitución.
@@ -51,7 +52,7 @@ Este documento define los principios rectores, invariantes técnicos, pila arqui
 3. **`android/core/wearable`**: Comunicación con **Wear OS Data Layer** (Pixel Watch) y futuros adaptadores de smart bands.
 4. **`android/core/data`**: Implementación de repositorios, Room + SQLCipher, metadatos de sincronización, integración con Health Connect y futura capa de sincronización remota.
 5. **`android/core/ui`**: Sistema de diseño Material 3 / Compose, componentes reutilizables y formateadores de métricas.
-6. **`android/feature/<nombre>`**: Módulos verticales de funcionalidad con correspondencia estricta **1:1** respecto a `specs/features/<nombre>/`. Quedan prohibidas las dependencias horizontales directas entre módulos `feature/`.
+6. **`android/feature/<nombre>`**: Módulos verticales de funcionalidad con correspondencia estricta **1:1** respecto a `specs/features/<nombre>/`. Quedan prohibidas las dependencias horizontales directas entre módulos `feature/`; las fronteras legales con los módulos `:core:*` se detallan en [ARCH-0001](./architecture/system-architecture.md).
 7. **`android/app` y `android/wear`**: Puntos de entrada ensambladores (configuración DI, navegación raíz, Foreground Service y ciclo de vida).
 
 ---
@@ -63,7 +64,7 @@ Este documento define los principios rectores, invariantes técnicos, pila arqui
   - **Identificadores generados en cliente**: Todas las entidades persistentes usan identificadores globalmente únicos e inmutables generados en cliente (UUID/ULID), sin acoplar el dominio ni contratos externos a IDs autoincrementales locales de SQLite.
   - **Doble marca temporal en muestras y eventos**: Reloj monotónico (`elapsedRealtimeNanos`) para duración e intervalos intra-sesión inmunes a cambios de hora del sistema + marca UTC (`Instant`) para correlación y sincronización.
   - **Metadatos de sincronización desacoplados**: Las tablas de persistencia contemplan estado de sincronización (`PENDING`, `SYNCED`, `CONFLICT`), `updatedAtUtc`, borrado lógico (*soft-delete* `deletedAtUtc`) y patrón *outbox* cuando se habilite la nube, manteniendo limpio `core/domain`.
-- **Integraciones externas**: Cualquier integración con **Android Health Connect** o futuro backend propio requiere especificación previa y consentimiento explícito del usuario.
+- **Integraciones externas opcionales (Opt-In):** Las integraciones opcionales con **Android Health Connect**, **Google Auth (Credential Manager)**, **Google Drive (`drive.file`)** y **Gemini REST API** requieren especificación previa (`PROTO-0004`, `ADR-0006`) y consentimiento explícito del usuario. En ningún caso comprometen la operación 100 % offline del núcleo ni envían datos PII o biométricos crudos en *prompts* de IA.
 
 ---
 
@@ -87,7 +88,8 @@ Este documento define los principios rectores, invariantes técnicos, pila arqui
 
 ## 8. Convenciones de código, idioma y documentación
 
-- **Inglés**: Código fuente Kotlin, nombres de paquetes, clases, funciones, variables, comentarios técnicos en código, tests automatizados y mensajes de commit (siguiendo *Conventional Commits*).
+- **Política de marcas externas:** La identidad visual, textos y catálogo propio de FitBud no deben usar marcas comerciales de terceros. Solo se permiten nombres de terceros cuando designan protocolos hardware reales soportados (p. ej. ProForm / iFIT BLE) o importadores explícitos de datos del usuario (p. ej. importador CSV de Hevy).
+- **Inglés**: Código fuente Kotlin, scripts de tooling, nombres de paquetes, clases, funciones, variables, comentarios técnicos en código, tests automatizados y mensajes de commit (siguiendo *Conventional Commits*).
 - **Español**: Especificaciones funcionales y de protocolos (`specs/`), ADRs, guías operativas (`README.md`, `AGENTS.md`) y documentación informativa (`docs/`).
 
 ---

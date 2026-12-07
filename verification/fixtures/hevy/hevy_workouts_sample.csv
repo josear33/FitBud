@@ -1,0 +1,6 @@
+"title","start_time","end_time","description","exercise_title","superset_id","exercise_notes","set_index","set_type","weight_kg","reps","distance_km","duration_seconds","rpe"
+"Entrenamiento por la tarde 💪","30 nov 2026, 18:00","30 nov 2026, 19:00","Notas ""con comillas"" y coma, prueba","Press de Banca (Barra)",,,0,"warmup",20,10,,,
+"Entrenamiento por la tarde 💪","30 nov 2026, 18:00","30 nov 2026, 19:00","","Press de Banca (Barra)",,,1,"normal",60,8,,,8.5
+"Entrenamiento por la tarde 💪","30 nov 2026, 18:00","30 nov 2026, 19:00","","Press de Banca (Barra)",,,2,"failure",60,7,,,10
+"Entrenamiento por la tarde 💪","30 nov 2026, 18:00","30 nov 2026, 19:00","","Plancha",,,0,"normal",,,,60,
+"Core & Tirón","4 ene 2026, 09:15","4 ene 2026, 10:00","","Elevación de Gemelos a Una Pierna (Macuerna)",,,0,"normal",16,12,,,

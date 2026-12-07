@@ -1,7 +1,8 @@
 # [CHG-0003] Identidad Visual Sci-Fi Biometric HUD y Mejoras de Experiencia de Usuario
 
 - **ID:** `CHG-0003`
-- **Estado:** `Approved`
+- **Estado:** `Superseded`
+- **Sustituido por:** [`CHG-0007`](./CHG-0007-volt-obsidian-design-system-adoption.md), [`UI-0002`](../ui/UI-0002-volt-obsidian-design-system.md)
 - **Fecha:** `2026-12-05`
 - **Specs afectadas:** `UI-0001`, `SPEC-0001`, `SPEC-0002`, `SPEC-0003`, `SPEC-0004`
 

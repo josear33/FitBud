@@ -1,59 +1,70 @@
-# [SPEC-0001] Descubrimiento de Dispositivos, Conectividad y Perfil Fisiológico
+# [SPEC-0001] Conectividad de Dispositivos BLE/Wear OS y Perfil del Usuario
 
 - **ID:** `SPEC-0001`
-- **Título:** Descubrimiento de Dispositivos BLE/Wear OS, Gestión de Conexión y Perfil Fisiológico
+- **Título:** Descubrimiento de Dispositivos BLE/Wear OS, Gestión de Conexión, Perfil Corporal e Integraciones
 - **Estado:** `Approved`
-- **Versión:** `1.0.0`
+- **Versión:** `2.0.0`
+- **Fecha:** `2026-12-07`
 - **Módulo Android asociado:** `android/feature/device-discovery`
-- **ADRs / Protocolos relacionados:** `ADR-0001`, `ADR-0002`, `ADR-0003`, `PROTO-0001`, `PROTO-0002`, `PROTO-0003`, `DOM-0001`, `UI-0001`
+- **ADRs / Protocolos / Specs relacionadas:** [`ADR-0001`](../../architecture/adr/ADR-0001-ble-stack-nordic-ble-ktx.md), [`ADR-0002`](../../architecture/adr/ADR-0002-encrypted-local-persistence-and-serialization.md), [`ADR-0003`](../../architecture/adr/ADR-0003-wearos-companion-architecture.md), [`ADR-0006`](../../architecture/adr/ADR-0006-optional-google-cloud-and-ai-integrations.md), [`ADR-0007`](../../architecture/adr/ADR-0007-room-migrations-and-preferences-persistence.md), [`PROTO-0001`](../../protocols/ble-ftms/PROTO-0001-ble-ftms.md), [`PROTO-0002`](../../protocols/ble-ftms/PROTO-0002-proform-sport-rl.md), [`PROTO-0003`](../../protocols/wearables/PROTO-0003-wearos-pixel-watch.md), [`PROTO-0004`](../../protocols/health-platforms/PROTO-0004-google-auth-health-connect-drive.md), [`DOM-0001`](../../domain/canonical-domain-model.md), [`UI-0001`](../../ui/navigation-and-design-system.md)
 
 ---
 
 ## 1. Contexto y objetivo
 
-Para entrenar con FitBud el usuario debe poder descubrir y emparejar de forma intuitiva tanto máquinas de fitness BLE (como la **ProForm Sport RL** o máquinas **FTMS**) como su smartwatch (**Google Pixel Watch** con Wear OS), así como configurar su perfil fisiológico y preferencias de unidades en la pestaña **Dispositivos & Perfil**.
+Para entrenar con FitBud el usuario gestiona en dos pestañas diferenciadas de `UI-0001` —alojadas conjuntamente en `android/feature/device-discovery` para respetar la correspondencia 1:1—:
+1. **Pestaña `Dispositivos`:** descubrimiento, conexión simultánea y lista persistida de máquinas de fitness BLE (FTMS / ProForm Sport RL) y smartwatches (**Google Pixel Watch** con Wear OS).
+2. **Pestaña `Perfil`:** perfil corporal y fisiológico completo (`UserPhysiologyProfile`, `BodyMeasurements`), preferencias globales (unidad `Métrico`/`Imperial`, tema `obsidian`/`day`), cuenta de Google, sincronización con Health Connect, respaldo en Google Drive e importación CSV de Hevy.
 
 ---
 
 ## 2. Alcance
 
 ### In-Scope (Incluido)
-- Flujo *just-in-time* de permisos Android 12+ (`BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT`, `POST_NOTIFICATIONS`) sin solicitar permiso de ubicación.
-- Escaneo BLE unificado filtrando FTMS (`0x1826`) y ProForm (`I_RW` / servicio propietario `00001533-...`).
-- Detección de nodos Wear OS conectados con capacidad `fitbud_watch_telemetry` vía `CapabilityClient`.
-- Conexión simultánea multi-dispositivo (máquina + wearable) y persistencia de dispositivos favoritos para reconexión rápida (sin loguear direcciones MAC crudas en producción).
-- Configuración de `UserPhysiologyProfile` (`birthYear`, `weightKg`, `customMaxHeartRateBpm`, `restingHeartRateBpm`, personalización de zonas `Z1–Z5`) y preferencias (`kg`/`lb`, auto-pausa en máquinas).
+- **Descubrimiento y conectividad (`Dispositivos`):**
+  - Flujo *just-in-time* de permisos Android 12+ (`BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT`, `POST_NOTIFICATIONS`) sin solicitar permiso de ubicación.
+  - Escaneo BLE unificado filtrando FTMS (`0x1826`) y ProForm (`I_RW` / servicio propietario `00001533-...`) con ventana activa de `10 s` y enfriamiento (`cooldown`) de `3 s` para evitar saturación GATT.
+  - Detección de nodos Wear OS conectados con capacidad `fitbud_watch_telemetry` vía `CapabilityClient`.
+  - Conexión simultánea multi-dispositivo (máquina + wearable) y lista persistida de dispositivos conocidos/habituales (`KnownDeviceEntity`) con reconexión rápida o eliminación.
+  - Control de auto-pausa en máquinas de fitness.
+  - Sin tarjetas de perfil corporal, selector de unidades ni visor/envío de logs BLE de depuración en la UI de producción (`CHG-0015`).
+- **Perfil, unidades e integraciones (`Perfil`):**
+  - Nombre de usuario, edad, sexo biológico, peso, altura, cintura, abdomen, caderas, % grasa corporal y perímetros corporales completos (bíceps, antebrazo, hombro, cuello, muslos y pantorrillas, incluyendo bilaterales izq./der.) en `Métrico` (`kg`/`cm`) o `Imperial` (`lb`/`in`) persistidos canónicamente en métrico.
+  - Personalización de `customMaxHeartRateBpm`, `restingHeartRateBpm` y zonas `Z1–Z5` con cálculo automático Tanaka (`DOM-0001`).
+  - Selector de tema visual (`Oscuro Volt & Obsidian` / `Modo Día`) persistido en `AppPreferencesStore`.
+  - Autenticación opcional con cuenta de Google (`CredentialManager`), lectura/escritura con Android Health Connect (`PROTO-0004`), respaldo JSON en carpeta seleccionada de Google Drive (`OpenDocumentTree` + REST `drive.file`) e importación CSV de Hevy (`workout_data.csv` y `measurement_data.csv`, `CONT-HEVY-CSV-001`).
+  - Confirmación mediante modal breve auto-descartable (`AutoDismissNotificationModal`, `~2.2 s`) tras guardar perfil, sincronizar Health Connect, importar CSV o respaldar en Drive.
 
 ### Out-of-Scope (Excluido explícitamente)
-- Smart bands propietarias (Xiaomi Mi Band) y bandas pectorales dedicadas `0x180D` (quedan para v1.x).
-- Autenticación con cuentas en la nube o backend remoto.
+- Smart bands propietarias (Xiaomi Mi Band) y bandas pectorales dedicadas `0x180D` (quedan para futuras versiones).
+- Servidor backend propietario multiusuario o mensajería social.
 
 ---
 
 ## 3. Historias de usuario
 
-- **HU-01:** Como atleta en casa, quiero escanear y conectar simultáneamente mi máquina de remo ProForm Sport RL y mi Pixel Watch para ver ambos dispositivos listos antes de iniciar un recorrido.
-- **HU-02:** Como usuario preocupado por su privacidad, quiero que la app me explique por qué pide permisos Bluetooth/Notificaciones y no pida ubicación innecesaria.
-- **HU-03:** Como usuario habitual, quiero guardar mis dispositivos frecuentes y configurar mi peso, año de nacimiento/FC máx y unidad preferida (`kg`/`lb`) para que mis calorías, zonas HR y registros de fuerza sean precisos.
+- **HU-01:** Como atleta en casa, quiero escanear y conectar simultáneamente mi máquina de remo ProForm Sport RL y mi Pixel Watch, manteniendo mis dispositivos habituales guardados para reconectar con un toque.
+- **HU-02:** Como usuario preocupado por su privacidad, quiero que la app me explique por qué pide permisos Bluetooth/Notificaciones/Health Connect sin pedir ubicación innecesaria ni exponer datos en logs.
+- **HU-03:** Como usuario habitual, quiero configurar mi nombre, medidas corporales completas, zonas cardíacas y unidad (`kg`/`cm` o `lb`/`in`) en `Perfil`, vincular Health Connect/Google Drive o importar mi histórico CSV sin perder mis datos al cerrar la app.
 
 ---
 
 ## 4. Requisitos funcionales
 
-- **RF-01 (Gestión de permisos y estado de adaptador):** Antes de iniciar escaneo BLE, verificar `BLUETOOTH_SCAN` y `BLUETOOTH_CONNECT` (y estado encendido del adaptador Bluetooth). Si faltan permisos, mostrar pantalla explicativa con botón de solicitud y enlace a Ajustes si fueron denegados permanentemente.
-- **RF-02 (Escaneo unificado BLE):** Descubrir en paralelo periféricos que anuncien Service UUID `0x1826` (`PROTO-0001`) y máquinas ProForm Sport RL (`PROTO-0002`, nombre prefijo `I_RW` o servicio `00001533-...`), mostrando nombre legible, categoría detectada e intensidad de señal (RSSI).
-- **RF-03 (Descubrimiento Wear OS):** Consultar `CapabilityClient` buscando nodos alcanzables con `fitbud_watch_telemetry` (`PROTO-0003`) y mostrar estado de conexión y batería si el reloj está disponible.
-- **RF-04 (Conexión simultánea y favoritos):** Permitir conectar independientemente hasta 1 máquina de fitness y 1 wearable de forma simultánea, reflejando `DeviceConnectionState` en tiempo real y permitiendo marcar dispositivos como favoritos para conexión automática en `1` toque desde el Hub `Entrenar`.
-- **RF-05 (Perfil fisiológico y zonas HR):** Permitir editar `birthYear`, `weightKg`, `customMaxHeartRateBpm`, `restingHeartRateBpm` y umbrales `Z1–Z5`, mostrando en vivo la `effectiveMaxHeartRateBpm` calculada según `DOM-0001` (Tanaka o manual).
-- **RF-06 (Preferencias globales):** Permitir conmutar unidad de peso de fuerza (`kg` / `lb`), activar/desactivar auto-pausa de máquina y elegir tema (`Oscuro` por defecto / `Claro` / `Sistema`).
+- **RF-01 (Gestión de permisos y estado de adaptador):** Antes de iniciar escaneo BLE, verificar `BLUETOOTH_SCAN` y `BLUETOOTH_CONNECT` (y estado encendido del adaptador Bluetooth). Si faltan permisos, mostrar explicación clara y acceso a Ajustes si fueron denegados permanentemente.
+- **RF-02 (Escaneo unificado BLE con cooldown):** Descubrir periféricos `0x1826` (`PROTO-0001`) y máquinas ProForm (`PROTO-0002`, prefijo `I_RW` o servicio `00001533-...`). Bloquear el botón *Escanear* durante `10 s` de escaneo + `3 s` de enfriamiento mostrando cuenta atrás (`CHG-0002` `#10`).
+- **RF-03 (Descubrimiento Wear OS):** Consultar `CapabilityClient` buscando nodos alcanzables con `fitbud_watch_telemetry` (`PROTO-0003`) y mostrar estado de conexión y batería.
+- **RF-04 (Conexión simultánea y dispositivos habituales):** Permitir conectar hasta 1 máquina de fitness y 1 wearable simultáneamente, reflejando `DeviceConnectionState` en tiempo real y persistiendo dispositivos conocidos en `KnownDeviceEntity` para reconexión en 1 toque o eliminación.
+- **RF-05 (Perfil corporal, unidades y tema en `Perfil`):** Permitir editar `UserPhysiologyProfile`, `BodyMeasurements` completos, `MeasurementUnitSystem` (`METRIC`/`IMPERIAL`) y tema (`obsidian`/`day`) persistiendo en Room+SQLCipher y `AppPreferencesStore` sin perder `googleAccountJson`.
+- **RF-06 (Integraciones Google, Health Connect y CSV en `Perfil`):** Permitir inicio de sesión con Google, consulta/actualización de `HealthConnectDailySnapshot`, selección de carpeta Drive (`OpenDocumentTree`), subida de `FitBudAiWorkoutExportV1` e importación de CSV Hevy con modal breve de confirmación (`CHG-0015`).
 
 ---
 
 ## 5. Requisitos no funcionales
 
 - **RNF-01 (Latencia de descubrimiento):** Los dispositivos anunciados deben aparecer en la lista en `<= 2000 ms` desde el primer paquete advertisement recibido.
-- **RNF-02 (Privacidad):** Prohibido loguear direcciones MAC reales o datos biométricos del perfil; los dispositivos guardados se almacenan dentro de la BD cifrada con SQLCipher (`ADR-0002`).
-- **RNF-03 (Ahorro de batería):** El escaneo BLE activo debe detenerse automáticamente tras `20 s` de inactividad o al salir de la pantalla de escaneo.
+- **RNF-02 (Privacidad):** Prohibido loguear direcciones MAC reales o datos biométricos del perfil; todos los registros corporales e históricos se cifran con SQLCipher (`ADR-0002`) y las preferencias no biométricas viven en `AppPreferencesStore` (`ADR-0007`).
+- **RNF-03 (Ahorro de batería y estabilidad GATT):** El escaneo BLE activo se detiene automáticamente al agotar la ventana de `10 s` o al salir de la pantalla, aplicando `3 s` de cooldown antes de reescanear.
 
 ---
 
@@ -65,14 +76,16 @@ Para entrenar con FitBud el usuario debe poder descubrir y emparejar de forma in
 | **Permiso denegado permanentemente** | `shouldShowRequestPermissionRationale == false` tras denegación | Mostrar explicación clara y botón directo a Ajustes del sistema de la app. |
 | **Pixel Watch emparejado sin app instalada** | Nodo Bluetooth conectado pero sin capability `fitbud_watch_telemetry` | Mostrar tarjeta guía indicando que falta instalar FitBud en el reloj Wear OS. |
 | **Reconexión automática fallida** | Máquina apagada tras varios intentos de backoff (`30 s`) | Transicionar `DeviceConnectionState` a `Failed` con botón *Reintentar*, preservando la sesión. |
+| **Guardado de perfil tras sesión Google activa** | Usuario modifica peso, medidas o unidad teniendo cuenta Google vinculada | Preservar `googleAccountJson` existente en `UserPhysiologyProfileEntity` (`CHG-0015`). |
 
 ---
 
 ## 7. Contratos y modelos afectados
 
-- Entidades de dominio (`specs/domain/`): `DeviceSource`, `DeviceCategory`, `DeviceConnectionState`, `UserPhysiologyProfile`, `HeartRateZone` (`DOM-0001`).
-- Protocolos (`specs/protocols/`): `PROTO-0001`, `PROTO-0002`, `PROTO-0003`.
-- Navegación (`specs/ui/`): Pestaña 4 (`Dispositivos & Perfil`) de `UI-0001`.
+- Entidades de dominio: `DeviceSource`, `DeviceCategory`, `DeviceConnectionState`, `UserPhysiologyProfile`, `BodyMeasurements`, `BodyMeasurementEntry`, `UnitConverters`, `HeartRateZone` (`DOM-0001`).
+- Preferencias y migraciones: `AppPreferencesStore`, `FitBudDatabase v4` (`ADR-0007`).
+- Protocolos: `PROTO-0001`, `PROTO-0002`, `PROTO-0003`, `PROTO-0004`.
+- Navegación y UI: Pestañas `Dispositivos` y `Perfil` en `UI-0001`, tema en `UI-0002`.
 
 ---
 
@@ -80,16 +93,16 @@ Para entrenar con FitBud el usuario debe poder descubrir y emparejar de forma in
 
 - **CA-01:**
   - **Given** permisos BLE concedidos y una ProForm Sport RL anunciando `I_RW` junto a un Pixel Watch con `fitbud_watch_telemetry`,
-  - **When** el usuario abre la pantalla de descubrimiento,
-  - **Then** ambos dispositivos aparecen listados en sus categorías (`FITNESS_MACHINE_ROWER` y `WEARABLE_SMARTWATCH`) y pueden conectarse simultáneamente.
+  - **When** el usuario abre `Dispositivos` y pulsa *Escanear*,
+  - **Then** ambos dispositivos aparecen listados en sus categorías (`FITNESS_MACHINE_ROWER` y `WEARABLE_SMARTWATCH`), el botón muestra cuenta atrás `10 s + 3 s` y ambos pueden conectarse simultáneamente.
 - **CA-02:**
   - **Given** el usuario denegó el permiso `BLUETOOTH_SCAN`,
   - **When** intenta escanear dispositivos,
   - **Then** la app no crashea, muestra la justificación de privacidad sin pedir ubicación y ofrece reintento/Ajustes.
 - **CA-03:**
-  - **Given** el usuario introduce `birthYear = 1990` y `weightKg = 78.0`,
-  - **When** guarda el perfil fisiológico,
-  - **Then** los datos persisten cifrados en Room+SQLCipher y la UI muestra la FC máxima Tanaka (`183 bpm` en `2026`) y las zonas `Z1–Z5` resultantes.
+  - **Given** el usuario introduce `birthYear = 1990`, `weightKg = 78.0`, perímetros corporales y cambia a `IMPERIAL` en `Perfil`,
+  - **When** guarda y reinicia la aplicación,
+  - **Then** todos los datos persisten cifrados sin pérdida (conservando `googleAccountJson` si existe) y la UI convierte al vuelo `lb`/`in` manteniendo la FC máxima Tanaka (`183 bpm` en `2026`).
 
 ---
 
@@ -97,5 +110,5 @@ Para entrenar con FitBud el usuario debe poder descubrir y emparejar de forma in
 
 | Requisito | Criterio de aceptación | Fixture / Escenario (`verification/`) | Módulo / Destino (`android/`) |
 | --- | --- | --- | --- |
-| `RF-01`, `RF-02`, `RF-03`, `RF-04` | `CA-01`, `CA-02` | `verification/scenarios/` (escaneo y permisos) | `android/feature/device-discovery` |
-| `RF-05`, `RF-06` | `CA-03` | `verification/fixtures/` (perfil y zonas `DOM-0001`) | `android/feature/device-discovery` |
+| `RF-01`, `RF-02`, `RF-03`, `RF-04` | `CA-01`, `CA-02` | `verification/scenarios/` (escaneo, cooldown y permisos) | `android/feature/device-discovery` |
+| `RF-05`, `RF-06` | `CA-03` | `verification/fixtures/google-integrations/`, `verification/fixtures/hevy/` | `android/core/data`, `android/feature/device-discovery` |

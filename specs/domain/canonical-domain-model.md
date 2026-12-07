@@ -1,12 +1,12 @@
 # [DOM-0001] Modelo de Dominio Canónico de FitBud
 
 - **ID:** `DOM-0001`
-- **Versión:** `1.0.0`
+- **Versión:** `1.1.0`
 - **Estado:** `Approved`
-- **Fecha:** `2026-11-28`
+- **Fecha:** `2026-12-07`
 - **Módulo derivado:** `android/core/domain`
-- **Constitución de referencia:** [`specs/constitution.md`](file:///d:/Proyectos/Antigravity%20workspace/FitBud/specs/constitution.md) (`v1.0.0`)
-- **Glosario:** [`specs/product/domain-glossary.md`](file:///d:/Proyectos/Antigravity%20workspace/FitBud/specs/product/domain-glossary.md) (`GLOSS-0001`)
+- **Constitución de referencia:** [`CONST-0001`](../constitution.md) (`v1.1.0`)
+- **Glosario:** [`GLOSS-0001`](../product/domain-glossary.md)
 
 ---
 
@@ -85,7 +85,7 @@ Máquina de estados observable por dispositivo:
 - `INDOOR_CYCLING`
 - `ELLIPTICAL`
 - `FREE_CARDIO`
-- `STRENGTH` *(ver entidades específicas de fuerza y recorridos guiados en [`DOM-0003`](file:///d:/Proyectos/Antigravity%20workspace/FitBud/specs/domain/training-programs-and-strength-model.md))*
+- `STRENGTH` *(ver entidades específicas de fuerza, planes mixtos y recorridos guiados en [`DOM-0003`](./training-programs-and-strength-model.md))*
 
 ### 4.2 Flexibilidad de fuentes y conexión en caliente (*Hot-Attach*)
 Una `WorkoutSession` **permite iniciar y progresar con cualquiera de estas combinaciones**:
@@ -282,18 +282,59 @@ Calculado de manera determinista al pasar a `Completed`:
 
 ---
 
-## 8. Perfil fisiológico (`UserPhysiologyProfile`) y Zonas de Pulso (`HeartRateZone`)
+## 8. Perfil fisiológico (`UserPhysiologyProfile`), Medidas Corporales y Zonas de Pulso (`HeartRateZone`)
 
-### 8.1 `UserPhysiologyProfile`
+### 8.1 `UserPhysiologyProfile`, `BodyMeasurements` y `UnitConverters` (`v1.1.0`)
+Todo valor corporal y métrico se almacena internamente en unidades SI métricas (`kg`, `cm`) y se convierte para visualización mediante `UnitConverters`:
+
 ```kotlin
+enum class BiologicalSex { UNSPECIFIED, MALE, FEMALE, OTHER }
+
+enum class MeasurementUnitSystem { METRIC, IMPERIAL }
+
+data class BodyMeasurements(
+    val waistCm: Double? = null,
+    val bodyFatPercent: Double? = null,
+    val leftBicepCm: Double? = null,
+    val rightBicepCm: Double? = null,
+    val chestCm: Double? = null,
+    val forearmCm: Double? = null,
+    val leftForearmCm: Double? = null,
+    val rightForearmCm: Double? = null,
+    val shoulderCm: Double? = null,
+    val neckCm: Double? = null,
+    val abdomenCm: Double? = null,
+    val hipsCm: Double? = null,
+    val thighCm: Double? = null,
+    val leftThighCm: Double? = null,
+    val rightThighCm: Double? = null,
+    val calfCm: Double? = null,
+    val leftCalfCm: Double? = null,
+    val rightCalfCm: Double? = null,
+)
+
+data class BodyMeasurementEntry(
+    val entryId: String,
+    val recordedAtUtcMillis: Long,
+    val weightKg: Double? = null,
+    val measurements: BodyMeasurements = BodyMeasurements(),
+    val source: String = "manual",
+)
+
 UserPhysiologyProfile(
-    val birthYear: Int?,
-    val weightKg: Double?,
-    val customMaxHeartRateBpm: Int?,
-    val restingHeartRateBpm: Int?,
-    val customZones: HeartRateZoneConfig?
+    val birthYear: Int? = null,
+    val weightKg: Double? = null,
+    val customMaxHeartRateBpm: Int? = null,
+    val restingHeartRateBpm: Int? = null,
+    val customZones: HeartRateZoneConfig? = null,
+    val displayName: String = "",
+    val sex: BiologicalSex = BiologicalSex.UNSPECIFIED,
+    val heightCm: Double? = null,
+    val bodyMeasurements: BodyMeasurements = BodyMeasurements(),
+    val unitSystem: MeasurementUnitSystem = MeasurementUnitSystem.METRIC,
 )
 ```
+- **Conversores canónicos (`UnitConverters`):** `1 in = 2.54 cm`, `1 kg = 2.2046226218 lb` (`kgToDisplay`, `displayToKg`, `weightUnitLabel`).
 
 ### 8.2 Cálculo de FC máxima efectiva (`effectiveMaxHeartRateBpm`)
 1. Si `customMaxHeartRateBpm` está informado (en rango `[100 .. 230]`), se usa directamente (`isEstimated = false`).

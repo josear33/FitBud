@@ -1,0 +1,7 @@
+﻿title,start_time,end_time,description,exercise_title,superset_id,exercise_notes,set_index,set_type,weight_kg,reps,distance_km,duration_seconds,rpe
+"Upper Power, Day A",2026-11-20T09:00:00Z,2026-11-20T09:45:00Z,"Primera sesión",Bench Press (Barbell),,"Calentamiento controlado, agarre medio",0,warmup,40.0,12,,,
+"Upper Power, Day A",2026-11-20T09:00:00Z,2026-11-20T09:45:00Z,"Primera sesión",Bench Press (Barbell),,,1,normal,80.0,8,,,8.0
+"Upper Power, Day A",2026-11-27T09:00:00Z,2026-11-27T09:50:00Z,"Sesión más reciente",Bench Press (Barbell),,,0,warmup,45.0,10,,,
+"Upper Power, Day A",2026-11-27T09:00:00Z,2026-11-27T09:50:00Z,"Sesión más reciente",Bench Press (Barbell),,,1,failure,85.0,6,,,9.5
+"Upper Power, Day A",2026-11-27T09:00:00Z,2026-11-27T09:50:00Z,"Sesión más reciente",Plank,ss-core,"Isométrico al final",0,normal,,,60,7.5
+"Upper Power, Day A",2026-11-27T09:00:00Z,2026-11-27T09:50:00Z,"Sesión más reciente",Seated Cable Row,ss-core,"Descendente última serie",0,dropset,60.0,10,,,8.5

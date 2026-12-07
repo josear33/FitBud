@@ -3,7 +3,7 @@
 - **ID:** `ADR-0002`
 - **Fecha:** `2026-11-28`
 - **Estado:** `Accepted`
-- **Specs afectadas:** [`DOM-0001`](file:///d:/Proyectos/Antigravity%20workspace/FitBud/specs/domain/canonical-domain-model.md), [`PROTO-0003`](file:///d:/Proyectos/Antigravity%20workspace/FitBud/specs/protocols/wearables/PROTO-0003-wearos-pixel-watch.md), [`wearos-telemetry-v1.schema.json`](file:///d:/Proyectos/Antigravity%20workspace/FitBud/specs/contracts/wearos-telemetry-v1.schema.json)
+- **Specs afectadas:** [`DOM-0001`](../../domain/canonical-domain-model.md), [`PROTO-0003`](../../protocols/wearables/PROTO-0003-wearos-pixel-watch.md), [`wearos-telemetry-v1.schema.json`](../../contracts/wearos-telemetry-v1.schema.json)
 
 ---
 
