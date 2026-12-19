@@ -1,20 +1,20 @@
 # [PROTO-0004] Google Auth, Health Connect, Drive/SAF Backup y Gemini AI
 
 - **ID:** `PROTO-0004`
-- **Protocolo / Plataforma:** Google Identity (Credential Manager), Android Health Connect, Google Drive REST API v3, Storage Access Framework (`OpenDocumentTree`) y Gemini REST API
-- **Versión:** `1.2.0`
+- **Protocolo / Plataforma:** Google Identity (Credential Manager), Android Health Connect, Google Drive REST API v3, Storage Access Framework (`OpenDocumentTree`), `WorkManager` y Gemini REST API
+- **Versión:** `1.4.0`
 - **Estado:** `Approved`
-- **Fecha:** `2026-12-07`
+- **Fecha:** `2026-12-19`
 - **Módulos derivados:** `android/core/data`, `android/feature/workout-history`, `android/app`
-- **Referencias:** [`CONST-0001`](../../constitution.md), [`ADR-0006`](../../architecture/adr/ADR-0006-optional-google-cloud-and-ai-integrations.md), [`CONT-AI-EXPORT-001`](../../contracts/ai-workout-export-v1.schema.json), [`CONT-GEMINI-001`](../../contracts/gemini-rowing-course-v1.schema.json), [`CHG-0002`](../../changes/CHG-0002-google-auth-3d-rowing-catalog-dashboard-and-ble-control.md), [`CHG-0006`](../../changes/CHG-0006-welcome-home-real-google-ai-and-3d-textures.md), [`CHG-0015`](../../changes/CHG-0015-hevy-plans-persistence-calendar-drive-icon-and-ux-polish.md)
+- **Referencias:** [`CONST-0001`](../../constitution.md), [`ADR-0006`](../../architecture/adr/ADR-0006-optional-google-cloud-and-ai-integrations.md), [`CONT-AI-EXPORT-001`](../../contracts/ai-workout-export-v1.schema.json), [`CONT-GEMINI-001`](../../contracts/gemini-rowing-course-v1.schema.json), [`CHG-0002`](../../changes/CHG-0002-google-auth-3d-rowing-catalog-dashboard-and-ble-control.md), [`CHG-0006`](../../changes/CHG-0006-welcome-home-real-google-ai-and-3d-textures.md), [`CHG-0015`](../../changes/CHG-0015-hevy-plans-persistence-calendar-drive-icon-and-ux-polish.md), [`CHG-0022`](../../changes/CHG-0022-wave3-muscle-heatmap-readiness-body-trends-and-share-card.md), [`CHG-0023`](../../changes/CHG-0023-wave4-interactive-wearos-v2-autobackup-and-fit-export.md), [`CHG-0025`](../../changes/CHG-0025-google-health-watch-vitals-and-upbeat-voice-coach.md)
 
 ---
 
 ## 1. Autenticación con cuenta de Google (Opcional / Opt-In)
 
-- **Mecanismo único:** `CredentialManager` con `GetGoogleIdOption` / `GetSignInWithGoogleOption` utilizando `BuildConfig.GOOGLE_OAUTH_CLIENT_ID`.
-- **Sin perfil falso de desarrollo:** Si `BuildConfig.GOOGLE_OAUTH_CLIENT_ID` está vacío o no hay Google Play Services disponibles, la app **no** crea ni autentica cuentas ficticias (`local-google-dev` eliminado en `CHG-0015`); muestra un error explícito informando que la integración con Google es opcional y requiere OAuth Client ID configurado.
-- **Datos recuperados:** `accountId` (opaco en memoria/DB, nunca logueado en claro), `displayName`, `email`, `photoUrl`.
+- **Mecanismo secuencial (`CHG-0025`):** `CredentialManager` en `Dispatchers.Main` con `BuildConfig.GOOGLE_OAUTH_CLIENT_ID`, realizando intentos separados (nunca mezclados en un mismo `GetCredentialRequest`): (1) `GetGoogleIdOption(filterByAuthorizedAccounts = true)`, (2) `GetGoogleIdOption(filterByAuthorizedAccounts = false)`, (3) `GetSignInWithGoogleOption`.
+- **Selector real del sistema y sin perfil falso:** Si `BuildConfig.GOOGLE_OAUTH_CLIENT_ID` está vacío o no existen credenciales OAuth en `CredentialManager`, la app abre el selector real de cuentas Google del sistema (`AccountManager.newChooseAccountIntent`) para vincular únicamente una cuenta real existente en el teléfono. FitBud **no** crea ni autentica cuentas ficticias (`local-google-dev` eliminado en `CHG-0015`) y muestra el motivo explícito en UI si falla o el usuario cancela.
+- **Datos recuperados:** `accountId` (opaco en memoria/DB, nunca logueado en claro), `displayName` (resuelto vía `GoogleProfileNameResolver`: `displayName` → `givenName + familyName` → claim JWT `name` → prefijo email), `email`, `photoUrl`.
 - **Persistencia local:** Se almacena en `UserPhysiologyProfileEntity` dentro de Room + SQLCipher (`FitBudDatabase`). Toda la funcionalidad offline de entrenamiento funciona sin iniciar sesión en Google.
 
 ---
@@ -22,16 +22,19 @@
 ## 2. Integración con Health Connect (Opt-In)
 
 - **SDK:** `androidx.health.connect:connect-client`.
-- **Permisos solicitados *just-in-time*:**
-  - Lectura: `READ_HEART_RATE`, `READ_RESTING_HEART_RATE`, `READ_HEART_RATE_VARIABILITY`, `READ_SLEEP`, `READ_WEIGHT`.
+- **Permisos solicitados *just-in-time* (tolerancia parcial `CHG-0025`):**
+  - Lectura: `READ_HEART_RATE`, `READ_RESTING_HEART_RATE`, `READ_HEART_RATE_VARIABILITY`, `READ_SLEEP`, `READ_WEIGHT`, `READ_HEIGHT`, `READ_BODY_FAT`. Cada tipo se consulta individualmente según los permisos efectivamente concedidos (`any`), sin bloquear el resto ante permisos parciales.
   - Escritura: `WRITE_EXERCISE`, `WRITE_DISTANCE`, `WRITE_TOTAL_CALORIES_BURNED`.
 - **Publicación de sesiones:** Al finalizar una sesión válida (`WorkoutSession`), si el usuario concedió permisos de escritura, FitBud publica `ExerciseSessionRecord`, `DistanceRecord` (en cardio/remo) y `TotalCaloriesBurnedRecord`.
-- **Lecturas del día (`HealthConnectDailySnapshot`):**
-  - `restingHeartRateBpm: Int?`
-  - `latestHeartRateBpm: Int?`
-  - `hrvRmssdMillis: Double?`
-  - `sleepDurationMinutes: Int?`
-  - `sleepQualityLabel: String?` (`Óptimo`, `Bueno`, `Regular`, `Bajo`)
+- **Lecturas recientes (`HealthConnectDailySnapshot`, ventanas ampliadas `CHG-0025`):**
+  - `restingHeartRateBpm: Int?` (ventana `7 d`, registro más reciente por `time`)
+  - `latestHeartRateBpm: Int?` y `latestHeartRateAtUtcMillis: Long?` (ventana `24 h`, muestra más reciente por `time`)
+  - `hrvRmssdMillis: Double?` (ventana `7 d`, registro más reciente por `time`)
+  - `sleepDurationMinutes: Int?` y `sleepQualityLabel: String?` (`Óptimo`, `Bueno`, `Regular`, `Bajo`, ventana `36 h`)
+  - `weightKg: Double?`, `heightCm: Double?`, `bodyFatPercent: Double?` (ventana `365 d`, registro más reciente por `time`, usados para hidratar campos vacíos de `UserPhysiologyProfile` vía `HealthProfileHydrator`)
+  - `grantedPermissionCount: Int`
+  - **Refresco automático:** al abrir la app, en `onResume`, al acceder a `Perfil` y cada `20 s` mientras `Perfil` permanece visible.
+  - **Alimentación a Readiness (`CHG-0022`):** `HealthConnectDailySnapshot` alimenta el cálculo de `ReadinessSnapshot` (`DOM-0001` §8.5) junto con la carga aguda/crónica local de sesiones completadas.
 - **Privacidad:** Ninguna constante vital ni dato biométrico crudo se escribe en `logcat` en builds de producción (`CONST-0001` §7.3).
 
 ---
@@ -45,9 +48,9 @@ FitBud soporta dos destinos complementarios de exportación JSON (`FitBudHistory
    - **Carpeta destino:** `FitBud/workouts/` (resuelta/creada vía `files.list` / `files.create`), con `driveFolderId` persistido en `AppPreferencesStore`.
    - **Nombre de archivo:** `fitbud_session_<yyyyMMdd_HHmmss>_<modality>.json` conforme al contrato [`ai-workout-export-v1.schema.json`](../../contracts/ai-workout-export-v1.schema.json).
    - **Cola offline:** Si no hay red o token activo, la exportación queda en `SyncOutboxEntity` con estado `PENDING` para reintento posterior desde `Historial / Perfil`.
-2. **Storage Access Framework (`OpenDocumentTree`):**
+2. **Storage Access Framework (`OpenDocumentTree`) y Backup Semanal (`WorkManager`, `CHG-0023`):**
    - El usuario puede seleccionar cualquier carpeta local o carpeta sincronizada por la app nativa de Google Drive / sistema en Android mediante `OpenDocumentTree`.
-   - FitBud persiste el permiso URI (`takePersistableUriPermission`) y los metadatos `driveFolderUri` / `driveFolderName` en `AppPreferencesStore` para permitir backups locales en 1 toque sin requerir OAuth.
+   - FitBud persiste el permiso URI (`takePersistableUriPermission`) y los metadatos `driveFolderUri` / `driveFolderName` en `AppPreferencesStore` para permitir backups locales en 1 toque y una **programación periódica semanal (`WorkManager`)** con restricciones `Constraints` (sin batería baja y almacenamiento suficiente).
 
 ---
 

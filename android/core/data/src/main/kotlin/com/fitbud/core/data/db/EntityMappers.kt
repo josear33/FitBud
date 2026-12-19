@@ -2,6 +2,9 @@
 
 package com.fitbud.core.data.db
 
+import com.fitbud.core.domain.hiit.HiitIntervalEngine
+import com.fitbud.core.domain.hiit.HiitIntervalPlan
+import com.fitbud.core.domain.hiit.HiitProtocolType
 import com.fitbud.core.domain.model.BiologicalSex
 import com.fitbud.core.domain.model.BodyMeasurementEntry
 import com.fitbud.core.domain.model.BodyMeasurements
@@ -91,6 +94,22 @@ private data class PlanActivityDto(
     val restBetweenSetsSeconds: Int = QuickStrengthDefaults.DEFAULT_REST_BETWEEN_SETS_SECONDS,
     val restBetweenRepsSeconds: Int = QuickStrengthDefaults.DEFAULT_REST_BETWEEN_REPS_SECONDS,
     val sets: List<PlannedSetDto> = emptyList(),
+    val hiitPlan: HiitPlanDto? = null,
+)
+
+@Serializable
+private data class HiitPlanDto(
+    val hiitId: String,
+    val name: String,
+    val protocol: String,
+    val warmupSeconds: Int,
+    val workSeconds: Int,
+    val restSeconds: Int,
+    val rounds: Int,
+    val cycles: Int = 1,
+    val restBetweenCyclesSeconds: Int = 0,
+    val cooldownSeconds: Int = 0,
+    val roundLabels: List<String> = emptyList(),
 )
 
 fun MetricSample.toEntity(updatedAtUtcMillis: Long): MetricSampleEntity =
@@ -313,6 +332,14 @@ fun SavedWorkoutPlan.toEntity(updatedAtUtcMillis: Long): SavedWorkoutPlanEntity 
                         kind = "ROWING",
                         courseId = activity.courseId,
                     )
+
+                is WorkoutPlanActivity.HiitIntervalActivity ->
+                    PlanActivityDto(
+                        activityId = activity.activityId,
+                        orderIndex = activity.orderIndex,
+                        kind = "HIIT",
+                        hiitPlan = activity.hiitPlan.toDto(),
+                    )
             }
         }
     return SavedWorkoutPlanEntity(
@@ -330,30 +357,39 @@ fun SavedWorkoutPlanEntity.toDomain(): SavedWorkoutPlan {
     val dtos = mapperJson.decodeFromString<List<PlanActivityDto>>(activitiesJson)
     val activities =
         dtos.sortedBy { it.orderIndex }.map { dto ->
-            if (dto.kind == "ROWING") {
-                WorkoutPlanActivity.RowingCourseActivity(
-                    activityId = dto.activityId,
-                    orderIndex = dto.orderIndex,
-                    courseId = dto.courseId.orEmpty(),
-                )
-            } else {
-                WorkoutPlanActivity.StrengthActivity(
-                    activityId = dto.activityId,
-                    orderIndex = dto.orderIndex,
-                    exerciseId = dto.exerciseId.orEmpty(),
-                    restBetweenSetsSeconds = dto.restBetweenSetsSeconds,
-                    restBetweenRepsSeconds = dto.restBetweenRepsSeconds,
-                    sets =
-                        dto.sets.sortedBy { it.orderIndex }.map { setDto ->
-                            PlannedStrengthSet(
-                                setId = setDto.setId,
-                                orderIndex = setDto.orderIndex,
-                                setType = StrengthSetType.valueOf(setDto.setType),
-                                weightKg = setDto.weightKg,
-                                reps = setDto.reps,
-                            )
-                        },
-                )
+            when (dto.kind) {
+                "ROWING" ->
+                    WorkoutPlanActivity.RowingCourseActivity(
+                        activityId = dto.activityId,
+                        orderIndex = dto.orderIndex,
+                        courseId = dto.courseId.orEmpty(),
+                    )
+
+                "HIIT" ->
+                    WorkoutPlanActivity.HiitIntervalActivity(
+                        activityId = dto.activityId,
+                        orderIndex = dto.orderIndex,
+                        hiitPlan = dto.hiitPlan?.toDomainOrDefault() ?: HiitIntervalEngine.presetTabata(),
+                    )
+
+                else ->
+                    WorkoutPlanActivity.StrengthActivity(
+                        activityId = dto.activityId,
+                        orderIndex = dto.orderIndex,
+                        exerciseId = dto.exerciseId.orEmpty(),
+                        restBetweenSetsSeconds = dto.restBetweenSetsSeconds,
+                        restBetweenRepsSeconds = dto.restBetweenRepsSeconds,
+                        sets =
+                            dto.sets.sortedBy { it.orderIndex }.map { setDto ->
+                                PlannedStrengthSet(
+                                    setId = setDto.setId,
+                                    orderIndex = setDto.orderIndex,
+                                    setType = StrengthSetType.valueOf(setDto.setType),
+                                    weightKg = setDto.weightKg,
+                                    reps = setDto.reps,
+                                )
+                            },
+                    )
             }
         }
     return SavedWorkoutPlan(
@@ -491,3 +527,35 @@ fun BodyMeasurementEntryEntity.toDomain(): BodyMeasurementEntry =
                 rightCalfCm = rightCalfCm,
             ),
     )
+
+private fun HiitIntervalPlan.toDto(): HiitPlanDto =
+    HiitPlanDto(
+        hiitId = hiitId,
+        name = name,
+        protocol = protocol.name,
+        warmupSeconds = warmupSeconds,
+        workSeconds = workSeconds,
+        restSeconds = restSeconds,
+        rounds = rounds,
+        cycles = cycles,
+        restBetweenCyclesSeconds = restBetweenCyclesSeconds,
+        cooldownSeconds = cooldownSeconds,
+        roundLabels = roundLabels,
+    )
+
+private fun HiitPlanDto.toDomainOrDefault(): HiitIntervalPlan =
+    runCatching {
+        HiitIntervalPlan(
+            hiitId = hiitId,
+            name = name,
+            protocol = HiitProtocolType.valueOf(protocol),
+            warmupSeconds = warmupSeconds,
+            workSeconds = workSeconds,
+            restSeconds = restSeconds,
+            rounds = rounds,
+            cycles = cycles,
+            restBetweenCyclesSeconds = restBetweenCyclesSeconds,
+            cooldownSeconds = cooldownSeconds,
+            roundLabels = roundLabels,
+        )
+    }.getOrElse { HiitIntervalEngine.presetTabata() }

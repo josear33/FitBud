@@ -44,20 +44,24 @@ fun Rowing3DViewport(
     val engine = rememberEngine()
     val materialLoader = rememberMaterialLoader(engine)
     val environmentLoader = rememberEnvironmentLoader(engine)
+    val modelLoader = rememberModelLoader(engine)
+    val renderer = rememberRenderer(engine)
     val view = rememberView(engine)
     val scene = rememberScene(engine)
     val cameraNode = rememberCameraNode(engine)
 
     val deps =
-        remember(context, engine, scene, view, cameraNode, materialLoader, environmentLoader) {
+        remember(context, engine, scene, view, renderer, cameraNode, materialLoader, environmentLoader, modelLoader) {
             FilamentWorldDeps(
                 context = context,
                 engine = engine,
                 scene = scene,
                 view = view,
+                renderer = renderer,
                 cameraNode = cameraNode,
                 materialLoader = materialLoader,
                 environmentLoader = environmentLoader,
+                modelLoader = modelLoader,
             )
         }
     val controller = remember(deps) { FilamentWorldController(deps) }
@@ -85,8 +89,6 @@ private fun RowingSceneSurface(
     cadenceSpm: Double,
     modifier: Modifier = Modifier,
 ) {
-    val modelLoader = rememberModelLoader(deps.engine)
-    val renderer = rememberRenderer(deps.engine)
     val environment = remember(controller, biome) { controller.applyBiome(biome) }
     var viewportAspect by remember { mutableFloatStateOf(16f / 9f) }
     val latestSpeed by rememberUpdatedState(speedFactor)
@@ -113,12 +115,12 @@ private fun RowingSceneSurface(
         Scene(
             modifier = Modifier.fillMaxSize(),
             engine = deps.engine,
-            modelLoader = modelLoader,
+            modelLoader = deps.modelLoader,
             materialLoader = deps.materialLoader,
             environmentLoader = deps.environmentLoader,
             view = deps.view,
             isOpaque = true,
-            renderer = renderer,
+            renderer = deps.renderer,
             scene = deps.scene,
             environment = environment,
             mainLightNode = null,

@@ -4,11 +4,15 @@ import com.fitbud.core.data.db.StrengthSetLogEntity
 import com.fitbud.core.data.db.SyncState
 import com.fitbud.core.data.db.WorkoutSessionEntity
 import com.fitbud.core.data.performance.TelemetryDownsampler
+import com.fitbud.core.domain.analytics.CompletedSetMuscleSample
+import com.fitbud.core.domain.analytics.MuscleHeatmapEngine
+import com.fitbud.core.domain.model.BodyMeasurementEntry
 import com.fitbud.core.domain.model.HeartRateZone
 import com.fitbud.core.domain.model.HeartRateZoneCalculator
 import com.fitbud.core.domain.model.MetricSample
 import com.fitbud.core.domain.model.MetricType
 import com.fitbud.core.domain.model.WorkoutModality
+import com.fitbud.core.domain.strength.ExerciseDefinition
 import com.fitbud.core.domain.strength.ExerciseTrackingType
 import com.fitbud.core.domain.strength.StrengthAnalyticsEngine
 import com.fitbud.core.domain.strength.StrengthSetLog
@@ -33,6 +37,8 @@ class WorkoutHistoryCoordinator {
     private val mutableState = MutableStateFlow(WorkoutHistoryUiState())
     val uiState: StateFlow<WorkoutHistoryUiState> = mutableState.asStateFlow()
     private var referenceNowUtcMillis: Long? = null
+    private var cachedStrengthSets: List<StrengthSetLogEntity> = emptyList()
+    private var cachedCatalogById: Map<String, ExerciseDefinition> = emptyMap()
 
     fun loadSessions(
         sessions: List<WorkoutSessionEntity>,
@@ -43,6 +49,54 @@ class WorkoutHistoryCoordinator {
             recomputeHistoryState(
                 current.copy(allSessions = sessions),
                 nowUtcMillis,
+                cachedStrengthSets,
+                cachedCatalogById,
+            )
+        }
+    }
+
+    fun updateMuscleHeatmapInputs(
+        sets: List<StrengthSetLogEntity>,
+        catalog: List<ExerciseDefinition>,
+        nowUtcMillis: Long? = null,
+    ) {
+        cachedStrengthSets = sets
+        cachedCatalogById = catalog.associateBy { it.exerciseId }
+        val effectiveNow = nowUtcMillis ?: referenceNowUtcMillis ?: System.currentTimeMillis()
+        referenceNowUtcMillis = effectiveNow
+        mutableState.update { current ->
+            recomputeHistoryState(current, effectiveNow, cachedStrengthSets, cachedCatalogById)
+        }
+    }
+
+    fun updateBodyMeasurements(
+        entries: List<BodyMeasurementEntry>,
+        nowUtcMillis: Long? = null,
+    ) {
+        val effectiveNow = nowUtcMillis ?: referenceNowUtcMillis ?: System.currentTimeMillis()
+        referenceNowUtcMillis = effectiveNow
+        mutableState.update { current ->
+            recomputeHistoryState(
+                current.copy(bodyMeasurements = entries),
+                effectiveNow,
+                cachedStrengthSets,
+                cachedCatalogById,
+            )
+        }
+    }
+
+    fun selectBodyMetricTrend(
+        kind: BodyMetricTrendKind,
+        nowUtcMillis: Long? = null,
+    ) {
+        val effectiveNow = nowUtcMillis ?: referenceNowUtcMillis ?: System.currentTimeMillis()
+        referenceNowUtcMillis = effectiveNow
+        mutableState.update { current ->
+            recomputeHistoryState(
+                current.copy(selectedBodyMetric = kind),
+                effectiveNow,
+                cachedStrengthSets,
+                cachedCatalogById,
             )
         }
     }
@@ -54,7 +108,12 @@ class WorkoutHistoryCoordinator {
         val effectiveNow = nowUtcMillis ?: referenceNowUtcMillis ?: System.currentTimeMillis()
         referenceNowUtcMillis = effectiveNow
         mutableState.update { current ->
-            recomputeHistoryState(current.copy(filter = filter), effectiveNow)
+            recomputeHistoryState(
+                current.copy(filter = filter),
+                effectiveNow,
+                cachedStrengthSets,
+                cachedCatalogById,
+            )
         }
     }
 
@@ -65,7 +124,12 @@ class WorkoutHistoryCoordinator {
         val effectiveNow = nowUtcMillis ?: referenceNowUtcMillis ?: System.currentTimeMillis()
         referenceNowUtcMillis = effectiveNow
         mutableState.update { current ->
-            recomputeHistoryState(current.copy(timeWindow = window), effectiveNow)
+            recomputeHistoryState(
+                current.copy(timeWindow = window),
+                effectiveNow,
+                cachedStrengthSets,
+                cachedCatalogById,
+            )
         }
     }
 
@@ -87,7 +151,12 @@ class WorkoutHistoryCoordinator {
                         session
                     }
                 }
-            recomputeHistoryState(current.copy(allSessions = updatedAll), nowUtcMillis)
+            recomputeHistoryState(
+                current.copy(allSessions = updatedAll),
+                nowUtcMillis,
+                cachedStrengthSets,
+                cachedCatalogById,
+            )
         }
     }
 
@@ -181,6 +250,8 @@ class WorkoutHistoryCoordinator {
 private fun recomputeHistoryState(
     state: WorkoutHistoryUiState,
     nowUtcMillis: Long,
+    allStrengthSets: List<StrengthSetLogEntity>,
+    catalogById: Map<String, ExerciseDefinition>,
 ): WorkoutHistoryUiState {
     val activeSessions =
         state.allSessions
@@ -188,10 +259,29 @@ private fun recomputeHistoryState(
             .sortedByDescending { it.startedAtUtcMillis }
     val modalityFiltered = applyFilter(activeSessions, state.filter)
     val windowFiltered = applyTimeWindow(modalityFiltered, state.timeWindow, nowUtcMillis)
+    val previousWindowSessions = applyPreviousTimeWindow(modalityFiltered, state.timeWindow, nowUtcMillis)
+    val delta = computeComparisonDelta(windowFiltered, previousWindowSessions, state.timeWindow)
+    val activeSessionIds = windowFiltered.map { it.sessionId }.toSet()
+    val heatmapSamples =
+        allStrengthSets
+            .filter { it.deletedAtUtcMillis == null && it.sessionId in activeSessionIds }
+            .map { set ->
+                CompletedSetMuscleSample(
+                    exerciseId = set.exerciseId,
+                    setType = runCatching { StrengthSetType.valueOf(set.setType) }.getOrDefault(StrengthSetType.NORMAL),
+                    isCompleted = set.isCompleted,
+                    completedAtUtcMillis = set.completedAtUtcMillis ?: set.updatedAtUtcMillis,
+                )
+            }
+    val heatmap = MuscleHeatmapEngine.compute(heatmapSamples, catalogById, nowUtcMillis)
+    val bodyTrend =
+        computeBodyTrendSeries(state.bodyMeasurements, state.selectedBodyMetric, state.timeWindow, nowUtcMillis)
     return state.copy(
         visibleSessions = windowFiltered,
         weeklySummary = computeWeeklySummary(activeSessions, nowUtcMillis),
-        periodAnalytics = computePeriodAnalytics(windowFiltered, state.timeWindow, nowUtcMillis),
+        periodAnalytics = computePeriodAnalytics(windowFiltered, state.timeWindow, nowUtcMillis, delta),
+        muscleHeatmap = heatmap,
+        bodyTrendSeries = bodyTrend,
     )
 }
 
@@ -222,6 +312,7 @@ private fun computePeriodAnalytics(
     sessions: List<WorkoutSessionEntity>,
     window: HistoryTimeWindow,
     nowUtcMillis: Long,
+    comparisonDelta: PeriodComparisonDelta = PeriodComparisonDelta(),
 ): PeriodAnalyticsSummary {
     val spanDays = window.days ?: YEAR_DAYS_FALLBACK
     val totalWindowMillis = spanDays * WorkoutHistoryCoordinator.MILLIS_PER_DAY
@@ -256,6 +347,7 @@ private fun computePeriodAnalytics(
         totalEnergyKcal = sessions.sumOf { it.totalEnergyKcal },
         volumeBuckets = volumeChart,
         durationBuckets = durationChart,
+        comparisonDelta = comparisonDelta,
     )
 }
 

@@ -3,12 +3,15 @@
 package com.fitbud.feature.rowingworkout.engine3d
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import com.fitbud.feature.rowingworkout.Rowing3DBiome
 import com.google.android.filament.Box
 import com.google.android.filament.Engine
 import com.google.android.filament.IndexBuffer
 import com.google.android.filament.Material
 import com.google.android.filament.MaterialInstance
+import com.google.android.filament.Texture
 import com.google.android.filament.VertexBuffer
 import com.google.android.filament.gltfio.MaterialProvider
 import io.github.sceneview.loaders.MaterialLoader
@@ -105,15 +108,16 @@ object ProceduralTerrainMeshBuilder {
 
     fun buildWaterSurfaceMesh(
         biome: Rowing3DBiome,
-        segX: Int = 36,
+        segX: Int = 44,
         segZ: Int = 96,
-        width: Float = 148f,
+        width: Float = 228f,
         length: Float = WORLD_PERIOD_Z + CHUNK_LENGTH,
     ): IndexedMeshData {
         val cfg = filamentBiomeConfig(biome)
         val cols = segX + 1
         val rows = segZ + 1
         val arrays = TerrainAttributeArrays(cols * rows)
+        val tangentFrameQuat = floatArrayOf(-0.70710677f, 0f, 0f, 0.70710677f)
 
         for (iz in 0 until rows) {
             val vz = iz.toFloat() / segZ.toFloat()
@@ -123,7 +127,7 @@ object ProceduralTerrainMeshBuilder {
                 val normX = (ix.toFloat() / segX.toFloat()) * 2f - 1f
                 val localX = normX * width * 0.5f
                 val bankT = smoothstep(0.18f, 0.50f, abs(normX))
-                val shimmer = 0.03f * sin(phaseZ * 2f + localX * 0.35f) * cos(phaseZ - localX * 0.22f)
+                val shimmer = 0.015f * sin(phaseZ * 2f + localX * 0.35f) * cos(phaseZ - localX * 0.22f)
                 val r =
                     (cfg.deepWaterColor.r + (cfg.shallowWaterColor.r - cfg.deepWaterColor.r) * bankT + shimmer)
                         .coerceIn(0f, 1f)
@@ -133,16 +137,13 @@ object ProceduralTerrainMeshBuilder {
                 val b =
                     (cfg.deepWaterColor.b + (cfg.shallowWaterColor.b - cfg.deepWaterColor.b) * bankT + shimmer)
                         .coerceIn(0f, 1f)
-                val nx = 0.06f * cos(localX * 0.42f + phaseZ) + 0.03f * sin(localX * 0.85f - phaseZ * 2f)
-                val nz = 0.08f * sin(phaseZ * 2f + localX * 0.24f) + 0.04f * cos(phaseZ * 3f - localX * 0.5f)
-                val waveQuat = normalToTangentQuaternion(Vec3(nx, 1f, nz).normalized())
                 writeVertexAttributes(
                     vIdx = iz * cols + ix,
                     arrays = arrays,
                     spec =
                         TerrainVertexSpec(
                             pos = Vec3(localX, 0f, localZ),
-                            quat = waveQuat,
+                            quat = tangentFrameQuat,
                             color = Rgb(r, g, b),
                             ao = 1f,
                             u = (normX + 1f) * 0.5f,
@@ -184,7 +185,10 @@ object ProceduralTerrainMeshBuilder {
                 .indexCount(mesh.indices.size)
                 .bufferType(IndexBuffer.Builder.IndexType.UINT)
                 .build(engine)
-        indexBuffer.setBuffer(engine, intArrayToDirectBuffer(mesh.indices))
+        val idxBuf = ByteBuffer.allocateDirect(mesh.indices.size * 4).order(ByteOrder.nativeOrder())
+        idxBuf.asIntBuffer().put(mesh.indices)
+        idxBuf.rewind()
+        indexBuffer.setBuffer(engine, idxBuf)
 
         val box =
             Box(
@@ -212,8 +216,63 @@ object ProceduralTerrainMeshBuilder {
                 buf.flip()
                 materialLoader.createMaterial(buf)
             }
+        }.onSuccess {
+            fitbud3dInfo("Loaded compiled material $path")
+        }.onFailure { err ->
+            fitbud3dError("Failed to load compiled material $path", err)
         }.getOrNull()
     }
+
+    fun loadAssetTexture(
+        engine: Engine,
+        context: Context,
+        assetPath: String,
+        srgb: Boolean,
+    ): Texture? =
+        runCatching {
+            val opts =
+                BitmapFactory.Options().apply {
+                    inScaled = false
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                    inPremultiplied = false
+                }
+            val bitmap =
+                context.assets.open(assetPath).use { stream ->
+                    BitmapFactory.decodeStream(stream, null, opts)
+                } ?: error("BitmapFactory.decodeStream returned null for $assetPath")
+            try {
+                val direct = ByteBuffer.allocateDirect(bitmap.byteCount).order(ByteOrder.nativeOrder())
+                bitmap.copyPixelsToBuffer(direct)
+                direct.flip()
+                var levels = 1
+                var dim = max(bitmap.width, bitmap.height)
+                while (dim > 1) {
+                    dim /= 2
+                    levels++
+                }
+                val tex =
+                    Texture
+                        .Builder()
+                        .width(bitmap.width)
+                        .height(bitmap.height)
+                        .levels(levels)
+                        .sampler(Texture.Sampler.SAMPLER_2D)
+                        .format(if (srgb) Texture.InternalFormat.SRGB8_A8 else Texture.InternalFormat.RGBA8)
+                        .build(engine)
+                tex.setImage(
+                    engine,
+                    0,
+                    Texture.PixelBufferDescriptor(direct, Texture.Format.RGBA, Texture.Type.UBYTE),
+                )
+                tex.generateMipmaps(engine)
+                fitbud3dInfo("Loaded texture $assetPath (${bitmap.width}x${bitmap.height}, linear=${!srgb})")
+                tex
+            } finally {
+                bitmap.recycle()
+            }
+        }.onFailure { err ->
+            fitbud3dError("Failed to load texture $assetPath", err)
+        }.getOrNull()
 
     fun createPbrVertexColorInstance(
         materialLoader: MaterialLoader,
@@ -360,13 +419,6 @@ object ProceduralTerrainMeshBuilder {
     private fun floatArrayToDirectBuffer(data: FloatArray): ByteBuffer {
         val bb = ByteBuffer.allocateDirect(data.size * 4).order(ByteOrder.nativeOrder())
         bb.asFloatBuffer().put(data)
-        bb.rewind()
-        return bb
-    }
-
-    private fun intArrayToDirectBuffer(data: IntArray): ByteBuffer {
-        val bb = ByteBuffer.allocateDirect(data.size * 4).order(ByteOrder.nativeOrder())
-        bb.asIntBuffer().put(data)
         bb.rewind()
         return bb
     }

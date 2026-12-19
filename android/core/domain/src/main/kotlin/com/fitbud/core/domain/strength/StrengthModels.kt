@@ -162,6 +162,11 @@ data class RoutineDiffResult(
         get() = hasStructuralChanges || hasValueChanges
 }
 
+enum class RestTimerKind {
+    BETWEEN_SETS,
+    BETWEEN_EXERCISES,
+}
+
 sealed interface RestTimerState {
     data object Idle : RestTimerState
 
@@ -169,9 +174,11 @@ sealed interface RestTimerState {
         val exerciseId: String,
         val totalSeconds: Int,
         val remainingSeconds: Int,
+        val restKind: RestTimerKind = RestTimerKind.BETWEEN_SETS,
     ) : RestTimerState
 
     data class Finished(
         val exerciseId: String,
+        val restKind: RestTimerKind = RestTimerKind.BETWEEN_SETS,
     ) : RestTimerState
 }

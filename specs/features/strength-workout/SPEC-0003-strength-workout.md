@@ -1,12 +1,12 @@
 # [SPEC-0003] Entrenamiento de Fuerza Personalizado y Planes Mixtos
 
 - **ID:** `SPEC-0003`
-- **Título:** Catálogo Exhaustivo de Ejercicios, Planes Mixtos y Registro en Vivo de Fuerza
+- **Título:** Catálogo Exhaustivo de Ejercicios, Planes Mixtos/HIIT, Audio Coach y Herramientas Pro de Fuerza
 - **Estado:** `Approved`
-- **Versión:** `2.0.0`
-- **Fecha:** `2026-12-07`
+- **Versión:** `2.2.0`
+- **Fecha:** `2026-12-19`
 - **Módulo Android asociado:** `android/feature/strength-workout`
-- **ADRs / Protocolos / Specs relacionadas:** [`ADR-0002`](../../architecture/adr/ADR-0002-encrypted-local-persistence-and-serialization.md), [`ADR-0003`](../../architecture/adr/ADR-0003-wearos-companion-architecture.md), [`PROTO-0003`](../../protocols/wearables/PROTO-0003-wearos-pixel-watch.md), [`DOM-0001`](../../domain/canonical-domain-model.md), [`DOM-0002`](../../domain/sensor-fusion-and-accumulators.md), [`DOM-0003`](../../domain/training-programs-and-strength-model.md), [`UI-0001`](../../ui/navigation-and-design-system.md)
+- **ADRs / Protocolos / Specs relacionadas:** [`ADR-0002`](../../architecture/adr/ADR-0002-encrypted-local-persistence-and-serialization.md), [`ADR-0003`](../../architecture/adr/ADR-0003-wearos-companion-architecture.md), [`PROTO-0003`](../../protocols/wearables/PROTO-0003-wearos-pixel-watch.md), [`DOM-0001`](../../domain/canonical-domain-model.md), [`DOM-0002`](../../domain/sensor-fusion-and-accumulators.md), [`DOM-0003`](../../domain/training-programs-and-strength-model.md), [`UI-0001`](../../ui/navigation-and-design-system.md), [`UI-0002`](../../ui/UI-0002-volt-obsidian-design-system.md), [`CHG-0020`](../../changes/CHG-0020-wave1-hiit-audio-coach-and-strength-pro.md), [`CHG-0025`](../../changes/CHG-0025-google-health-watch-vitals-and-upbeat-voice-coach.md)
 
 ---
 
@@ -30,8 +30,15 @@ Esta funcionalidad cubre la planificación, ejecución en vivo y seguimiento de 
 - **Registro en vivo de fuerza:**
   - Cabecera en vivo con duración, volumen total (`kg`/`lb`), series, repeticiones y píldora opcional de FC / Zona `Z1–Z5`.
   - Edición inline **siempre disponible** (tanto en edición de plan como durante la sesión en curso) para cambiar tipo de serie (`W`/`N`/`D`/`F`), peso en la unidad elegida y repeticiones.
-  - Columna **"Anterior" (*Previous*)** y récords históricos calculados **exclusivamente desde el historial real persistido** del usuario (`CHG-0015`, sin marcas sintéticas de ejemplo).
+  - Columna **"Anterior" (*Previous*)** y récords históricos calculados **exclusivamente desde el historial real persistido** del usuario (`CHG-0015`, sin marcas sintéticas de ejemplo), junto con **sugerencias de sobrecarga progresiva** (`ProgressiveOverloadAdvisor`).
   - Temporizador de descanso automático (`-15s`, `+15s`, `Saltar`), superseries (`supersetGroupId`), RPE, badges `PR` (`MAX_WEIGHT`, `MAX_ESTIMATED_1RM` Epley, `MAX_SET_VOLUME` excluyendo `WARMUP`), retorno a `Inicio` sin perder la sesión (`ActiveSessionMiniBanner`) y cancelación con diálogo *Guardar en historial / Descartar*.
+- **Herramientas Pro de Fuerza e HIIT Manos-Libres (`CHG-0020`):**
+  - **Calculadora de Discos (*Plate Calculator*):** accesible desde cada fila con barra (`BarbellProfile` + `PlateInventory`) mostrando los discos exactos por lado.
+  - **Sustitución rápida (`Swap Exercise`):** cambiar un ejercicio ocupado en el gimnasio (solo hoy o permanente en el plan) priorizando equivalentes del mismo `primaryMuscle`.
+  - **Generador de calentamiento en 1 toque (`WarmupSetGenerator`):** inserta series `WARMUP` al `50 % / 70 % / 85 %` del peso objetivo.
+  - **Notas en 3 niveles (`ExerciseNoteScope`):** nota fija del ejercicio (`EXERCISE_PINNED`), nota de rutina (`ROUTINE_PINNED`) y nota de sesión (`SESSION_ONLY`).
+  - **Teclado deportivo compacto (`CompactWorkoutKeypad`):** selector táctil rápido `-2.5/+2.5`, `-1/+1`, `W/N/D/F` y `RPE` sin abrir el teclado completo del sistema.
+  - **Intervalos HIIT y Audio Coach (`HiitIntervalPlan` + `AudioCueEngine` + `StrengthRestCueEngine`, `CHG-0025`):** entrenamientos `TABATA`, `EMOM`, `AMRAP` y `CUSTOM_INTERVALS` (sueltos o dentro de `SavedWorkoutPlan`) con modo pantalla completa legible a `2–3 m` y avisos sonoros PCM alegres/TTS en **4 voces seleccionables** con *music ducking* (`AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`). En sesiones de **Fuerza**, avisa con cuenta atrás `3, 2, 1` y frase motivacional corta y jovial (sin `"Hit me!"`) tanto al terminar descansos **entre series** (`BETWEEN_SETS`) como **entre ejercicios** (`BETWEEN_EXERCISES`).
 
 ### Out-of-Scope (Excluido explícitamente)
 - Red social, feed de amigos o seguimiento público de perfiles (FitBud es privado y Local-First).
@@ -54,7 +61,7 @@ Esta funcionalidad cubre la planificación, ejecución en vivo y seguimiento de 
 - **RF-02 (Gestión de planes mixtos y rutinas):** Permitir CRUD de `SavedWorkoutPlan` (`WorkoutPlanEditorScreen`) mezclando `StrengthActivity` y `RowingCourseActivity`, más `StrengthRoutine`/`RoutineFolder`, configurando `restBetweenSetsSeconds`, `restBetweenRepsSeconds` y `restAfterExerciseSeconds`.
 - **RF-03 (Ejecución en vivo, entreno rápido vacío y transición mixta):** Iniciar sesión vacía desde `+ Entreno rápido`, desde plan guardado mixto (transicionando al remo tras finalizar fuerza mediante `MixedWorkoutContinueDialog`), o desde ejercicio rápido; añadir ejercicios o recorridos en caliente; soportar Pausa, Cancelar (*Guardar / Descartar*) y retorno a `Inicio` (`ActiveSessionMiniBanner`).
 - **RF-04 (Edición inline continua y columna "Anterior" real):** Renderizar filas adaptadas a `ExerciseTrackingType` con edición inline en todo momento de `StrengthSetType` (`WARMUP`, `NORMAL`, `DROP_SET`, `FAILURE`), peso (`kg`/`lb`) y repeticiones, mostrando en *Anterior* únicamente marcas reales del historial persistido (`CHG-0015`).
-- **RF-05 (Temporizador de descanso y notificaciones):** Al marcar como completada (`✓`) una serie con `restTimerSeconds > 0`, iniciar `RestTimerState.Running` con barra flotante (`-15s`, `+15s`, `Saltar`).
+- **RF-05 (Temporizador de descanso y Audio Coach en fuerza):** Al marcar como completada (`✓`) una serie con descanso configurado, iniciar `RestTimerState.Running` con `RestTimerKind.BETWEEN_SETS` —o `RestTimerKind.BETWEEN_EXERCISES` si es la última serie del ejercicio y hay otro pendiente— mostrando barra flotante etiquetada (`-15s`, `+15s`, `Saltar`) y emitiendo avisos `3, 2, 1` + frase motivacional corta animada (`StrengthRestCueEngine`, `CHG-0025`).
 - **RF-06 (Analíticas en vivo, PRs y unidades):** Calcular volumen total, totales de series/reps y detectar PRs (`StrengthAnalyticsEngine`, `DOM-0003`) excluyendo series `WARMUP` y pendientes, convirtiendo visualización entre `kg` y `lb` sobre almacenamiento canónico en `kg`.
 - **RF-07 (Wearable opcional y pantalla activa):** Con `Pixel Watch` conectado (`PROTO-0003`), iniciar sesión en Health Services, registrar FC mín./media/máx. y calorías; mantener `FLAG_KEEP_SCREEN_ON` durante toda sesión activa.
 - **RF-08 (Actualización de plantilla al finalizar):** Al pulsar *Finalizar* sobre una `StrengthRoutine`, ejecutar `RoutineDiffDetector` y ofrecer actualizar plantilla si hubo cambios.
@@ -102,6 +109,14 @@ Esta funcionalidad cubre la planificación, ejecución en vivo y seguimiento de 
   - **Given** un `SavedWorkoutPlan` con 2 ejercicios de fuerza y `course_rowing_nordic_2k`,
   - **When** el usuario inicia el plan, edita peso/tipo inline en fuerza y pulsa *Finalizar*,
   - **Then** persiste la sesión de fuerza y muestra `MixedWorkoutContinueDialog` para transicionar directamente al remo 3D.
+- **CA-04 (Calculadora de discos, Swap y calentamiento en 1 toque):**
+  - **Given** un usuario en *Sentadilla con barra* (`20 kg`) configurando `100 kg` con `PlateInventory` estándar o buscando alternativa por máquina ocupada,
+  - **When** abre la calculadora, pulsa `Generar calentamiento` o selecciona `Swap (solo hoy)`,
+  - **Then** visualiza `[20, 20]` kg por lado, inserta series `W` (`50/70/85%`) y reemplaza el ejercicio únicamente en la sesión actual conservando el `SavedWorkoutPlan` original.
+- **CA-05 (HIIT Tabata + Audio Coach con music ducking):**
+  - **Given** un bloque `HiitIntervalActivity` (`TABATA 20s/10s × 8`) con música externa reproduciéndose,
+  - **When** se ejecuta el temporizador a pantalla completa y entra en los últimos `3 s`,
+  - **Then** `AudioCueEngine` solicita `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`, reproduce pitidos `3-2-1`, vibra en transición y restaura el volumen de la música sin detenerla.
 
 ---
 
@@ -109,6 +124,6 @@ Esta funcionalidad cubre la planificación, ejecución en vivo y seguimiento de 
 
 | Requisito | Criterio de aceptación | Fixture / Escenario (`verification/`) | Módulo / Destino (`android/`) |
 | --- | --- | --- | --- |
-| `RF-01`, `RF-02` | `CA-01` | `verification/fixtures/domain-strength-and-courses/`, `hevy/` | `android/core/data`, `android/feature/strength-workout` |
-| `RF-03`, `RF-04`, `RF-05`, `RF-06`, `RF-08` | `CA-02`, `CA-03` | `verification/fixtures/domain-strength-and-courses/` | `android/core/domain`, `android/feature/strength-workout`, `android/app` |
+| `RF-01`, `RF-02` | `CA-01`, `CA-04` | `verification/fixtures/domain-strength-and-courses/`, `domain-waves/`, `hevy/` | `android/core/data`, `android/feature/strength-workout` |
+| `RF-03`, `RF-04`, `RF-05`, `RF-06`, `RF-08` | `CA-02`, `CA-03`, `CA-05` | `verification/fixtures/domain-strength-and-courses/`, `domain-waves/` | `android/core/domain`, `android/feature/strength-workout`, `android/app` |
 | `RF-07` | Integración opcional Wear OS | `verification/fixtures/wearos-pixel-watch/` | `android/core/wearable`, `android/feature/strength-workout` |

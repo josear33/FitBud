@@ -40,6 +40,7 @@ import com.fitbud.core.domain.model.WorkoutModality
 import com.fitbud.core.ui.components.FitBudTopBar
 import com.fitbud.core.ui.components.MetricBarChart
 import com.fitbud.core.ui.components.MetricReadoutCard
+import com.fitbud.core.ui.components.MuscleHeatmapCard
 import com.fitbud.core.ui.components.ZoneDistributionBar
 import com.fitbud.core.ui.components.formatDurationSeconds
 import com.fitbud.core.ui.icons.FitBudIcons
@@ -60,11 +61,13 @@ fun WorkoutHistoryScreen(
     unitSystem: MeasurementUnitSystem = MeasurementUnitSystem.METRIC,
     onSelectFilter: (HistoryModalityFilter) -> Unit = {},
     onSelectTimeWindow: (HistoryTimeWindow) -> Unit = {},
+    onSelectBodyMetric: (BodyMetricTrendKind) -> Unit = {},
     onExportJsonClick: () -> Unit = {},
     onImportHevyClick: () -> Unit = {},
     importStatusMessage: String? = null,
     onDeleteSession: (String) -> Unit = {},
     onRepeatSession: (WorkoutSessionEntity) -> Unit = {},
+    onShareSession: (WorkoutSessionEntity) -> Unit = {},
     onHomeClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -116,7 +119,16 @@ fun WorkoutHistoryScreen(
             item { HistoryTimeWindowChipsRow(state.timeWindow, onSelectTimeWindow) }
             item { HistoryFilterChipsRow(state.filter, onSelectFilter) }
             item { DashboardKpiGrid(state.visibleSessions, state.periodAnalytics, state.timeWindow, unitSystem) }
+            item { MuscleHeatmapCard(snapshot = state.muscleHeatmap) }
             item { ModalityBreakdownBar(state.visibleSessions) }
+            item {
+                BodyMeasurementsTrendCard(
+                    selectedKind = state.selectedBodyMetric,
+                    series = state.bodyTrendSeries,
+                    unitSystem = unitSystem,
+                    onSelectKind = onSelectBodyMetric,
+                )
+            }
             item {
                 MetricBarChart(
                     title = "Volumen (${UnitConverters.weightUnitLabel(unitSystem)})",
@@ -153,6 +165,7 @@ fun WorkoutHistoryScreen(
                         session = session,
                         unitSystem = unitSystem,
                         onRepeat = { onRepeatSession(session) },
+                        onShare = { onShareSession(session) },
                         onDelete = { onDeleteSession(session.sessionId) },
                     )
                 }
@@ -225,6 +238,7 @@ private fun HistorySessionCard(
     session: WorkoutSessionEntity,
     unitSystem: MeasurementUnitSystem = MeasurementUnitSystem.METRIC,
     onRepeat: () -> Unit = {},
+    onShare: () -> Unit = {},
     onDelete: () -> Unit = {},
 ) {
     val isStrength = session.modality == WorkoutModality.STRENGTH.name
@@ -271,7 +285,7 @@ private fun HistorySessionCard(
             if (!isStrength) {
                 ZoneDistributionBar(zoneDurationsMillis = defaultVisualZones(session))
             }
-            HistorySessionActions(onRepeat = onRepeat, onDelete = onDelete)
+            HistorySessionActions(onRepeat = onRepeat, onShare = onShare, onDelete = onDelete)
         }
     }
 }
@@ -344,18 +358,127 @@ private fun HistorySessionTitleRow(
 @Composable
 private fun HistorySessionActions(
     onRepeat: () -> Unit,
+    onShare: () -> Unit,
     onDelete: () -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.End,
     ) {
+        TextButton(onClick = onShare, modifier = Modifier.heightIn(min = FitBudDimens.TouchMin)) {
+            Text(text = "Compartir", color = MaterialTheme.colorScheme.secondary)
+        }
         TextButton(onClick = onRepeat, modifier = Modifier.heightIn(min = FitBudDimens.TouchMin)) {
             Text(text = "Repetir")
         }
         TextButton(onClick = onDelete, modifier = Modifier.heightIn(min = FitBudDimens.TouchMin)) {
             Text(text = "Eliminar", color = MaterialTheme.colorScheme.error)
         }
+    }
+}
+
+@Composable
+private fun BodyMeasurementsTrendCard(
+    selectedKind: BodyMetricTrendKind,
+    series: BodyMeasurementTrendSeries,
+    unitSystem: MeasurementUnitSystem,
+    onSelectKind: (BodyMetricTrendKind) -> Unit,
+) {
+    val unitLabel = bodyMetricUnitLabel(selectedKind, unitSystem)
+    val convert = { raw: Double -> convertBodyMetricValue(raw, selectedKind, unitSystem) }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(FitBudDimens.CornerMd),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier.padding(FitBudDimens.SpaceLg),
+            verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
+        ) {
+            Text(
+                text = "Evolución Corporal",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            BodyMetricChipsRow(selectedKind = selectedKind, onSelectKind = onSelectKind)
+            if (series.buckets.isEmpty()) {
+                Text(
+                    text = "Añade medidas en Perfil o importa measurement_data.csv para ver tendencias.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                val latestStr = series.latestValue?.let { "%.1f $unitLabel".format(convert(it)) } ?: "--"
+                val deltaStr =
+                    series.deltaFromStart?.let { d ->
+                        val converted = convert(d)
+                        val sign = if (converted >= 0) "+" else ""
+                        " · Cambio: $sign${"%.1f $unitLabel".format(converted)}"
+                    }.orEmpty()
+                Text(
+                    text = "Actual: $latestStr$deltaStr",
+                    style = MaterialTheme.typography.labelLarge.tabular(),
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+                MetricBarChart(
+                    title = "${selectedKind.label} ($unitLabel)",
+                    buckets = series.buckets.map { b -> b.copy(value = convert(b.value)) },
+                    unitLabel = unitLabel,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BodyMetricChipsRow(
+    selectedKind: BodyMetricTrendKind,
+    onSelectKind: (BodyMetricTrendKind) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
+    ) {
+        BodyMetricTrendKind.entries.forEach { kind ->
+            FilterChip(
+                selected = selectedKind == kind,
+                onClick = { onSelectKind(kind) },
+                modifier = Modifier.heightIn(min = FitBudDimens.TouchMin),
+                label = { Text(kind.label) },
+                colors =
+                    FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
+            )
+        }
+    }
+}
+
+private fun bodyMetricUnitLabel(
+    kind: BodyMetricTrendKind,
+    unitSystem: MeasurementUnitSystem,
+): String {
+    val isMetric = unitSystem == MeasurementUnitSystem.METRIC
+    return when {
+        kind == BodyMetricTrendKind.BODY_FAT -> "%"
+        kind.isWeight -> if (isMetric) "kg" else "lb"
+        else -> if (isMetric) "cm" else "in"
+    }
+}
+
+private fun convertBodyMetricValue(
+    raw: Double,
+    kind: BodyMetricTrendKind,
+    unitSystem: MeasurementUnitSystem,
+): Double {
+    val isMetric = unitSystem == MeasurementUnitSystem.METRIC
+    return when {
+        kind == BodyMetricTrendKind.BODY_FAT -> raw
+        kind.isWeight -> UnitConverters.kgToDisplay(raw, unitSystem)
+        isMetric -> raw
+        else -> UnitConverters.cmToInches(raw)
     }
 }
 
@@ -416,6 +539,19 @@ private fun DashboardKpiGrid(
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
+            val deltaParts =
+                listOfNotNull(
+                    analytics.comparisonDelta.sessionCountDeltaPercent?.let { "Sesiones ${formatSignedPct(it)}" },
+                    analytics.comparisonDelta.volumeDeltaPercent?.let { "Volumen ${formatSignedPct(it)}" },
+                    analytics.comparisonDelta.durationDeltaPercent?.let { "Tiempo ${formatSignedPct(it)}" },
+                )
+            if (deltaParts.isNotEmpty()) {
+                Text(
+                    text = "vs periodo previo: ${deltaParts.joinToString(" · ")}",
+                    style = MaterialTheme.typography.labelSmall.tabular(),
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
@@ -615,3 +751,5 @@ private fun TableRowLine(
         )
     }
 }
+
+private fun formatSignedPct(value: Int): String = if (value >= 0) "+$value%" else "$value%"

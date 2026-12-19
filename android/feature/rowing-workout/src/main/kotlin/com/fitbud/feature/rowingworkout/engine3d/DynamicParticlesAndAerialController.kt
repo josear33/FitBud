@@ -18,16 +18,19 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-private const val MOTE_COUNT = 84
-private const val MOTE_VERTS = MOTE_COUNT * 3
+private const val BIRD_COUNT = 7
+private const val BIRD_VERTS = BIRD_COUNT * 9
 private const val CONTRAIL_SEGMENTS = 28
 private const val CONTRAIL_VERTS = CONTRAIL_SEGMENTS * 2
-private const val CLOUD_COUNT = 6
+private const val MOTE_COUNT = 44
+private const val MOTE_VERTS = MOTE_COUNT * 3
+private const val CONFETTI_COUNT = 36
+private const val CONFETTI_VERTS = CONFETTI_COUNT * 3
 
 /**
- * Manages the 7-bird V-flock, distant airplane with 56-vertex preallocated contrail,
- * 6 slow-drifting high-altitude 3D clouds, and 84 preallocated ambient atmospheric motes
- * (`0` heap allocations inside `update`).
+ * Manages the sweeping 7-bird V-flock, distant airplane with 56-vertex preallocated contrail,
+ * 44 sunlit mid-air ambient motes, and 36 colorful festive confetti pieces hovering over upcoming
+ * river milestone arches (`0` heap allocations inside `update`).
  */
 class DynamicParticlesAndAerialController(
     private val engine: Engine,
@@ -35,26 +38,16 @@ class DynamicParticlesAndAerialController(
     private val materialLoader: MaterialLoader,
 ) {
     private var flockEntity: Int = 0
-    private var flockBuffers: GpuMeshBuffers? = null
+    private var flockVb: VertexBuffer? = null
+    private var flockIb: IndexBuffer? = null
     private var flockMaterial: MaterialInstance? = null
+    private val flockPosByteBuf: ByteBuffer =
+        ByteBuffer.allocateDirect(BIRD_VERTS * 3 * 4).order(ByteOrder.nativeOrder())
+    private val flockPosFloatBuf: FloatBuffer = flockPosByteBuf.asFloatBuffer()
 
     private var airplaneEntity: Int = 0
     private var airplaneBuffers: GpuMeshBuffers? = null
     private var airplaneMaterial: MaterialInstance? = null
-
-    private val cloudEntities = IntArray(CLOUD_COUNT)
-    private var cloudBuffers: GpuMeshBuffers? = null
-    private var cloudMaterial: MaterialInstance? = null
-
-    private var moteEntity: Int = 0
-    private var moteVb: VertexBuffer? = null
-    private var moteIb: IndexBuffer? = null
-    private var moteMaterial: MaterialInstance? = null
-    private val motePosByteBuf: ByteBuffer =
-        ByteBuffer.allocateDirect(
-            MOTE_VERTS * 3 * 4,
-        ).order(ByteOrder.nativeOrder())
-    private val motePosFloatBuf: FloatBuffer = motePosByteBuf.asFloatBuffer()
 
     private var contrailEntity: Int = 0
     private var contrailVb: VertexBuffer? = null
@@ -64,16 +57,27 @@ class DynamicParticlesAndAerialController(
         ByteBuffer.allocateDirect(CONTRAIL_VERTS * 3 * 4).order(ByteOrder.nativeOrder())
     private val contrailPosFloatBuf: FloatBuffer = contrailPosByteBuf.asFloatBuffer()
 
+    private var moteEntity: Int = 0
+    private var moteVb: VertexBuffer? = null
+    private var moteIb: IndexBuffer? = null
+    private var moteMaterial: MaterialInstance? = null
+    private val motePosByteBuf: ByteBuffer =
+        ByteBuffer.allocateDirect(MOTE_VERTS * 3 * 4).order(ByteOrder.nativeOrder())
+    private val motePosFloatBuf: FloatBuffer = motePosByteBuf.asFloatBuffer()
+
+    private var confettiEntity: Int = 0
+    private var confettiVb: VertexBuffer? = null
+    private var confettiIb: IndexBuffer? = null
+    private var confettiMaterial: MaterialInstance? = null
+    private val confettiPosByteBuf: ByteBuffer =
+        ByteBuffer.allocateDirect(CONFETTI_VERTS * 3 * 4).order(ByteOrder.nativeOrder())
+    private val confettiPosFloatBuf: FloatBuffer = confettiPosByteBuf.asFloatBuffer()
+
     private val matrixScratch = FloatArray(16)
 
     fun ensureInitialized(biome: Rowing3DBiome) {
         if (flockEntity == 0) {
-            val mesh = ProceduralPlaceholderMeshes.buildBirdFlockMesh()
-            val buf = ProceduralTerrainMeshBuilder.uploadMesh(engine, mesh, Vec3(0f, 0f, -6f), Vec3(12f, 4f, 12f))
-            val mat = ProceduralTerrainMeshBuilder.createPbrVertexColorInstance(materialLoader, false, 0f, 0.7f)
-            flockBuffers = buf
-            flockMaterial = mat
-            flockEntity = buildStaticRenderable(buf, mat)
+            initBirdFlock()
         }
         if (airplaneEntity == 0) {
             val mesh = ProceduralPlaceholderMeshes.buildAirplaneMesh()
@@ -83,26 +87,23 @@ class DynamicParticlesAndAerialController(
             airplaneMaterial = mat
             airplaneEntity = buildStaticRenderable(buf, mat)
         }
-        if (moteEntity == 0) {
-            initMotes(biome)
+        if (contrailEntity == 0) {
             initContrail()
         }
-        initClouds()
+        if (confettiEntity == 0) {
+            initConfetti()
+        }
+        if (moteEntity == 0) {
+            initMotes(biome)
+        } else {
+            updateMoteColors(biome)
+        }
     }
 
     fun update(physics: BoatPhysicsController) {
         val t = physics.elapsedSec
         val tm = engine.transformManager
-        if (flockEntity != 0) {
-            val inst = tm.getInstance(flockEntity)
-            if (inst != 0) {
-                val fx = physics.camX - 24f + sin(t * 0.14f) * 32f
-                val fy = 22f + sin(t * 0.45f) * 1.4f
-                val fz = physics.camZ - 115f + cos(t * 0.10f) * 28f
-                fillTranslation(matrixScratch, fx, fy, fz)
-                tm.setTransform(inst, matrixScratch)
-            }
-        }
+        updateBirdFlock(physics)
         val airAngle = t * 0.045f
         val ax = physics.camX + cos(airAngle) * 145f
         val ay = 92f
@@ -116,13 +117,14 @@ class DynamicParticlesAndAerialController(
         }
         updateContrail(physics, ax, ay, az)
         updateMotes(physics)
-        updateClouds(physics)
+        updateConfetti(physics)
     }
 
     fun destroy() {
-        destroyMeshEntity(flockEntity, flockBuffers, flockMaterial)
+        destroyDynamicTriGroup(flockEntity, flockVb, flockIb, flockMaterial)
         flockEntity = 0
-        flockBuffers = null
+        flockVb = null
+        flockIb = null
         flockMaterial = null
 
         destroyMeshEntity(airplaneEntity, airplaneBuffers, airplaneMaterial)
@@ -130,53 +132,93 @@ class DynamicParticlesAndAerialController(
         airplaneBuffers = null
         airplaneMaterial = null
 
-        destroyClouds()
-
-        if (moteEntity != 0) {
-            scene.removeEntity(moteEntity)
-            engine.destroyEntity(moteEntity)
-            EntityManager.get().destroy(moteEntity)
-            moteEntity = 0
-        }
-        moteVb?.let { engine.destroyVertexBuffer(it) }
-        moteIb?.let { engine.destroyIndexBuffer(it) }
-        moteMaterial?.let { materialLoader.destroyMaterialInstance(it) }
-        moteVb = null
-        moteIb = null
-        moteMaterial = null
-
-        if (contrailEntity != 0) {
-            scene.removeEntity(contrailEntity)
-            engine.destroyEntity(contrailEntity)
-            EntityManager.get().destroy(contrailEntity)
-            contrailEntity = 0
-        }
-        contrailVb?.let { engine.destroyVertexBuffer(it) }
-        contrailIb?.let { engine.destroyIndexBuffer(it) }
-        contrailMaterial?.let { materialLoader.destroyMaterialInstance(it) }
+        destroyDynamicTriGroup(contrailEntity, contrailVb, contrailIb, contrailMaterial)
+        contrailEntity = 0
         contrailVb = null
         contrailIb = null
         contrailMaterial = null
+
+        destroyDynamicTriGroup(confettiEntity, confettiVb, confettiIb, confettiMaterial)
+        confettiEntity = 0
+        confettiVb = null
+        confettiIb = null
+        confettiMaterial = null
+
+        destroyDynamicTriGroup(moteEntity, moteVb, moteIb, moteMaterial)
+        moteEntity = 0
+        moteVb = null
+        moteIb = null
+        moteMaterial = null
     }
 
-    private fun initMotes(biome: Rowing3DBiome) {
-        val cfg = filamentBiomeConfig(biome)
-        val colors = FloatArray(MOTE_VERTS * 4)
-        val tangents = FloatArray(MOTE_VERTS * 4)
-        val uvs = FloatArray(MOTE_VERTS * 2)
-        val indices = IntArray(MOTE_VERTS) { it }
+    private fun initBirdFlock() {
+        val colors = FloatArray(BIRD_VERTS * 4)
+        val tangents = FloatArray(BIRD_VERTS * 4)
+        val uvs = FloatArray(BIRD_VERTS * 2)
+        val indices = IntArray(BIRD_VERTS) { it }
         val upQuat = normalToTangentQuaternion(Vec3(0f, 1f, 0f))
-        for (i in 0 until MOTE_VERTS) {
+        for (i in 0 until BIRD_VERTS) {
             System.arraycopy(upQuat, 0, tangents, i * 4, 4)
-            colors[i * 4] = cfg.sunGlowColor.r
-            colors[i * 4 + 1] = cfg.sunGlowColor.g
-            colors[i * 4 + 2] = cfg.sunGlowColor.b
-            colors[i * 4 + 3] = 0.8f
+            colors[i * 4] = 0.08f
+            colors[i * 4 + 1] = 0.10f
+            colors[i * 4 + 2] = 0.13f
+            colors[i * 4 + 3] = 1.0f
         }
-        moteVb = createDynamicVb(engine, MOTE_VERTS, tangents, colors, uvs)
-        moteIb = createIndexBuffer(engine, indices)
-        moteMaterial = ProceduralTerrainMeshBuilder.createPbrVertexColorInstance(materialLoader, true, 0f, 0.5f)
-        moteEntity = createDynamicEntity(moteVb!!, moteIb!!, moteMaterial!!)
+        flockVb = createDynamicVb(engine, BIRD_VERTS, tangents, colors, uvs)
+        flockIb = createIndexBuffer(engine, indices)
+        flockMaterial = ProceduralTerrainMeshBuilder.createPbrVertexColorInstance(materialLoader, true, 0f, 0.72f)
+        flockEntity = createDynamicEntity(flockVb!!, flockIb!!, flockMaterial!!)
+    }
+
+    private fun updateBirdFlock(physics: BoatPhysicsController) {
+        val vb = flockVb ?: return
+        val t = physics.elapsedSec
+        val cycle = (t * 0.042f) % 1.0f
+        val sweepSide = if (((t * 0.042f).toInt() % 2) == 0) 1f else -1f
+        val leadX = physics.camX + sweepSide * (-52f + cycle * 104f)
+        val leadY = 19.5f + sin(cycle * 3.14159f) * 6.5f
+        val leadZ = physics.camZ - 64f - cos(cycle * 3.14159f) * 28f
+        flockPosFloatBuf.clear()
+        for (i in 0 until BIRD_COUNT) {
+            val rank = (i + 1) / 2
+            val side =
+                if (i == 0) {
+                    0f
+                } else if (i % 2 == 1) {
+                    -1f
+                } else {
+                    1f
+                }
+            val bx = leadX + side * rank * 3.6f
+            val by = leadY + rank * 0.65f
+            val bz = leadZ - rank * 3.4f
+            val flap = sin(t * 6.8f + i * 0.9f) * 0.56f
+            // Body triangle
+            putBirdVert(bx, by, bz - 0.85f)
+            putBirdVert(bx - 0.22f, by, bz + 0.45f)
+            putBirdVert(bx + 0.22f, by, bz + 0.45f)
+            // Left wing
+            putBirdVert(bx, by, bz - 0.25f)
+            putBirdVert(bx - 1.55f, by + flap, bz + 0.28f)
+            putBirdVert(bx, by, bz + 0.30f)
+            // Right wing
+            putBirdVert(bx, by, bz - 0.25f)
+            putBirdVert(bx, by, bz + 0.30f)
+            putBirdVert(bx + 1.55f, by + flap, bz + 0.28f)
+        }
+        flockPosFloatBuf.flip()
+        flockPosByteBuf.rewind()
+        vb.setBufferAt(engine, 0, flockPosByteBuf)
+    }
+
+    private fun putBirdVert(
+        x: Float,
+        y: Float,
+        z: Float,
+    ) {
+        flockPosFloatBuf.put(x)
+        flockPosFloatBuf.put(y)
+        flockPosFloatBuf.put(z)
     }
 
     private fun initContrail() {
@@ -202,54 +244,6 @@ class DynamicParticlesAndAerialController(
         contrailIb = createIndexBuffer(engine, indices)
         contrailMaterial = ProceduralTerrainMeshBuilder.createPbrVertexColorInstance(materialLoader, true, 0f, 0.9f)
         contrailEntity = createDynamicEntity(contrailVb!!, contrailIb!!, contrailMaterial!!)
-    }
-
-    private fun initClouds() {
-        if (cloudBuffers != null) return
-        val mesh = ProceduralPlaceholderMeshes.buildCloudClusterMesh()
-        val buf = ProceduralTerrainMeshBuilder.uploadMesh(engine, mesh, Vec3(0f, 0f, 0f), Vec3(14f, 6f, 10f))
-        val mat = ProceduralTerrainMeshBuilder.createPbrVertexColorInstance(materialLoader, false, 0f, 0.98f)
-        cloudBuffers = buf
-        cloudMaterial = mat
-        for (i in 0 until CLOUD_COUNT) {
-            cloudEntities[i] = buildStaticRenderable(buf, mat)
-        }
-    }
-
-    private fun updateClouds(physics: BoatPhysicsController) {
-        val tm = engine.transformManager
-        val t = physics.elapsedSec
-        for (i in 0 until CLOUD_COUNT) {
-            val entity = cloudEntities[i]
-            val inst = if (entity != 0) tm.getInstance(entity) else 0
-            if (inst != 0) {
-                val lateral = if (i % 2 == 0) -1f else 1f
-                val cx = physics.camX + lateral * (34f + (i * 29f)) + sin(t * 0.04f + i) * 18f
-                val cy = 68f + (i % 3) * 14f
-                val zSpan = 340f
-                val rawZ = ((i * 62f + t * 2.6f) % zSpan)
-                val cz = physics.camZ - 75f - rawZ
-                fillTranslation(matrixScratch, cx, cy, cz)
-                tm.setTransform(inst, matrixScratch)
-            }
-        }
-    }
-
-    private fun destroyClouds() {
-        val em = EntityManager.get()
-        for (i in 0 until CLOUD_COUNT) {
-            val e = cloudEntities[i]
-            if (e != 0) {
-                scene.removeEntity(e)
-                engine.destroyEntity(e)
-                em.destroy(e)
-                cloudEntities[i] = 0
-            }
-        }
-        cloudBuffers?.destroy(engine)
-        cloudMaterial?.let { materialLoader.destroyMaterialInstance(it) }
-        cloudBuffers = null
-        cloudMaterial = null
     }
 
     private fun updateContrail(
@@ -280,30 +274,148 @@ class DynamicParticlesAndAerialController(
         vb.setBufferAt(engine, 0, contrailPosByteBuf)
     }
 
+    private fun destroyDynamicTriGroup(
+        entity: Int,
+        vb: VertexBuffer?,
+        ib: IndexBuffer?,
+        mat: MaterialInstance?,
+    ) {
+        if (entity != 0) {
+            scene.removeEntity(entity)
+            engine.destroyEntity(entity)
+            EntityManager.get().destroy(entity)
+        }
+        vb?.let { engine.destroyVertexBuffer(it) }
+        ib?.let { engine.destroyIndexBuffer(it) }
+        mat?.let { materialLoader.destroyMaterialInstance(it) }
+    }
+
+    private fun initMotes(biome: Rowing3DBiome) {
+        val colors = FloatArray(MOTE_VERTS * 4)
+        val tangents = FloatArray(MOTE_VERTS * 4)
+        val uvs = FloatArray(MOTE_VERTS * 2)
+        val indices = IntArray(MOTE_VERTS) { it }
+        val upQuat = normalToTangentQuaternion(Vec3(0f, 1f, 0f))
+        val tint = moteColorForBiome(biome)
+        for (i in 0 until MOTE_VERTS) {
+            System.arraycopy(upQuat, 0, tangents, i * 4, 4)
+            colors[i * 4] = tint.r
+            colors[i * 4 + 1] = tint.g
+            colors[i * 4 + 2] = tint.b
+            colors[i * 4 + 3] = 0.7f
+        }
+        moteVb = createDynamicVb(engine, MOTE_VERTS, tangents, colors, uvs)
+        moteIb = createIndexBuffer(engine, indices)
+        moteMaterial = ProceduralTerrainMeshBuilder.createPbrVertexColorInstance(materialLoader, true, 0f, 0.65f)
+        moteEntity = createDynamicEntity(moteVb!!, moteIb!!, moteMaterial!!)
+    }
+
+    private fun updateMoteColors(biome: Rowing3DBiome) {
+        val vb = moteVb ?: return
+        val tint = moteColorForBiome(biome)
+        val colors = FloatArray(MOTE_VERTS * 4)
+        for (i in 0 until MOTE_VERTS) {
+            colors[i * 4] = tint.r
+            colors[i * 4 + 1] = tint.g
+            colors[i * 4 + 2] = tint.b
+            colors[i * 4 + 3] = 0.7f
+        }
+        vb.setBufferAt(engine, 2, toDirectFloatBuffer(colors))
+    }
+
+    private fun moteColorForBiome(biome: Rowing3DBiome): Rgb =
+        when (biome) {
+            Rowing3DBiome.ALPINE_LAKE -> Rgb(0.96f, 0.90f, 0.56f)
+            Rowing3DBiome.CANYON_RIVER -> Rgb(0.95f, 0.72f, 0.44f)
+            Rowing3DBiome.URBAN_WATERFRONT -> Rgb(0.62f, 0.84f, 0.98f)
+        }
+
+    private fun initConfetti() {
+        val palette =
+            arrayOf(
+                floatArrayOf(0.95f, 0.30f, 0.28f),
+                floatArrayOf(0.98f, 0.64f, 0.20f),
+                floatArrayOf(0.96f, 0.86f, 0.28f),
+                floatArrayOf(0.24f, 0.78f, 0.64f),
+                floatArrayOf(0.28f, 0.56f, 0.94f),
+                floatArrayOf(0.76f, 0.36f, 0.86f),
+            )
+        val colors = FloatArray(CONFETTI_VERTS * 4)
+        val tangents = FloatArray(CONFETTI_VERTS * 4)
+        val uvs = FloatArray(CONFETTI_VERTS * 2)
+        val indices = IntArray(CONFETTI_VERTS) { it }
+        val upQuat = normalToTangentQuaternion(Vec3(0f, 1f, 0f))
+        for (i in 0 until CONFETTI_COUNT) {
+            val rgb = palette[i % palette.size]
+            for (v in 0 until 3) {
+                val vi = i * 3 + v
+                System.arraycopy(upQuat, 0, tangents, vi * 4, 4)
+                colors[vi * 4] = rgb[0]
+                colors[vi * 4 + 1] = rgb[1]
+                colors[vi * 4 + 2] = rgb[2]
+                colors[vi * 4 + 3] = 1.0f
+            }
+        }
+        confettiVb = createDynamicVb(engine, CONFETTI_VERTS, tangents, colors, uvs)
+        confettiIb = createIndexBuffer(engine, indices)
+        confettiMaterial = ProceduralTerrainMeshBuilder.createPbrVertexColorInstance(materialLoader, true, 0f, 0.75f)
+        confettiEntity = createDynamicEntity(confettiVb!!, confettiIb!!, confettiMaterial!!)
+    }
+
+    private fun updateConfetti(physics: BoatPhysicsController) {
+        val vb = confettiVb ?: return
+        val t = physics.elapsedSec
+        val archStep = 100f
+        val nextArchZ = kotlin.math.floor((physics.camZ - 14f) / archStep) * archStep
+        val archX = riverCenterX(nextArchZ)
+        confettiPosFloatBuf.clear()
+        for (i in 0 until CONFETTI_COUNT) {
+            val seed = i * 1.93f
+            val life = (t * 0.45f + i * 0.13f) % 1.0f
+            val px = archX + sin(seed * 2.7f + t * 1.4f) * (2.5f + life * 4.8f)
+            val py = 7.4f + (1f - life) * 3.8f + cos(seed + t * 2.2f) * 0.6f
+            val pz = nextArchZ + cos(seed * 3.1f + t * 1.1f) * 2.4f
+            putTriInto(confettiPosFloatBuf, px, py, pz, 0.14f)
+        }
+        confettiPosFloatBuf.flip()
+        confettiPosByteBuf.rewind()
+        vb.setBufferAt(engine, 0, confettiPosByteBuf)
+    }
+
     private fun updateMotes(physics: BoatPhysicsController) {
         val vb = moteVb ?: return
         val t = physics.elapsedSec
         motePosFloatBuf.clear()
         for (i in 0 until MOTE_COUNT) {
             val seed = i * 1.37f
-            val zOffset = (seed * 9.3f + t * 2.2f) % 56f
-            val x = physics.camX + sin(seed * 3.1f + t * 0.35f) * 18f
-            val y = 0.6f + abs(cos(seed * 2.3f + t * 0.25f)) * 7.5f
-            val z = physics.camZ - 4f - zOffset
-            val sz = 0.055f
-            motePosFloatBuf.put(x)
-            motePosFloatBuf.put(y + sz)
-            motePosFloatBuf.put(z)
-            motePosFloatBuf.put(x - sz)
-            motePosFloatBuf.put(y - sz)
-            motePosFloatBuf.put(z + sz * 0.4f)
-            motePosFloatBuf.put(x + sz)
-            motePosFloatBuf.put(y - sz)
-            motePosFloatBuf.put(z - sz * 0.4f)
+            val zOffset = (seed * 8.9f + t * 1.6f) % 48f
+            val px = physics.camX + sin(seed * 3.1f + t * 0.32f) * 18f
+            val py = 1.45f + abs(cos(seed * 2.3f + t * 0.22f)) * 4.0f
+            val pz = physics.camZ - 8f - zOffset
+            val sz = 0.028f
+            putTriInto(motePosFloatBuf, px, py, pz, sz)
         }
         motePosFloatBuf.flip()
         motePosByteBuf.rewind()
         vb.setBufferAt(engine, 0, motePosByteBuf)
+    }
+
+    private fun putTriInto(
+        buf: FloatBuffer,
+        x: Float,
+        y: Float,
+        z: Float,
+        sz: Float,
+    ) {
+        buf.put(x)
+        buf.put(y + sz)
+        buf.put(z)
+        buf.put(x - sz)
+        buf.put(y - sz)
+        buf.put(z + sz * 0.4f)
+        buf.put(x + sz)
+        buf.put(y - sz)
+        buf.put(z - sz * 0.4f)
     }
 
     private fun buildStaticRenderable(

@@ -62,9 +62,16 @@ data class HealthDailyMetricsUiState(
     val hasPermissions: Boolean = false,
     val restingHeartRateBpm: Int? = null,
     val latestHeartRateBpm: Int? = null,
+    val latestHeartRateAtUtcMillis: Long? = null,
+    val liveWatchHeartRateBpm: Int? = null,
+    val liveWatchHeartRateUtcMillis: Long? = null,
+    val connectedWatchName: String? = null,
     val hrvRmssdMillis: Double? = null,
     val sleepDurationMinutes: Int? = null,
     val sleepQualityLabel: String? = null,
+    val weightKg: Double? = null,
+    val heightCm: Double? = null,
+    val bodyFatPercent: Double? = null,
 )
 
 data class HevyProfileImportState(

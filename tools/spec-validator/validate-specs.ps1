@@ -80,9 +80,9 @@ $indexFile = Join-Path $specsRoot "INDEX.md"
 $contractsRoot = Join-Path $specsRoot "contracts"
 $fixturesRoot = Join-Path $RepoRoot "verification\fixtures"
 
-$validStatuses = @("Approved", "Accepted", "Superseded", "Draft", "Deprecated")
+$validStatuses = @("Approved", "Accepted", "Superseded", "Draft", "Deprecated", "Todo", "In Progress", "Blocked", "Done", "Completed")
 $versionRequiredPrefixes = @("CONST-", "ARCH-", "DOM-", "GLOSS-", "SPEC-", "PROTO-", "CONT-", "UI-")
-$knownSchemaAliases = @("CONT-WEAR-001", "CONT-HIST-001", "CONT-AI-EXPORT-001", "CONT-GEMINI-001")
+$knownSchemaAliases = @("CONT-WEAR-001", "CONT-WEAR-002", "CONT-HIST-001", "CONT-AI-EXPORT-001", "CONT-GEMINI-001")
 
 $specRecords = @{}
 $supersededIds = New-Object 'System.Collections.Generic.HashSet[string]'
@@ -167,7 +167,7 @@ foreach ($file in $mdFiles) {
 
 # Pass 2: Relative Markdown links, unknown spec ID references, and stale links to Superseded specs
 $linkPattern = [regex]'\[[^\]]+\]\(([^)]+)\)'
-$idRefPattern = [regex]'\b((?:CONST|ARCH|DOM|GLOSS|SPEC|PROTO|CONT|UI|CHG|ADR)-\d{4}|SPEC-BLE-IFIT-RES-\d{3}|CONT-HEVY-CSV-\d{3}|SYS-[A-Z0-9-]+)\b'
+$idRefPattern = [regex]'\b((?:CONST|ARCH|DOM|GLOSS|SPEC|PROTO|CONT|UI|CHG|ADR|PLAN|TASK)-\d{4}|SPEC-BLE-IFIT-RES-\d{3}|CONT-HEVY-CSV-\d{3}|SYS-[A-Z0-9-]+)\b'
 
 foreach ($file in $mdFiles) {
     $relPath = Get-RelativePath $file.FullName
@@ -302,6 +302,43 @@ if (Test-Path $hevyEdgeCsv) {
 }
 else {
     Add-ValidationError "Missing required fixture: verification/fixtures/hevy/hevy_workouts_edge_cases.csv"
+}
+
+$wave1And3Fixture = Join-Path $fixturesRoot "domain-waves\plate-calculator-and-overload-vectors.json"
+if (Test-Path $wave1And3Fixture) {
+    $w1Obj = ConvertFrom-Json ([System.IO.File]::ReadAllText($wave1And3Fixture, [System.Text.Encoding]::UTF8))
+    foreach ($sec in @("plateCalculatorCases", "warmupSetCases", "progressiveOverloadCases", "hiitPhaseCases", "muscleVolumeAndReadinessCases")) {
+        if (-not ($w1Obj.PSObject.Properties.Name -contains $sec) -or $w1Obj.$sec.Count -lt 1) {
+            Add-ValidationError "Fixture plate-calculator-and-overload-vectors.json missing or empty section '$sec'."
+        }
+    }
+}
+else {
+    Add-ValidationError "Missing required fixture: verification/fixtures/domain-waves/plate-calculator-and-overload-vectors.json"
+}
+
+$wave2Fixture = Join-Path $fixturesRoot "domain-waves\ghost-pacer-and-ftp-vectors.json"
+if (Test-Path $wave2Fixture) {
+    $w2Obj = ConvertFrom-Json ([System.IO.File]::ReadAllText($wave2Fixture, [System.Text.Encoding]::UTF8))
+    foreach ($sec in @("ghostPacerCases", "ftpZoneCases", "courseBuilderValidationCases")) {
+        if (-not ($w2Obj.PSObject.Properties.Name -contains $sec) -or $w2Obj.$sec.Count -lt 1) {
+            Add-ValidationError "Fixture ghost-pacer-and-ftp-vectors.json missing or empty section '$sec'."
+        }
+    }
+}
+else {
+    Add-ValidationError "Missing required fixture: verification/fixtures/domain-waves/ghost-pacer-and-ftp-vectors.json"
+}
+
+$wearV2Fixture = Join-Path $fixturesRoot "wearos-pixel-watch\wearos-v2-interactive-vectors.json"
+if (Test-Path $wearV2Fixture) {
+    $w4Obj = ConvertFrom-Json ([System.IO.File]::ReadAllText($wearV2Fixture, [System.Text.Encoding]::UTF8))
+    if ($w4Obj.schemaVersion -ne 2 -or $w4Obj.vectors.Count -lt 4) {
+        Add-ValidationError "Fixture wearos-v2-interactive-vectors.json must define schemaVersion=2 and >= 4 vectors."
+    }
+}
+else {
+    Add-ValidationError "Missing required fixture: verification/fixtures/wearos-pixel-watch/wearos-v2-interactive-vectors.json"
 }
 
 # Pass 4: 1:1 parity between specs/features/<feature> and android/feature/<feature>

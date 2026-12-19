@@ -3,6 +3,7 @@
 package com.fitbud.feature.rowingworkout.engine3d
 
 import kotlin.math.PI
+import kotlin.math.atan2
 import kotlin.math.exp
 import kotlin.math.sin
 
@@ -42,6 +43,12 @@ class BoatPhysicsController {
     var bowOffsetZ: Float = -2.55f
         private set
     var bowPitchDeg: Float = 0f
+        private set
+    var bowRollDeg: Float = 0f
+        private set
+    var fovBoostDeg: Float = 0f
+        private set
+    var riverYawRad: Float = 0f
         private set
     var orbitYawRad: Float = 0f
         private set
@@ -83,17 +90,25 @@ class BoatPhysicsController {
         orbitYawRad *= returnDecay
         orbitPitchRad *= returnDecay
 
-        val heave = sin(strokePhase * 2f * PI.toFloat()) * 0.045f * sf.coerceAtMost(1.2f)
-        camX = riverCenterX(travelZ)
-        camY = 2.45f + heave + orbitPitchRad * 1.6f
+        val heave = sin(strokePhase * 2f * PI.toFloat()) * 0.035f * sf.coerceAtMost(1.2f)
+        val aheadX = riverCenterX(travelZ - 26f)
+        val hereX = riverCenterX(travelZ)
+        val targetYaw = atan2(aheadX - hereX, 26f)
+        riverYawRad += (targetYaw - riverYawRad) * (1f - exp(-dt * 4.5f))
+
+        camX = hereX
+        camY = 1.90f + heave + orbitPitchRad * 1.4f
         camZ = travelZ
-        lookTargetX = riverCenterX(travelZ - 28f) + sin(orbitYawRad) * 18f
-        lookTargetY = 1.15f + orbitPitchRad * 9f
+        val totalYaw = riverYawRad + orbitYawRad
+        lookTargetX = hereX + sin(totalYaw) * 28f
+        lookTargetY = 2.20f + orbitPitchRad * 8.5f
         lookTargetZ = travelZ - 28f
 
-        bowOffsetY = if (aspect < 0.75f) -1.12f else -1.02f
-        bowOffsetZ = -2.55f
-        bowPitchDeg = (driveCurve - 0.35f) * 1.4f
+        fovBoostDeg = (driveCurve * 0.7f * sf.coerceIn(0.4f, 1.2f)).coerceIn(0f, 0.85f)
+        bowOffsetY = if (aspect < 0.75f) -1.24f else -1.12f
+        bowOffsetZ = -1.55f
+        bowPitchDeg = (driveCurve - 0.35f) * 1.15f
+        bowRollDeg = sin(strokePhase * 2f * PI.toFloat()) * 0.45f
     }
 
     companion object {

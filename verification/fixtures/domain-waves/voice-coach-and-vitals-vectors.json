@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "voicePersonas": [
+    {
+      "id": "FEMALE",
+      "minSpeechRate": 1.04,
+      "expectedPitch": 1.18,
+      "expectedSpeechRate": 1.12,
+      "expectedRoboticHarmonics": false
+    },
+    {
+      "id": "MALE",
+      "minSpeechRate": 1.04,
+      "expectedPitch": 0.88,
+      "expectedSpeechRate": 1.10,
+      "expectedRoboticHarmonics": false
+    },
+    {
+      "id": "HUMANOID_ROBOT",
+      "minSpeechRate": 1.04,
+      "expectedPitch": 0.72,
+      "expectedSpeechRate": 1.04,
+      "expectedRoboticHarmonics": true
+    },
+    {
+      "id": "GENDER_NEUTRAL",
+      "minSpeechRate": 1.04,
+      "expectedPitch": 1.03,
+      "expectedSpeechRate": 1.12,
+      "expectedRoboticHarmonics": false
+    }
+  ],
+  "strengthRestCountdownCases": [
+    { "remainingSeconds": 3, "restKind": "BETWEEN_SETS", "expectedText": "Tres" },
+    { "remainingSeconds": 2, "restKind": "BETWEEN_SETS", "expectedText": "Dos" },
+    { "remainingSeconds": 1, "restKind": "BETWEEN_EXERCISES", "expectedText": "Uno" }
+  ],
+  "forbiddenPhrases": ["Hit me!", "hit me"],
+  "googleDisplayNameCases": [
+    {
+      "id": "NAME-DIRECT",
+      "displayName": "Carlos Ruiz",
+      "givenName": "Carlos",
+      "familyName": "Ruiz",
+      "jwtName": null,
+      "email": "carlos@example.com",
+      "expected": "Carlos Ruiz"
+    },
+    {
+      "id": "NAME-GIVEN-FAMILY",
+      "displayName": null,
+      "givenName": "Lucía",
+      "familyName": "Mendoza",
+      "jwtName": null,
+      "email": "lucia@example.com",
+      "expected": "Lucía Mendoza"
+    },
+    {
+      "id": "NAME-JWT",
+      "displayName": null,
+      "givenName": null,
+      "familyName": null,
+      "jwtName": "Ana López",
+      "email": "ana.lopez@example.com",
+      "expected": "Ana López"
+    },
+    {
+      "id": "NAME-EMAIL-FALLBACK",
+      "displayName": null,
+      "givenName": null,
+      "familyName": null,
+      "jwtName": null,
+      "email": "jorge.perez@example.com",
+      "expected": "jorge.perez"
+    }
+  ],
+  "vitalsFusionCases": [
+    {
+      "id": "VITALS-LIVE-FRESH",
+      "liveWatchHrBpm": 72,
+      "liveAgeMillis": 30000,
+      "healthConnectHrBpm": 64,
+      "expectedBpm": 72,
+      "expectedIsLiveFromWatch": true
+    },
+    {
+      "id": "VITALS-LIVE-STALE",
+      "liveWatchHrBpm": 80,
+      "liveAgeMillis": 180000,
+      "healthConnectHrBpm": 62,
+      "expectedBpm": 62,
+      "expectedIsLiveFromWatch": false
+    }
+  ]
+}

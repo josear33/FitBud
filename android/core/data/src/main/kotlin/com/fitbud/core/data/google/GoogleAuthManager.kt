@@ -9,7 +9,9 @@ import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.Scope
@@ -32,6 +34,16 @@ sealed interface DriveAuthResult {
     data class Failed(val reason: String) : DriveAuthResult
 }
 
+sealed interface GoogleSignInOutcome {
+    data class Success(val account: GoogleAccountProfile) : GoogleSignInOutcome
+
+    data class NeedsSystemAccountPicker(val pickerIntent: Intent) : GoogleSignInOutcome
+
+    data class Cancelled(val message: String) : GoogleSignInOutcome
+
+    data class Failed(val message: String) : GoogleSignInOutcome
+}
+
 @Singleton
 class GoogleAuthManager
     @Inject
@@ -40,27 +52,63 @@ class GoogleAuthManager
     ) {
         private val credentialManager = CredentialManager.create(context)
 
+        suspend fun signInWithOutcome(
+            activityContext: Context,
+            serverClientId: String,
+        ): GoogleSignInOutcome =
+            if (serverClientId.isNotBlank()) {
+                executeSequentialCredentialFlow(activityContext, serverClientId)
+            } else {
+                GoogleSignInOutcome.NeedsSystemAccountPicker(buildSystemAccountPickerIntent())
+            }
+
         suspend fun signIn(
             activityContext: Context,
             serverClientId: String,
         ): Result<GoogleAccountProfile> =
-            withContext(Dispatchers.IO) {
-                if (serverClientId.isNotBlank()) {
-                    val credentialResult =
-                        tryCredentialManager(activityContext, serverClientId)
-                    if (credentialResult != null) {
-                        return@withContext Result.success(credentialResult)
-                    }
-                }
-                val deviceAccount = discoverDeviceGoogleAccount("Cuenta vinculada")
-                if (deviceAccount != null) {
-                    Result.success(deviceAccount)
-                } else {
+            when (val outcome = signInWithOutcome(activityContext, serverClientId)) {
+                is GoogleSignInOutcome.Success -> Result.success(outcome.account)
+                is GoogleSignInOutcome.Cancelled -> Result.failure(IllegalStateException(outcome.message))
+                is GoogleSignInOutcome.Failed -> Result.failure(IllegalStateException(outcome.message))
+                is GoogleSignInOutcome.NeedsSystemAccountPicker ->
                     Result.failure(
-                        IllegalStateException("No se encontró una cuenta de Google activa en el dispositivo."),
+                        IllegalStateException("Selecciona tu cuenta de Google en el selector del sistema."),
                     )
-                }
             }
+
+        fun buildSystemAccountPickerIntent(): Intent =
+            AccountManager.newChooseAccountIntent(
+                null,
+                null,
+                arrayOf(GOOGLE_ACCOUNT_TYPE),
+                null,
+                null,
+                null,
+                null,
+            )
+
+        fun profileFromPickedAccount(email: String): GoogleAccountProfile {
+            val cleanEmail = email.trim()
+            val guessedName =
+                cleanEmail
+                    .substringBefore('@')
+                    .replace('.', ' ')
+                    .replace('_', ' ')
+                    .split(' ')
+                    .filter { it.isNotBlank() }
+                    .joinToString(" ") { part -> part.replaceFirstChar { it.uppercase() } }
+                    .ifBlank { cleanEmail }
+            return GoogleAccountProfile(
+                accountId = cleanEmail.hashCode().toUInt().toString(),
+                displayName = guessedName,
+                email = cleanEmail,
+                photoUrl = null,
+                isSignedIn = true,
+                isLocalFallback = true,
+                driveSyncEnabled = true,
+                driveSyncStatusMessage = "Cuenta Google del teléfono vinculada",
+            )
+        }
 
         suspend fun requestDriveAuthorization(activity: Activity): DriveAuthResult =
             withContext(Dispatchers.Main) {
@@ -114,75 +162,116 @@ class GoogleAuthManager
             }
         }
 
-        private suspend fun tryCredentialManager(
+        private suspend fun executeSequentialCredentialFlow(
             activityContext: Context,
             serverClientId: String,
-        ): GoogleAccountProfile? =
+        ): GoogleSignInOutcome =
+            withContext(Dispatchers.Main) {
+                val requests = buildCredentialRequests(serverClientId)
+                var lastError: String? = null
+                var sawNoCredential = false
+
+                for (request in requests) {
+                    when (val step = attemptCredentialRequest(activityContext, request)) {
+                        is StepResult.Found -> return@withContext GoogleSignInOutcome.Success(step.account)
+                        StepResult.Cancelled ->
+                            return@withContext GoogleSignInOutcome.Cancelled(
+                                "Inicio de sesión con Google cancelado.",
+                            )
+                        StepResult.NoCredential -> sawNoCredential = true
+                        is StepResult.Error -> lastError = step.message
+                    }
+                }
+
+                if (sawNoCredential) {
+                    GoogleSignInOutcome.NeedsSystemAccountPicker(buildSystemAccountPickerIntent())
+                } else {
+                    GoogleSignInOutcome.Failed(
+                        lastError ?: "No se pudo completar el inicio de sesión con Google.",
+                    )
+                }
+            }
+
+        private fun buildCredentialRequests(serverClientId: String): List<GetCredentialRequest> {
+            val authorizedOnly =
+                GetCredentialRequest
+                    .Builder()
+                    .addCredentialOption(
+                        GetGoogleIdOption
+                            .Builder()
+                            .setFilterByAuthorizedAccounts(true)
+                            .setServerClientId(serverClientId)
+                            .build(),
+                    ).build()
+            val allGoogleAccounts =
+                GetCredentialRequest
+                    .Builder()
+                    .addCredentialOption(
+                        GetGoogleIdOption
+                            .Builder()
+                            .setFilterByAuthorizedAccounts(false)
+                            .setServerClientId(serverClientId)
+                            .build(),
+                    ).build()
+            val explicitSignIn =
+                GetCredentialRequest
+                    .Builder()
+                    .addCredentialOption(GetSignInWithGoogleOption.Builder(serverClientId).build())
+                    .build()
+            return listOf(authorizedOnly, allGoogleAccounts, explicitSignIn)
+        }
+
+        private suspend fun attemptCredentialRequest(
+            activityContext: Context,
+            request: GetCredentialRequest,
+        ): StepResult =
             try {
-                val googleIdOption =
-                    GetGoogleIdOption
-                        .Builder()
-                        .setFilterByAuthorizedAccounts(false)
-                        .setServerClientId(serverClientId)
-                        .build()
-                val signInButtonOption =
-                    GetSignInWithGoogleOption
-                        .Builder(serverClientId)
-                        .build()
-                val request =
-                    GetCredentialRequest
-                        .Builder()
-                        .addCredentialOption(googleIdOption)
-                        .addCredentialOption(signInButtonOption)
-                        .build()
                 val response = credentialManager.getCredential(activityContext, request)
                 val credential = response.credential
                 if (credential is CustomCredential &&
                     credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
                 ) {
                     val googleId = GoogleIdTokenCredential.createFrom(credential.data)
-                    GoogleAccountProfile(
-                        accountId = googleId.id,
-                        displayName = googleId.displayName ?: googleId.id.substringBefore('@'),
-                        email = googleId.id,
-                        photoUrl = googleId.profilePictureUri?.toString(),
-                        isSignedIn = true,
-                        isLocalFallback = false,
-                        driveSyncEnabled = true,
-                        driveSyncStatusMessage = "Cuenta Google autenticada",
+                    val resolvedName =
+                        GoogleProfileNameResolver.resolveDisplayName(
+                            displayName = googleId.displayName,
+                            givenName = googleId.givenName,
+                            familyName = googleId.familyName,
+                            idToken = googleId.idToken,
+                            email = googleId.id,
+                        )
+                    StepResult.Found(
+                        GoogleAccountProfile(
+                            accountId = googleId.id,
+                            displayName = resolvedName,
+                            email = googleId.id,
+                            photoUrl = googleId.profilePictureUri?.toString(),
+                            isSignedIn = true,
+                            isLocalFallback = false,
+                            driveSyncEnabled = true,
+                            driveSyncStatusMessage = "Cuenta Google autenticada",
+                        ),
                     )
                 } else {
-                    null
+                    StepResult.Error("Credencial recibida no es de tipo Google ID.")
                 }
-            } catch (_: GetCredentialException) {
-                null
+            } catch (_: GetCredentialCancellationException) {
+                StepResult.Cancelled
+            } catch (_: NoCredentialException) {
+                StepResult.NoCredential
+            } catch (ex: GetCredentialException) {
+                StepResult.Error(ex.message ?: "Error al recuperar credencial de Google.")
             }
 
-        private fun discoverDeviceGoogleAccount(statusMessage: String): GoogleAccountProfile? =
-            runCatching {
-                val manager = AccountManager.get(context)
-                val accounts = manager.getAccountsByType(GOOGLE_ACCOUNT_TYPE)
-                val primary = accounts.firstOrNull() ?: return@runCatching null
-                val nameGuess =
-                    primary.name
-                        .substringBefore('@')
-                        .replace('.', ' ')
-                        .split(' ')
-                        .filter { it.isNotBlank() }
-                        .joinToString(" ") { part ->
-                            part.replaceFirstChar { ch -> ch.uppercase() }
-                        }
-                GoogleAccountProfile(
-                    accountId = primary.name.hashCode().toUInt().toString(),
-                    displayName = nameGuess.ifBlank { primary.name },
-                    email = primary.name,
-                    photoUrl = null,
-                    isSignedIn = true,
-                    isLocalFallback = true,
-                    driveSyncEnabled = true,
-                    driveSyncStatusMessage = statusMessage,
-                )
-            }.getOrNull()
+        private sealed interface StepResult {
+            data class Found(val account: GoogleAccountProfile) : StepResult
+
+            data object Cancelled : StepResult
+
+            data object NoCredential : StepResult
+
+            data class Error(val message: String) : StepResult
+        }
 
         companion object {
             private const val GOOGLE_ACCOUNT_TYPE = "com.google"

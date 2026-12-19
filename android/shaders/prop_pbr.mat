@@ -1,0 +1,32 @@
+material {
+    name : "PropPBR",
+    shadingModel : lit,
+    vertexDomain : object,
+    culling : back,
+    doubleSided : true,
+    requires : [ color ],
+    parameters : [
+        { type : float, name : metallic },
+        { type : float, name : roughness },
+        { type : float, name : reflectance }
+    ]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec4 c = getColor();
+        material.baseColor = vec4(c.rgb, 1.0);
+        material.metallic = clamp(materialParams.metallic, 0.0, 1.0);
+        material.roughness = clamp(materialParams.roughness, 0.72, 1.0);
+        material.reflectance = clamp(materialParams.reflectance, 0.0, 0.35);
+        if (c.a > 1.02) {
+            float glow = c.a - 1.0;
+            material.emissive = vec4(c.rgb * glow * 3.8, 0.0);
+            material.ambientOcclusion = 1.0;
+        } else {
+            material.emissive = vec4(0.0);
+            material.ambientOcclusion = clamp(c.a, 0.35, 1.0);
+        }
+    }
+}

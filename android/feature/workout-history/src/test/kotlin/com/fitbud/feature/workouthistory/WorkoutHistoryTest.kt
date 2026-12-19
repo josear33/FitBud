@@ -2,6 +2,8 @@ package com.fitbud.feature.workouthistory
 
 import com.fitbud.core.data.db.StrengthSetLogEntity
 import com.fitbud.core.data.db.WorkoutSessionEntity
+import com.fitbud.core.domain.model.BodyMeasurementEntry
+import com.fitbud.core.domain.model.BodyMeasurements
 import com.fitbud.core.domain.model.DeviceCategory
 import com.fitbud.core.domain.model.DeviceId
 import com.fitbud.core.domain.model.MetricSample
@@ -10,6 +12,10 @@ import com.fitbud.core.domain.model.SampleId
 import com.fitbud.core.domain.model.SampleTimestamp
 import com.fitbud.core.domain.model.SessionId
 import com.fitbud.core.domain.model.WorkoutModality
+import com.fitbud.core.domain.strength.EquipmentType
+import com.fitbud.core.domain.strength.ExerciseDefinition
+import com.fitbud.core.domain.strength.ExerciseTrackingType
+import com.fitbud.core.domain.strength.MuscleGroup
 import com.fitbud.core.domain.strength.StrengthSetType
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -215,4 +221,63 @@ class WorkoutHistoryTest {
             completedAtUtcMillis = completedAtMillis,
             updatedAtUtcMillis = completedAtMillis,
         )
+
+    @Test
+    fun `wave3 computes period delta muscle heatmap and body measurement trends`() {
+        val now = 1_750_000_000_000L
+        val dayMs = 86_400_000L
+        val sessions =
+            listOf(
+                sessionEntity("prev", WorkoutModality.STRENGTH, now - 40 * dayMs, volumeKg = 1000.0),
+                sessionEntity("curr-1", WorkoutModality.STRENGTH, now - 10 * dayMs, volumeKg = 750.0),
+                sessionEntity("curr-2", WorkoutModality.STRENGTH, now - 2 * dayMs, volumeKg = 750.0),
+            )
+        val bench =
+            ExerciseDefinition(
+                exerciseId = "ex_barbell_bench_press",
+                name = "Bench Press",
+                primaryMuscle = MuscleGroup.CHEST,
+                secondaryMuscles = setOf(MuscleGroup.TRICEPS),
+                equipment = EquipmentType.BARBELL,
+                trackingType = ExerciseTrackingType.WEIGHT_REPS,
+                isCustom = false,
+            )
+        val sets =
+            listOf(
+                completedBenchSet("w1", "curr-2", 80.0, 10, now - 2 * dayMs),
+                completedBenchSet("w2", "curr-2", 80.0, 10, now - 2 * dayMs),
+            )
+        val measurements =
+            listOf(
+                BodyMeasurementEntry(
+                    "m1",
+                    now - 20 * dayMs,
+                    weightKg = 80.0,
+                    measurements = BodyMeasurements(waistCm = 86.0),
+                ),
+                BodyMeasurementEntry(
+                    "m2",
+                    now - 2 * dayMs,
+                    weightKg = 78.5,
+                    measurements = BodyMeasurements(waistCm = 84.5),
+                ),
+            )
+
+        val coordinator = WorkoutHistoryCoordinator()
+        coordinator.loadSessions(sessions, nowUtcMillis = now)
+        coordinator.updateMuscleHeatmapInputs(sets, listOf(bench), nowUtcMillis = now)
+        coordinator.updateBodyMeasurements(measurements, nowUtcMillis = now)
+        coordinator.selectTimeWindow(HistoryTimeWindow.MONTH_1, nowUtcMillis = now)
+
+        val state = coordinator.uiState.value
+        assertEquals(50, state.periodAnalytics.comparisonDelta.volumeDeltaPercent)
+        assertEquals(100, state.periodAnalytics.comparisonDelta.sessionCountDeltaPercent)
+        assertEquals(2.0, state.muscleHeatmap.weightedSetsByMuscle[MuscleGroup.CHEST])
+        assertEquals(1.0, state.muscleHeatmap.weightedSetsByMuscle[MuscleGroup.TRICEPS])
+        assertEquals(78.5, state.bodyTrendSeries.latestValue)
+        assertEquals(-1.5, state.bodyTrendSeries.deltaFromStart)
+
+        coordinator.selectBodyMetricTrend(BodyMetricTrendKind.WAIST, nowUtcMillis = now)
+        assertEquals(84.5, coordinator.uiState.value.bodyTrendSeries.latestValue)
+    }
 }

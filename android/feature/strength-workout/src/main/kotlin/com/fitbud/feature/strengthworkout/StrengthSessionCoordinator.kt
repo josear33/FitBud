@@ -13,6 +13,7 @@ import com.fitbud.core.domain.strength.EquipmentType
 import com.fitbud.core.domain.strength.ExerciseDefinition
 import com.fitbud.core.domain.strength.ExerciseHistoricalBest
 import com.fitbud.core.domain.strength.MuscleGroup
+import com.fitbud.core.domain.strength.RestTimerKind
 import com.fitbud.core.domain.strength.RestTimerReducer
 import com.fitbud.core.domain.strength.RestTimerState
 import com.fitbud.core.domain.strength.RoutineDiffDetector
@@ -21,6 +22,7 @@ import com.fitbud.core.domain.strength.StrengthExerciseEntry
 import com.fitbud.core.domain.strength.StrengthRoutine
 import com.fitbud.core.domain.strength.StrengthSetLog
 import com.fitbud.core.domain.strength.StrengthSetType
+import com.fitbud.core.domain.strength.WarmupSetGenerator
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -203,11 +205,15 @@ class StrengthSessionCoordinator(
                 .filterIsInstance<WorkoutPlanActivity.StrengthActivity>()
                 .sortedBy { it.orderIndex }
         val repRests = mutableMapOf<String, Int>()
+        val afterExerciseRests = mutableMapOf<String, Int>()
         val planEntries =
             strengthActs.mapIndexed { idx, act ->
                 val entryId = UUID.randomUUID().toString()
                 if (act.restBetweenRepsSeconds > 0) {
                     repRests[entryId] = act.restBetweenRepsSeconds
+                }
+                if (act.restAfterExerciseSeconds > 0) {
+                    afterExerciseRests[entryId] = act.restAfterExerciseSeconds
                 }
                 StrengthExerciseEntry(
                     entryId = entryId,
@@ -235,6 +241,7 @@ class StrengthSessionCoordinator(
                     activeRoutine = null,
                     entries = planEntries,
                     restBetweenRepsByEntryId = repRests,
+                    restAfterExerciseByEntryId = afterExerciseRests,
                     previousByExerciseId = previousByExerciseId,
                     historicalBestByExerciseId = historicalBestByExerciseId,
                     restTimerState = RestTimerState.Idle,
@@ -250,6 +257,7 @@ class StrengthSessionCoordinator(
         exerciseId: String,
         restTimerSeconds: Int? = null,
         supersetGroupId: String? = null,
+        restAfterExerciseSeconds: Int = 0,
     ): String {
         val entryId = UUID.randomUUID().toString()
         mutableState.update { current ->
@@ -271,9 +279,16 @@ class StrengthSessionCoordinator(
                             ),
                         ),
                 )
+            val nextAfterRests =
+                if (restAfterExerciseSeconds > 0) {
+                    current.restAfterExerciseByEntryId + (entryId to restAfterExerciseSeconds)
+                } else {
+                    current.restAfterExerciseByEntryId
+                }
             current.copy(
                 sessionId = sessionId,
                 entries = current.entries + newEntry,
+                restAfterExerciseByEntryId = nextAfterRests,
             )
         }
         return entryId
@@ -369,6 +384,93 @@ class StrengthSessionCoordinator(
         }
     }
 
+    fun updateSetRpe(
+        entryId: String,
+        setId: String,
+        rpe: Double?,
+    ) {
+        mutableState.update { current ->
+            val updatedEntries =
+                current.entries.map { entry ->
+                    if (entry.entryId == entryId) {
+                        entry.copy(
+                            sets =
+                                entry.sets.map { set ->
+                                    if (set.setId == setId) set.copy(rpe = rpe) else set
+                                },
+                        )
+                    } else {
+                        entry
+                    }
+                }
+            recomputeSessionTotals(current.copy(entries = updatedEntries), bodyWeightKg)
+        }
+    }
+
+    fun addWarmupSets(
+        entryId: String,
+        workingWeightKg: Double,
+        minStepKg: Double = DEFAULT_WARMUP_STEP_KG,
+    ) {
+        val warmups = WarmupSetGenerator.generate(workingWeightKg, minStepKg)
+        if (warmups.isEmpty()) return
+        mutableState.update { current ->
+            val updatedEntries =
+                current.entries.map { entry ->
+                    if (entry.entryId == entryId) {
+                        val warmupLogs =
+                            warmups.mapIndexed { idx, spec ->
+                                StrengthSetLog(
+                                    setId = UUID.randomUUID().toString(),
+                                    orderIndex = idx,
+                                    setType = StrengthSetType.WARMUP,
+                                    weightKg = spec.targetWeightKg,
+                                    reps = spec.targetReps,
+                                )
+                            }
+                        val nonWarmups =
+                            entry.sets.filterNot { it.setType == StrengthSetType.WARMUP }.mapIndexed { idx, s ->
+                                s.copy(orderIndex = warmupLogs.size + idx)
+                            }
+                        entry.copy(sets = warmupLogs + nonWarmups)
+                    } else {
+                        entry
+                    }
+                }
+            recomputeSessionTotals(current.copy(entries = updatedEntries), bodyWeightKg)
+        }
+    }
+
+    fun swapExercise(
+        entryId: String,
+        replacementExerciseId: String,
+    ) {
+        mutableState.update { current ->
+            val updatedEntries =
+                current.entries.map { entry ->
+                    if (entry.entryId == entryId) {
+                        entry.copy(exerciseId = replacementExerciseId)
+                    } else {
+                        entry
+                    }
+                }
+            recomputeSessionTotals(current.copy(entries = updatedEntries), bodyWeightKg)
+        }
+    }
+
+    fun updateEntryNote(
+        entryId: String,
+        note: String?,
+    ) {
+        mutableState.update { current ->
+            val updatedEntries =
+                current.entries.map { entry ->
+                    if (entry.entryId == entryId) entry.copy(notes = note) else entry
+                }
+            current.copy(entries = updatedEntries)
+        }
+    }
+
     fun cycleSetType(
         entryId: String,
         setId: String,
@@ -392,7 +494,9 @@ class StrengthSessionCoordinator(
         completedAtUtcMillis: Long,
     ) {
         mutableState.update { current ->
-            var triggeredRestExercise: Pair<String, Int>? = null
+            var completedEntryId: String? = null
+            var completedExerciseId: String? = null
+            var justCompletedSet = false
             val updatedEntries =
                 current.entries.map { entry ->
                     if (entry.entryId == entryId) {
@@ -400,8 +504,10 @@ class StrengthSessionCoordinator(
                             entry.sets.map { set ->
                                 if (set.setId == setId) {
                                     val nowCompleted = !set.isCompleted
-                                    if (nowCompleted && (entry.restTimerSeconds ?: 0) > 0) {
-                                        triggeredRestExercise = entry.exerciseId to (entry.restTimerSeconds ?: 0)
+                                    if (nowCompleted) {
+                                        justCompletedSet = true
+                                        completedEntryId = entry.entryId
+                                        completedExerciseId = entry.exerciseId
                                     }
                                     val candidate =
                                         set.copy(
@@ -421,9 +527,13 @@ class StrengthSessionCoordinator(
                     }
                 }
             val nextTimer =
-                triggeredRestExercise?.let { (exerciseId, seconds) ->
-                    RestTimerReducer.start(exerciseId, seconds)
-                } ?: current.restTimerState
+                resolveNextRestTimer(
+                    current = current,
+                    updatedEntries = updatedEntries,
+                    justCompletedSet = justCompletedSet,
+                    completedEntryId = completedEntryId,
+                    completedExerciseId = completedExerciseId,
+                )
             recomputeSessionTotals(
                 current.copy(entries = updatedEntries, restTimerState = nextTimer),
                 bodyWeightKg,
@@ -523,6 +633,7 @@ class StrengthSessionCoordinator(
     companion object {
         private const val DEFAULT_MAX_HR_BPM = 190
         private const val THREE_MONTHS_MILLIS = 90L * 86_400_000L
+        private const val DEFAULT_WARMUP_STEP_KG = 2.5
     }
 }
 
@@ -603,4 +714,41 @@ private fun recomputeSessionTotals(
         completedSetCount = completedSets.size,
         totalRepsCount = completedSets.sumOf { (it.reps ?: 0).coerceAtLeast(0) },
     )
+}
+
+private const val DEFAULT_BETWEEN_EXERCISE_REST_SECONDS = 90
+
+private fun resolveNextRestTimer(
+    current: StrengthWorkoutUiState,
+    updatedEntries: List<StrengthExerciseEntry>,
+    justCompletedSet: Boolean,
+    completedEntryId: String?,
+    completedExerciseId: String?,
+): RestTimerState {
+    val activeCompletion = justCompletedSet && completedEntryId != null && completedExerciseId != null
+    val entry = if (activeCompletion) updatedEntries.find { it.entryId == completedEntryId } else null
+    return if (entry == null) {
+        current.restTimerState
+    } else {
+        startRestForCompletedEntry(current, updatedEntries, entry)
+    }
+}
+
+private fun startRestForCompletedEntry(
+    current: StrengthWorkoutUiState,
+    updatedEntries: List<StrengthExerciseEntry>,
+    entry: StrengthExerciseEntry,
+): RestTimerState {
+    val allSetsDone = entry.sets.isNotEmpty() && entry.sets.all { it.isCompleted }
+    val hasPendingNext = updatedEntries.any { it.entryId != entry.entryId && it.sets.any { s -> !s.isCompleted } }
+    val setRest = entry.restTimerSeconds ?: 0
+    return when {
+        allSetsDone && hasPendingNext -> {
+            val afterRest = current.restAfterExerciseByEntryId[entry.entryId] ?: 0
+            val seconds = listOf(afterRest, setRest, DEFAULT_BETWEEN_EXERCISE_REST_SECONDS).first { it > 0 }
+            RestTimerReducer.start(entry.exerciseId, seconds, RestTimerKind.BETWEEN_EXERCISES)
+        }
+        setRest > 0 -> RestTimerReducer.start(entry.exerciseId, setRest, RestTimerKind.BETWEEN_SETS)
+        else -> current.restTimerState
+    }
 }

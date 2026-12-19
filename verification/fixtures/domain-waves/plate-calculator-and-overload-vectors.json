@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 1,
+  "plateCalculatorCases": [
+    {
+      "id": "PLATE-KG-100",
+      "barWeightKg": 20.0,
+      "targetWeightKg": 100.0,
+      "availablePlatesKg": [20.0, 10.0, 5.0, 2.5, 1.25],
+      "expectedPerSidePlatesKg": [20.0, 20.0],
+      "expectedAchievedTotalKg": 100.0,
+      "expectedRemainderKg": 0.0
+    },
+    {
+      "id": "PLATE-KG-HOME-LIMITED",
+      "barWeightKg": 15.0,
+      "targetWeightKg": 62.5,
+      "availablePlatesKg": [10.0, 5.0, 2.5, 1.25],
+      "expectedPerSidePlatesKg": [10.0, 10.0, 2.5, 1.25],
+      "expectedAchievedTotalKg": 62.5,
+      "expectedRemainderKg": 0.0
+    }
+  ],
+  "warmupSetCases": [
+    {
+      "id": "WARMUP-100KG",
+      "workingWeightKg": 100.0,
+      "minStepKg": 2.5,
+      "expectedSets": [
+        { "percentage": 0.50, "weightKg": 50.0, "reps": 8, "setType": "WARMUP" },
+        { "percentage": 0.70, "weightKg": 70.0, "reps": 5, "setType": "WARMUP" },
+        { "percentage": 0.85, "weightKg": 85.0, "reps": 3, "setType": "WARMUP" }
+      ]
+    }
+  ],
+  "progressiveOverloadCases": [
+    {
+      "id": "OVERLOAD-ADVANCE",
+      "targetRepRangeMin": 8,
+      "targetRepRangeMax": 12,
+      "lastWorkingWeightKg": 80.0,
+      "lastCompletedReps": 12,
+      "lastRpe": 8.0,
+      "expectedSuggestedWeightKg": 82.5,
+      "expectedSuggestedReps": 8
+    },
+    {
+      "id": "OVERLOAD-HOLD-HIGH-RPE",
+      "targetRepRangeMin": 8,
+      "targetRepRangeMax": 12,
+      "lastWorkingWeightKg": 80.0,
+      "lastCompletedReps": 12,
+      "lastRpe": 9.5,
+      "expectedSuggestedWeightKg": 80.0,
+      "expectedSuggestedReps": 12
+    }
+  ],
+  "hiitPhaseCases": [
+    {
+      "id": "HIIT-TABATA-8X",
+      "protocol": "TABATA",
+      "warmupSeconds": 10,
+      "workSeconds": 20,
+      "restSeconds": 10,
+      "rounds": 8,
+      "expectedTotalDurationSeconds": 250
+    },
+    {
+      "id": "HIIT-EMOM-10M",
+      "protocol": "EMOM",
+      "warmupSeconds": 0,
+      "workSeconds": 60,
+      "restSeconds": 0,
+      "rounds": 10,
+      "expectedTotalDurationSeconds": 600
+    }
+  ],
+  "muscleVolumeAndReadinessCases": [
+    {
+      "id": "MUSCLE-WEIGHTING-01",
+      "primaryMuscle": "CHEST",
+      "secondaryMuscles": ["TRICEPS", "SHOULDERS"],
+      "completedWorkingSets": 3,
+      "completedWarmupSets": 2,
+      "expectedPrimaryWeightedSets": 3.0,
+      "expectedSecondaryWeightedSetsEach": 1.5
+    },
+    {
+      "id": "READINESS-LOCAL-01",
+      "acuteLoad7d": 420.0,
+      "chronicLoad28d": 400.0,
+      "expectedAcwr": 1.05,
+      "expectedRecoveryLevel": "OPTIMAL",
+      "expectedScoreRangeMin": 75,
+      "expectedScoreRangeMax": 100
+    }
+  ]
+}

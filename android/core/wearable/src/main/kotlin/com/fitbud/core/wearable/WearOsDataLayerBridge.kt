@@ -32,6 +32,7 @@ data class WearWatchNode(
 data class WearDiscoverySnapshot(
     val readyWatchNodes: List<WearWatchNode> = emptyList(),
     val pairedWithoutApp: Boolean = false,
+    val pairedWatchName: String? = null,
 )
 
 /**
@@ -83,9 +84,13 @@ class WearOsDataLayerBridge
                         }
                     val allConnectedNodes = nodeClient.connectedNodes.awaitResult()
                     val missingApp = readyNodes.isEmpty() && allConnectedNodes.isNotEmpty()
+                    val watchName =
+                        readyNodes.firstOrNull()?.displayName
+                            ?: allConnectedNodes.firstOrNull()?.displayName
                     WearDiscoverySnapshot(
                         readyWatchNodes = readyNodes,
                         pairedWithoutApp = missingApp,
+                        pairedWatchName = watchName,
                     )
                 }.getOrElse { error ->
                     if (error is CancellationException) throw error

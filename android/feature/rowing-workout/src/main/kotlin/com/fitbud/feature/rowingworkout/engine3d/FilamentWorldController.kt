@@ -10,13 +10,17 @@ import com.google.android.filament.EntityManager
 import com.google.android.filament.Material
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.RenderableManager
+import com.google.android.filament.Renderer
 import com.google.android.filament.Scene
+import com.google.android.filament.Texture
+import com.google.android.filament.TextureSampler
 import com.google.android.filament.TransformManager
 import com.google.android.filament.View
 import dev.romainguy.kotlin.math.Float3
 import io.github.sceneview.environment.Environment
 import io.github.sceneview.loaders.EnvironmentLoader
 import io.github.sceneview.loaders.MaterialLoader
+import io.github.sceneview.loaders.ModelLoader
 import io.github.sceneview.node.CameraNode
 import kotlin.math.floor
 
@@ -25,14 +29,16 @@ data class FilamentWorldDeps(
     val engine: Engine,
     val scene: Scene,
     val view: View,
+    val renderer: Renderer,
     val cameraNode: CameraNode,
     val materialLoader: MaterialLoader,
     val environmentLoader: EnvironmentLoader,
+    val modelLoader: ModelLoader,
 )
 
 /**
- * Orchestrates the hybrid PBR Filament 3D world: scrolling `144x72` terrain chunks, PBR river water,
- * instanced 3D props, unobstructed water-level camera, aerial actors, 3D clouds, and atmospheric motes.
+ * Orchestrates the 1:1 flat-shaded low-poly Filament 3D world with real-time planar mirror water
+ * reflections, scrolling terrain chunks, 100 m rustic KM/bunting arches, and crisp sunlight shadows.
  */
 class FilamentWorldController(
     private val deps: FilamentWorldDeps,
@@ -44,7 +50,9 @@ class FilamentWorldController(
 
     private val physics = BoatPhysicsController()
     private val environmentManager = BiomeEnvironmentManager(engine, scene, deps.view, deps.environmentLoader)
-    private val propPool = InstancedPropPool(engine, scene, materialLoader)
+    private val planarReflection = PlanarReflectionController(engine, scene)
+    private val horizonAndSky = HorizonAndSkyController(context, engine, scene, materialLoader)
+    private val propPool = InstancedPropPool(context, engine, scene, materialLoader)
     private val aerialAndMotes = DynamicParticlesAndAerialController(engine, scene, materialLoader)
 
     private val terrainEntities = IntArray(NUM_CHUNKS)
@@ -58,6 +66,30 @@ class FilamentWorldController(
     private var waterCompiledMat: Material? = null
     private var waterMaterial: MaterialInstance? = null
 
+    private var texturesLoaded: Boolean = false
+    private var grassAlbedoTex: Texture? = null
+    private var grassNormalTex: Texture? = null
+    private var rockAlbedoTex: Texture? = null
+    private var rockNormalTex: Texture? = null
+    private var canyonAlbedoTex: Texture? = null
+    private var waterNormalTex: Texture? = null
+    private val loadedTextures = mutableListOf<Texture>()
+    private val repeatSampler =
+        TextureSampler(
+            TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR,
+            TextureSampler.MagFilter.LINEAR,
+            TextureSampler.WrapMode.REPEAT,
+        ).apply {
+            anisotropy = 4f
+        }
+
+    private val clampSampler =
+        TextureSampler(
+            TextureSampler.MinFilter.LINEAR,
+            TextureSampler.MagFilter.LINEAR,
+            TextureSampler.WrapMode.CLAMP_TO_EDGE,
+        )
+
     private val matrixScratch = FloatArray(16)
     private var lastFrameNanos: Long = 0L
     private var currentBiome: Rowing3DBiome? = null
@@ -69,9 +101,11 @@ class FilamentWorldController(
             return existingEnv
         }
         val env = environmentManager.applyBiome(biome)
+        planarReflection.applyBiome(biome)
         currentEnvironment = env
         rebuildTerrain(biome)
         rebuildWater(biome)
+        horizonAndSky.rebuild(biome, physics)
         aerialAndMotes.ensureInitialized(biome)
         propPool.rebuildForBiome(biome)
         syncChunkTransforms()
@@ -102,11 +136,12 @@ class FilamentWorldController(
 
         physics.step(dt, speedFactor, cadenceSpm, aspect)
 
+        val fovDeg = computeAdaptiveFovDeg(aspect) + physics.fovBoostDeg.toDouble()
         deps.cameraNode.setProjection(
-            computeAdaptiveFovDeg(aspect),
+            fovDeg,
             aspect.coerceAtLeast(0.25f).toDouble(),
             0.15,
-            520.0,
+            1500.0,
             Camera.Fov.VERTICAL,
         )
         deps.cameraNode.lookAt(
@@ -117,38 +152,56 @@ class FilamentWorldController(
 
         recycleChunksAroundCamera()
         updateWaterTransform()
+        horizonAndSky.update(physics)
+        updateCompiledTerrainTime()
+        propPool.updateBuoys(physics.elapsedSec)
         aerialAndMotes.update(physics)
+        planarReflection.renderReflection(deps.renderer, waterEntity, physics, fovDeg, aspect)
     }
 
     fun destroy() {
         clearTerrain()
         clearWater()
-
+        horizonAndSky.destroy()
         aerialAndMotes.destroy()
         propPool.destroy()
+        planarReflection.destroy()
         environmentManager.destroy()
         terrainCompiledMat?.let { materialLoader.destroyMaterial(it) }
         waterCompiledMat?.let { materialLoader.destroyMaterial(it) }
         terrainCompiledMat = null
         waterCompiledMat = null
+        loadedTextures.forEach { engine.destroyTexture(it) }
+        loadedTextures.clear()
+        grassAlbedoTex = null
+        grassNormalTex = null
+        rockAlbedoTex = null
+        rockNormalTex = null
+        canyonAlbedoTex = null
+        waterNormalTex = null
+        texturesLoaded = false
         currentEnvironment = null
         currentBiome = null
     }
 
     private fun rebuildTerrain(biome: Rowing3DBiome) {
         clearTerrain()
+        ensureTexturesLoaded()
         if (terrainCompiledMat == null) {
             terrainCompiledMat =
                 ProceduralTerrainMeshBuilder.tryLoadCompiledMaterial(materialLoader, context, "terrain_pbr.filamat")
         }
         val matInst =
             terrainCompiledMat?.let { materialLoader.createInstance(it) }
-                ?: ProceduralTerrainMeshBuilder.createPbrVertexColorInstance(
-                    materialLoader = materialLoader,
-                    doubleSided = false,
-                    metallic = 0.0f,
-                    roughness = 0.90f,
-                )
+                ?: run {
+                    fitbud3dError("Terrain using fallback vertex-color PBR material")
+                    ProceduralTerrainMeshBuilder.createPbrVertexColorInstance(
+                        materialLoader = materialLoader,
+                        doubleSided = false,
+                        metallic = 0.0f,
+                        roughness = 0.88f,
+                    )
+                }
         terrainMaterial = matInst
         applyOptionalTerrainUniforms(matInst, filamentBiomeConfig(biome))
 
@@ -173,7 +226,7 @@ class FilamentWorldController(
                 .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, buffers.vertexBuffer, buffers.indexBuffer)
                 .material(0, matInst)
                 .boundingBox(buffers.bounds)
-                .castShadows(false)
+                .castShadows(true)
                 .receiveShadows(true)
                 .build(engine, entity)
             scene.addEntity(entity)
@@ -183,18 +236,25 @@ class FilamentWorldController(
 
     private fun rebuildWater(biome: Rowing3DBiome) {
         clearWater()
-        if (waterCompiledMat == null) {
+        ensureTexturesLoaded()
+        val hasWaterSampler = waterNormalTex != null
+        if (hasWaterSampler && waterCompiledMat == null) {
             waterCompiledMat =
                 ProceduralTerrainMeshBuilder.tryLoadCompiledMaterial(materialLoader, context, "water_pbr.filamat")
+        } else if (!hasWaterSampler) {
+            fitbud3dError("Water normal texture missing; using vertex-color PBR fallback")
         }
         val matInst =
-            waterCompiledMat?.let { materialLoader.createInstance(it) }
-                ?: ProceduralTerrainMeshBuilder.createPbrVertexColorInstance(
-                    materialLoader = materialLoader,
-                    doubleSided = false,
-                    metallic = 0.02f,
-                    roughness = 0.24f,
-                )
+            (if (hasWaterSampler) waterCompiledMat else null)?.let { materialLoader.createInstance(it) }
+                ?: run {
+                    fitbud3dError("Water using fallback vertex-color PBR material")
+                    ProceduralTerrainMeshBuilder.createPbrVertexColorInstance(
+                        materialLoader = materialLoader,
+                        doubleSided = false,
+                        metallic = 0.02f,
+                        roughness = 0.24f,
+                    )
+                }
         waterMaterial = matInst
         applyOptionalWaterUniforms(matInst, filamentBiomeConfig(biome))
 
@@ -204,7 +264,7 @@ class FilamentWorldController(
                 engine,
                 waterMesh,
                 Vec3(0f, 0f, -WORLD_PERIOD_Z * 0.5f),
-                Vec3(80f, 1f, WORLD_PERIOD_Z * 0.6f),
+                Vec3(124f, 1f, WORLD_PERIOD_Z * 0.6f),
             )
         waterBuffers = buffers
         val entity = EntityManager.get().create()
@@ -270,14 +330,70 @@ class FilamentWorldController(
             tm.setTransform(inst, matrixScratch)
         }
         val waterMat = waterMaterial ?: return
-        if (waterCompiledMat != null && waterMat.material.hasParameter("uTime")) {
-            waterMat.setParameter("uTime", physics.elapsedSec)
-            if (waterMat.material.hasParameter("uWakeStrength")) {
-                waterMat.setParameter("uWakeStrength", physics.wakeStrength)
+        if (waterCompiledMat != null && waterMat.material.hasParameter("time")) {
+            waterMat.setParameter("time", physics.elapsedSec)
+            if (waterMat.material.hasParameter("wakeStrength")) {
+                waterMat.setParameter("wakeStrength", physics.wakeStrength)
             }
-            if (waterMat.material.hasParameter("uBoatZ")) {
-                waterMat.setParameter("uBoatZ", physics.camZ)
+            if (waterMat.material.hasParameter("boatPos")) {
+                waterMat.setParameter("boatPos", physics.camX, 0f, physics.camZ)
             }
+        }
+    }
+
+    private fun updateCompiledTerrainTime() {
+        val mat = terrainMaterial ?: return
+        if (terrainCompiledMat != null && mat.material.hasParameter("time")) {
+            mat.setParameter("time", physics.elapsedSec)
+        }
+    }
+
+    private fun ensureTexturesLoaded() {
+        if (texturesLoaded) return
+        texturesLoaded = true
+        grassAlbedoTex = loadAndTrack("textures/grass_albedo.jpg", srgb = true)
+        grassNormalTex = loadAndTrack("textures/grass_normal.jpg", srgb = false)
+        rockAlbedoTex = loadAndTrack("textures/rock_albedo.jpg", srgb = true)
+        rockNormalTex = loadAndTrack("textures/rock_normal.jpg", srgb = false)
+        canyonAlbedoTex = loadAndTrack("textures/canyon_albedo.jpg", srgb = true)
+        waterNormalTex = loadAndTrack("textures/water_normal.png", srgb = false)
+    }
+
+    private fun loadAndTrack(
+        path: String,
+        srgb: Boolean,
+    ): Texture? =
+        ProceduralTerrainMeshBuilder.loadAssetTexture(engine, context, path, srgb)?.also {
+            loadedTextures.add(it)
+        }
+
+    private fun setTextureIfPresent(
+        mat: MaterialInstance,
+        name: String,
+        tex: Texture?,
+    ) {
+        if (tex != null && mat.material.hasParameter(name)) {
+            mat.setParameter(name, tex, repeatSampler)
+        }
+    }
+
+    private fun setFloatIfPresent(
+        mat: MaterialInstance,
+        name: String,
+        value: Float,
+    ) {
+        if (mat.material.hasParameter(name)) {
+            mat.setParameter(name, value)
+        }
+    }
+
+    private fun setRgbIfPresent(
+        mat: MaterialInstance,
+        name: String,
+        rgb: Rgb,
+    ) {
+        if (mat.material.hasParameter(name)) {
+            mat.setParameter(name, rgb.r, rgb.g, rgb.b)
         }
     }
 
@@ -286,16 +402,16 @@ class FilamentWorldController(
         cfg: FilamentBiomeConfig,
     ) {
         if (terrainCompiledMat == null) return
-        if (mat.material.hasParameter("uBiomeId")) mat.setParameter("uBiomeId", cfg.biomeId)
-        if (mat.material.hasParameter("uGroundColor")) {
-            mat.setParameter("uGroundColor", cfg.groundColor.r, cfg.groundColor.g, cfg.groundColor.b)
-        }
-        if (mat.material.hasParameter("uGrassColor")) {
-            mat.setParameter("uGrassColor", cfg.grassColor.r, cfg.grassColor.g, cfg.grassColor.b)
-        }
-        if (mat.material.hasParameter("uRockColor")) {
-            mat.setParameter("uRockColor", cfg.rockColor.r, cfg.rockColor.g, cfg.rockColor.b)
-        }
+        setTextureIfPresent(mat, "grassAlbedo", grassAlbedoTex)
+        setTextureIfPresent(mat, "grassNormal", grassNormalTex)
+        setTextureIfPresent(mat, "rockAlbedo", rockAlbedoTex)
+        setTextureIfPresent(mat, "rockNormal", rockNormalTex)
+        setTextureIfPresent(mat, "canyonAlbedo", canyonAlbedoTex)
+        setFloatIfPresent(mat, "biomeId", cfg.biomeId)
+        setFloatIfPresent(mat, "macroUvScale", 0.018f)
+        setFloatIfPresent(mat, "microUvScale", 0.14f)
+        setFloatIfPresent(mat, "normalStrength", 0.90f)
+        setFloatIfPresent(mat, "time", physics.elapsedSec)
     }
 
     private fun applyOptionalWaterUniforms(
@@ -303,15 +419,20 @@ class FilamentWorldController(
         cfg: FilamentBiomeConfig,
     ) {
         if (waterCompiledMat == null) return
-        if (mat.material.hasParameter("uDeepColor")) {
-            mat.setParameter("uDeepColor", cfg.deepWaterColor.r, cfg.deepWaterColor.g, cfg.deepWaterColor.b)
+        if (mat.material.hasParameter("reflectionMap")) {
+            mat.setParameter("reflectionMap", planarReflection.colorTexture, clampSampler)
         }
-        if (mat.material.hasParameter("uShallowColor")) {
-            mat.setParameter("uShallowColor", cfg.shallowWaterColor.r, cfg.shallowWaterColor.g, cfg.shallowWaterColor.b)
-        }
-        if (mat.material.hasParameter("uFoamColor")) {
-            mat.setParameter("uFoamColor", cfg.foamColor.r, cfg.foamColor.g, cfg.foamColor.b)
-        }
+        setFloatIfPresent(mat, "hasReflection", 1.0f)
+        setTextureIfPresent(mat, "waterNormal", waterNormalTex)
+        setRgbIfPresent(mat, "deepColor", cfg.deepWaterColor)
+        setRgbIfPresent(mat, "shallowColor", cfg.shallowWaterColor)
+        setRgbIfPresent(mat, "foamColor", cfg.foamColor)
+        setFloatIfPresent(mat, "bankAsymmetry", 1.0f)
+        setFloatIfPresent(mat, "worldPeriodZ", WORLD_PERIOD_Z)
+        setFloatIfPresent(mat, "urbanShimmer", cfg.urbanShimmer)
+        setFloatIfPresent(mat, "wakeStrength", physics.wakeStrength)
+        if (mat.material.hasParameter("boatPos")) mat.setParameter("boatPos", physics.camX, 0f, physics.camZ)
+        setFloatIfPresent(mat, "time", physics.elapsedSec)
     }
 
     private fun clearTerrain() {

@@ -25,34 +25,36 @@ fragment {
         return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x), mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x), u.y);
     }
     float fbmClouds(vec2 p) {
-        float v = 0.0, a = 0.52; mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
-        for (int i = 0; i < 5; i++) { v += a * valueNoise(p); p = rot * p * 2.05; a *= 0.49; }
+        float v = 0.0, a = 0.55; mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
+        for (int i = 0; i < 4; i++) { v += a * valueNoise(p); p = rot * p * 2.02; a *= 0.45; }
         return v;
     }
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
         vec3 dir = normalize(getWorldPosition() - getWorldCameraPosition());
         vec3 sunD = normalize(materialParams.sunDir);
-        vec3 sky = mix(materialParams.horizonColor, materialParams.zenithColor, pow(clamp(dir.y, 0.0, 1.0), 0.46));
-        float sunDot = max(dot(dir, sunD), 0.0);
-        sky += materialParams.sunGlowColor * pow(sunDot, 7.0) * 0.45 + materialParams.sunColor * pow(sunDot, 48.0) * 0.55 + materialParams.sunColor * smoothstep(0.9982, 0.9996, sunDot) * 2.8;
+        float elev = clamp(dir.y, 0.0, 1.0);
+        vec3 sky = mix(materialParams.horizonColor, materialParams.zenithColor, pow(elev, 0.55));
 
+        float sunDot = max(dot(dir, sunD), 0.0);
+        sky += materialParams.sunGlowColor * pow(sunDot, 8.0) * 0.25;
+        sky += materialParams.sunColor * smoothstep(0.9965, 0.9990, sunDot) * 1.4;
+
+        // Soft puffy creamy-peach clouds like the reference video
         float cover = clamp(materialParams.cloudCover, 0.0, 1.0);
-        if (cover > 0.01 && dir.y > 0.04) {
+        if (cover > 0.01 && dir.y > 0.03) {
             float t = materialParams.time;
-            vec2 cloudUV = dir.xz / (dir.y + 0.20) * 0.85 + vec2(t * 0.010, t * 0.006);
-            float baseN = fbmClouds(cloudUV), detailN = fbmClouds(cloudUV * 2.35 - vec2(t * 0.005, 0.0));
-            float shape = baseN * 0.72 + detailN * 0.28;
-            vec2 highUV = dir.xz / (dir.y + 0.34) * 1.45 + vec2(t * 0.004, -t * 0.003);
-            float highDensity = smoothstep(0.58, 0.82, fbmClouds(highUV)) * 0.42 * cover;
-            float thresh = mix(0.76, 0.34, cover);
-            float density = smoothstep(thresh, thresh + 0.18, shape);
-            float cSun = fbmClouds(cloudUV + sunD.xz * 0.09);
-            vec3 cloudCol = mix(materialParams.cloudShadowColor, materialParams.cloudLightColor, clamp((baseN - cSun) * 3.8 + 0.58, 0.0, 1.0));
-            cloudCol += materialParams.sunGlowColor * pow(sunDot, 8.0) * (1.1 - density * 0.45) * 0.75;
-            float horizonFade = smoothstep(0.04, 0.22, dir.y);
-            sky = mix(sky, mix(materialParams.cloudLightColor, materialParams.horizonColor, 0.25), highDensity * horizonFade);
-            sky = mix(sky, cloudCol, density * horizonFade * 0.94);
+            vec2 cloudUV = dir.xz / (dir.y + 0.26) * 0.65 + vec2(t * 0.005, t * 0.003);
+            float baseN = fbmClouds(cloudUV);
+            float puffN = fbmClouds(cloudUV * 2.15 - vec2(t * 0.003, 0.0));
+            float shape = baseN * 0.76 + puffN * 0.24;
+
+            float thresh = mix(0.82, 0.50, cover);
+            float density = smoothstep(thresh, thresh + 0.14, shape);
+            float litGrad = smoothstep(thresh + 0.02, thresh + 0.22, shape);
+            vec3 cloudCol = mix(materialParams.cloudShadowColor, materialParams.cloudLightColor, mix(0.30, 1.0, litGrad));
+            float horizonFade = smoothstep(0.03, 0.18, dir.y);
+            sky = mix(sky, cloudCol, density * horizonFade * 0.92);
         }
         material.baseColor = vec4(sky, 1.0);
     }

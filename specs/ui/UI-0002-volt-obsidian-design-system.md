@@ -1,11 +1,11 @@
 # [UI-0002] Sistema de Diseño Volt & Obsidian (M3)
 
 - **ID:** `UI-0002`
-- **Versión:** `1.2.0`
+- **Versión:** `1.3.0`
 - **Estado:** `Approved`
-- **Fecha:** `2026-12-07`
+- **Fecha:** `2026-12-08`
 - **Módulos derivados:** `android/core/ui`, `android/app`, `android/feature/*`
-- **Referencias:** [`CONST-0001`](../constitution.md), [`UI-0001`](./navigation-and-design-system.md), [`CHG-0007`](../changes/CHG-0007-volt-obsidian-design-system-adoption.md), [`CHG-0015`](../changes/CHG-0015-hevy-plans-persistence-calendar-drive-icon-and-ux-polish.md)
+- **Referencias:** [`CONST-0001`](../constitution.md), [`UI-0001`](./navigation-and-design-system.md), [`CHG-0007`](../changes/CHG-0007-volt-obsidian-design-system-adoption.md), [`CHG-0015`](../changes/CHG-0015-hevy-plans-persistence-calendar-drive-icon-and-ux-polish.md), [`CHG-0020`](../changes/CHG-0020-wave1-hiit-audio-coach-and-strength-pro.md), [`CHG-0022`](../changes/CHG-0022-wave3-muscle-heatmap-readiness-body-trends-and-share-card.md)
 
 | Campo | Valor |
 | :--- | :--- |
@@ -142,6 +142,11 @@ La implementación Android en `FitBudTheme.kt`, `FitBudColors` y `FitBudDimens` 
 | `.tech-grid` | `TechGridBackground` | Solo en héroes/tarjetas destacadas sin interferir con el contraste de lectura. |
 
 - **Resolución de tamaño visual vs área táctil mínima (`UI-0001`):** Cuando un chip (`32.dp` de alto) o un botón cuadrado técnico/check (`36.dp × 36.dp`) tenga dimensiones visuales inferiores a `48.dp`, su superficie interactiva **debe** garantizar un hitbox mínimo de **`48.dp × 48.dp`** (y **`56.dp`** en controles críticos durante entrenamiento activo) expandiendo el relleno táctil o mediante `Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)` alrededor del contenedor visual.
+
+### 2.7 Componentes y Tokens de Olas 1–3 (`CHG-0020`, `CHG-0022`)
+- **Teclado deportivo compacto (`CompactWorkoutKeypad`):** Panel inferior anclado sobre la barra de navegación (`surfaceContainerHigh`, borde `1.dp outline`) con teclas numéricas `Barlow Condensed 700` y accesos rápidos `-2.5 / +2.5`, `-1 / +1`, `W / N / D / F` y `RPE` (altura mínima por tecla `48.dp`).
+- **Calculadora de Discos y Mapa Muscular (`PlateCalculatorSheet` / `MuscleHeatmapCanvas`):** Discos diferenciados por código de color técnico sobre barra obsidian; silueta anatómica de mapa muscular utilizando 4 niveles discretos desde `surfaceContainerHighest` (sin trabajo) hasta `primary` `#D4FF00` (volumen alto) y acento `#FF5A36` únicamente para indicador de fatiga `< 48 h`.
+- **Temporizador HIIT Pantalla Completa y Tarjeta Compartible PNG:** Fondo alto contraste `#0E1012` con halo de fase (`#D4FF00` Trabajo, `#00E5FF` Descanso, `#FF5A36` Últimos `3 s`) y dígitos `Display Hero` legibles a `2–3 m`. La tarjeta compartible PNG reutiliza `.tech-grid`, escudo *Volt & Obsidian* y resumen tabular sin fondo ni colores externos.
 
 ---
 

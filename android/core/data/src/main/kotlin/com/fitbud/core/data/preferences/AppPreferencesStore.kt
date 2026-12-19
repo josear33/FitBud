@@ -4,6 +4,7 @@ package com.fitbud.core.data.preferences
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.fitbud.core.domain.audio.AudioCoachPreferences
 import com.fitbud.core.domain.courses.CourseBlock
 import com.fitbud.core.domain.courses.CourseDifficulty
 import com.fitbud.core.domain.courses.CourseProgressionType
@@ -11,6 +12,8 @@ import com.fitbud.core.domain.courses.MachineCourse
 import com.fitbud.core.domain.courses.SceneryMediaSource
 import com.fitbud.core.domain.courses.SceneryTheme
 import com.fitbud.core.domain.model.WorkoutModality
+import com.fitbud.core.domain.strength.PlateCalculatorEngine
+import com.fitbud.core.domain.strength.PlateInventory
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -25,6 +28,9 @@ data class PersistedUserPrefs(
     val driveFolderUri: String? = null,
     val driveFolderName: String? = null,
     val driveFolderId: String? = null,
+    val audioCoach: AudioCoachPreferences = AudioCoachPreferences(),
+    val plateInventory: PlateInventory = PlateInventory(PlateCalculatorEngine.DEFAULT_METRIC_PLATES),
+    val pinnedExerciseNotes: Map<String, String> = emptyMap(),
 )
 
 @Serializable
@@ -69,7 +75,25 @@ class AppPreferencesStore
                 driveFolderUri = prefs.getString(KEY_DRIVE_FOLDER_URI, null),
                 driveFolderName = prefs.getString(KEY_DRIVE_FOLDER_NAME, null),
                 driveFolderId = prefs.getString(KEY_DRIVE_FOLDER_ID, null),
+                audioCoach = decodeAudioCoachPrefs(prefs.getString(KEY_AUDIO_COACH_JSON, null)),
+                plateInventory = decodePlateInventory(prefs.getString(KEY_PLATE_INVENTORY_JSON, null)),
+                pinnedExerciseNotes = decodePinnedNotes(prefs.getString(KEY_PINNED_NOTES_JSON, null)),
             )
+
+        fun saveAudioCoachPreferences(audioCoach: AudioCoachPreferences) {
+            prefs.edit().putString(KEY_AUDIO_COACH_JSON, audioCoach.encodePrefsJson()).apply()
+        }
+
+        fun savePlateInventoryAndNotes(
+            plateInventory: PlateInventory,
+            pinnedNotes: Map<String, String>,
+        ) {
+            prefs
+                .edit()
+                .putString(KEY_PLATE_INVENTORY_JSON, plateInventory.encodePlatesJson())
+                .putString(KEY_PINNED_NOTES_JSON, pinnedNotes.encodePinnedNotesJson())
+                .apply()
+        }
 
         fun savePreferences(
             weightUnit: String,
@@ -184,6 +208,9 @@ class AppPreferencesStore
             private const val KEY_DRIVE_FOLDER_NAME = "drive_folder_name"
             private const val KEY_DRIVE_FOLDER_ID = "drive_folder_id"
             private const val KEY_CUSTOM_COURSES_JSON = "custom_rowing_courses_json"
+            private const val KEY_AUDIO_COACH_JSON = "audio_coach_prefs_json"
+            private const val KEY_PLATE_INVENTORY_JSON = "plate_inventory_json"
+            private const val KEY_PINNED_NOTES_JSON = "pinned_exercise_notes_json"
             private const val KEY_LAST_FLUSH_UTC = "last_flush_utc_millis"
         }
     }

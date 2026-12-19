@@ -1,5 +1,6 @@
 package com.fitbud.core.domain.programs
 
+import com.fitbud.core.domain.hiit.HiitIntervalPlan
 import com.fitbud.core.domain.strength.StrengthSetType
 
 data class PlannedStrengthSet(
@@ -28,6 +29,12 @@ sealed interface WorkoutPlanActivity {
         override val activityId: String,
         override val orderIndex: Int,
         val courseId: String,
+    ) : WorkoutPlanActivity
+
+    data class HiitIntervalActivity(
+        override val activityId: String,
+        override val orderIndex: Int,
+        val hiitPlan: HiitIntervalPlan,
     ) : WorkoutPlanActivity
 }
 

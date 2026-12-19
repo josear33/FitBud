@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "ghostPacerCases": [
+    {
+      "id": "GHOST-AHEAD-01",
+      "mode": "TARGET_PACE_500M",
+      "targetPaceSecPer500m": 120.0,
+      "elapsedSeconds": 120.0,
+      "athleteDistanceMeters": 600.0,
+      "expectedGhostDistanceMeters": 500.0,
+      "expectedDeltaMeters": 100.0,
+      "expectedIsAhead": true
+    },
+    {
+      "id": "GHOST-BEHIND-02",
+      "mode": "TARGET_PACE_500M",
+      "targetPaceSecPer500m": 100.0,
+      "elapsedSeconds": 60.0,
+      "athleteDistanceMeters": 285.0,
+      "expectedGhostDistanceMeters": 300.0,
+      "expectedDeltaMeters": -15.0,
+      "expectedIsAhead": false
+    }
+  ],
+  "ftpZoneCases": [
+    {
+      "id": "FTP-ZONES-220W",
+      "ftpWatts": 220.0,
+      "samplesWatts": [
+        { "watts": 100.0, "expectedZone": "P1" },
+        { "watts": 145.0, "expectedZone": "P2" },
+        { "watts": 180.0, "expectedZone": "P3" },
+        { "watts": 215.0, "expectedZone": "P4" },
+        { "watts": 250.0, "expectedZone": "P5" }
+      ]
+    }
+  ],
+  "courseBuilderValidationCases": [
+    {
+      "id": "COURSE-VALID-8X500",
+      "totalTargetValue": 4000.0,
+      "blocks": [
+        { "startOffset": 0.0, "endOffset": 2000.0, "normalizedIntensity": 0.45, "minCadenceSpm": 20, "maxCadenceSpm": 24 },
+        { "startOffset": 2000.0, "endOffset": 4000.0, "normalizedIntensity": 0.80, "minCadenceSpm": 26, "maxCadenceSpm": 30 }
+      ],
+      "expectedValid": true
+    },
+    {
+      "id": "COURSE-INVALID-GAP",
+      "totalTargetValue": 2000.0,
+      "blocks": [
+        { "startOffset": 0.0, "endOffset": 800.0, "normalizedIntensity": 0.50, "minCadenceSpm": 20, "maxCadenceSpm": 22 },
+        { "startOffset": 1000.0, "endOffset": 2000.0, "normalizedIntensity": 0.70, "minCadenceSpm": 24, "maxCadenceSpm": 28 }
+      ],
+      "expectedValid": false
+    }
+  ]
+}

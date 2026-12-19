@@ -7,6 +7,7 @@ enum class WorkoutModality {
     ELLIPTICAL,
     FREE_CARDIO,
     STRENGTH,
+    HIIT,
 }
 
 enum class PauseReason {

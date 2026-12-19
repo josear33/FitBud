@@ -6,13 +6,17 @@ import androidx.core.content.ContextCompat
 import androidx.health.services.client.ExerciseClient
 import androidx.health.services.client.ExerciseUpdateCallback
 import androidx.health.services.client.HealthServices
+import androidx.health.services.client.MeasureCallback
 import androidx.health.services.client.data.Availability
+import androidx.health.services.client.data.DataPointContainer
 import androidx.health.services.client.data.DataType
 import androidx.health.services.client.data.DataTypeAvailability
+import androidx.health.services.client.data.DeltaDataType
 import androidx.health.services.client.data.ExerciseConfig
 import androidx.health.services.client.data.ExerciseLapSummary
 import androidx.health.services.client.data.ExerciseType
 import androidx.health.services.client.data.ExerciseUpdate
+import androidx.health.services.client.data.SampleDataPoint
 import com.fitbud.core.wearable.BatchSamplePayload
 import com.fitbud.core.wearable.ControlCommandMessage
 import com.fitbud.core.wearable.ControlCommandType
@@ -30,6 +34,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -64,6 +69,9 @@ class WearTelemetryEngine private constructor(
     private val mainExecutor = ContextCompat.getMainExecutor(appContext)
     private val exerciseClient: ExerciseClient by lazy {
         HealthServices.getClient(appContext).exerciseClient
+    }
+    private val measureClient by lazy {
+        HealthServices.getClient(appContext).measureClient
     }
     private val capabilityClient by lazy { Wearable.getCapabilityClient(appContext) }
     private val messageClient by lazy { Wearable.getMessageClient(appContext) }
@@ -115,7 +123,16 @@ class WearTelemetryEngine private constructor(
             ControlCommandType.PAUSE -> pauseTracking()
             ControlCommandType.RESUME -> resumeTracking()
             ControlCommandType.STOP -> stopTracking()
-            ControlCommandType.PING -> scope.launch { sendStatusToPhone() }
+            ControlCommandType.PING ->
+                scope.launch {
+                    sendStatusToPhone()
+                    val lastBpm = mutableUiState.value.heartRateBpm
+                    if (lastBpm != null) {
+                        sendOneShotHeartRate(lastBpm)
+                    } else if (!mutableUiState.value.isTracking) {
+                        requestPassiveHeartRateSample()
+                    }
+                }
         }
     }
 
@@ -254,6 +271,50 @@ class WearTelemetryEngine private constructor(
             false
         }
 
+    private suspend fun sendOneShotHeartRate(bpm: Int) {
+        val nowMillis = System.currentTimeMillis()
+        val liveMsg =
+            TelemetryLiveMessage(
+                sessionId = mutableUiState.value.activeSessionId ?: PASSIVE_SESSION_ID,
+                sequenceNumber = ++sequenceCounter,
+                wallClockUtcEpochMillis = nowMillis,
+                heartRateBpm = bpm,
+                totalCaloriesKcal = latestCaloriesKcal,
+                sensorAvailability = SensorAvailability.AVAILABLE,
+            )
+        val bytes = WearOsMessageCodec.encodeLive(liveMsg).toByteArray(Charsets.UTF_8)
+        sendToPhone(WearOsPaths.TELEMETRY_LIVE, bytes)
+    }
+
+    private suspend fun requestPassiveHeartRateSample() {
+        var delivered = false
+        val callback =
+            object : MeasureCallback {
+                override fun onAvailabilityChanged(
+                    dataType: DeltaDataType<*, *>,
+                    availability: Availability,
+                ) = Unit
+
+                override fun onDataReceived(data: DataPointContainer) {
+                    val sample: SampleDataPoint<Double>? = data.getData(DataType.HEART_RATE_BPM).lastOrNull()
+                    val bpm = sample?.value?.roundToInt() ?: return
+                    if (!delivered && bpm in MIN_VALID_BPM..MAX_VALID_BPM) {
+                        delivered = true
+                        mutableUiState.update { it.copy(heartRateBpm = bpm) }
+                        scope.launch { sendOneShotHeartRate(bpm) }
+                    }
+                }
+            }
+        runCatching {
+            measureClient.registerMeasureCallback(DataType.HEART_RATE_BPM, mainExecutor, callback)
+            val deadline = System.currentTimeMillis() + PASSIVE_HR_TIMEOUT_MS
+            while (!delivered && System.currentTimeMillis() < deadline) {
+                delay(PASSIVE_POLL_MS)
+            }
+            measureClient.unregisterMeasureCallbackAsync(DataType.HEART_RATE_BPM, callback)
+        }
+    }
+
     private fun mapAvailability(availability: Availability): SensorAvailability =
         when (availability) {
             DataTypeAvailability.AVAILABLE -> SensorAvailability.AVAILABLE
@@ -265,6 +326,11 @@ class WearTelemetryEngine private constructor(
         private const val RING_BUFFER_CAPACITY = 3600
         private const val DEFAULT_BATTERY = 100
         private const val MAX_BATTERY = 100
+        private const val PASSIVE_SESSION_ID = "passive-vitals"
+        private const val PASSIVE_HR_TIMEOUT_MS = 8_000L
+        private const val PASSIVE_POLL_MS = 400L
+        private const val MIN_VALID_BPM = 25
+        private const val MAX_VALID_BPM = 240
 
         @Volatile
         private var instance: WearTelemetryEngine? = null

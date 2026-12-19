@@ -39,12 +39,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.fitbud.core.domain.analytics.HealthProfileHydrator
+import com.fitbud.core.domain.audio.AudioCoachPreferences
+import com.fitbud.core.domain.audio.AudioCoachVoicePersona
 import com.fitbud.core.domain.model.BiologicalSex
 import com.fitbud.core.domain.model.BodyMeasurements
 import com.fitbud.core.domain.model.HeartRateZone
 import com.fitbud.core.domain.model.MeasurementUnitSystem
 import com.fitbud.core.domain.model.UnitConverters
 import com.fitbud.core.domain.model.UserPhysiologyProfile
+import com.fitbud.core.domain.strength.PlateCalculatorEngine
+import com.fitbud.core.domain.strength.PlateInventory
 import com.fitbud.core.ui.components.FitBudTopBar
 import com.fitbud.core.ui.components.VisualHeroBanner
 import com.fitbud.core.ui.theme.FitBudDimens
@@ -85,6 +90,11 @@ fun UserProfileScreen(
     onSyncDriveNow: () -> Unit = {},
     hevyImport: HevyProfileImportState = HevyProfileImportState(),
     onImportHevyCsv: () -> Unit = {},
+    audioCoachPrefs: AudioCoachPreferences = AudioCoachPreferences(),
+    plateInventory: PlateInventory = PlateInventory(PlateCalculatorEngine.DEFAULT_METRIC_PLATES),
+    onUpdateAudioCoachPrefs: (AudioCoachPreferences) -> Unit = {},
+    onPreviewAudioCoachVoice: () -> Unit = {},
+    onUpdatePlateInventory: (PlateInventory) -> Unit = {},
     onHomeClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -160,6 +170,15 @@ fun UserProfileScreen(
                 onToggleDarkTheme = { dark ->
                     onToggleTheme(if (dark) AppThemePreference.DARK else AppThemePreference.LIGHT)
                 },
+            )
+        }
+        item {
+            AudioCoachAndBarbellCard(
+                audioPrefs = audioCoachPrefs,
+                plateInventory = plateInventory,
+                onUpdateAudio = onUpdateAudioCoachPrefs,
+                onPreviewVoice = onPreviewAudioCoachVoice,
+                onUpdateInventory = onUpdatePlateInventory,
             )
         }
         item {
@@ -331,6 +350,13 @@ private fun HealthConnectDailyCard(
     onRequestPermissions: () -> Unit,
     onRefresh: () -> Unit,
 ) {
+    val effectiveHr =
+        HealthProfileHydrator.resolveEffectiveHeartRate(
+            liveWatchHrBpm = health.liveWatchHeartRateBpm,
+            liveWatchAtUtcMillis = health.liveWatchHeartRateUtcMillis,
+            healthConnectHrBpm = health.latestHeartRateBpm,
+            nowUtcMillis = System.currentTimeMillis(),
+        )
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(FitBudDimens.CornerMd),
@@ -347,13 +373,34 @@ private fun HealthConnectDailyCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Google Health Connect (Hoy)",
+                    text = "Constantes Vitales y Health Connect",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
                 )
-                if (health.hasPermissions) {
+                if (health.hasPermissions || health.connectedWatchName != null) {
                     TextButton(onClick = onRefresh) { Text("Actualizar") }
                 }
+            }
+            health.connectedWatchName?.let { watchName ->
+                Text(
+                    text = "Reloj detectado: $watchName",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            if (effectiveHr.bpm != null) {
+                val sourceLabel = if (effectiveHr.isLiveFromWatch) "En vivo · Reloj" else "Health Connect"
+                Text(
+                    text = "Pulso actual: ${effectiveHr.bpm} bpm ($sourceLabel)",
+                    style = MaterialTheme.typography.titleMedium.tabular(),
+                    color =
+                        if (effectiveHr.isLiveFromWatch) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.secondary
+                        },
+                )
             }
             if (!health.isAvailable) {
                 Text(
@@ -363,7 +410,7 @@ private fun HealthConnectDailyCard(
                 )
             } else if (!health.hasPermissions) {
                 Text(
-                    text = "Concede permisos de Health Connect para leer FC en reposo, HRV y sueño del día.",
+                    text = "Concede permisos de Health Connect para leer pulso, HRV, sueño, peso y altura.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -374,26 +421,41 @@ private fun HealthConnectDailyCard(
                     Text("Conectar Health Connect")
                 }
             } else {
-                val sleepText =
-                    health.sleepDurationMinutes?.let { mins ->
-                        "${mins / 60}h ${mins % 60}m (${health.sleepQualityLabel ?: "Registrado"})"
-                    } ?: "Sin registro hoy"
-                Text(
-                    text =
-                        "FC reposo: ${health.restingHeartRateBpm ?: "--"} bpm · " +
-                            "FC reciente: ${health.latestHeartRateBpm ?: "--"} bpm",
-                    style = MaterialTheme.typography.bodyMedium.tabular(),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text =
-                        "Recuperación HRV: ${health.hrvRmssdMillis?.let { "%.1f ms".format(it) } ?: "--"} · " +
-                            "Sueño: $sleepText",
-                    style = MaterialTheme.typography.bodyMedium.tabular(),
-                    color = MaterialTheme.colorScheme.secondary,
-                )
+                HealthConnectGrantedSummary(health)
             }
         }
+    }
+}
+
+@Composable
+private fun HealthConnectGrantedSummary(health: HealthDailyMetricsUiState) {
+    val sleepText =
+        health.sleepDurationMinutes?.let { mins ->
+            "${mins / 60}h ${mins % 60}m (${health.sleepQualityLabel ?: "Registrado"})"
+        } ?: "Sin registro reciente"
+    val hrvText = health.hrvRmssdMillis?.let { "%.1f ms".format(it) } ?: "--"
+    Text(
+        text = "FC reposo: ${health.restingHeartRateBpm ?: "--"} bpm · HRV: $hrvText",
+        style = MaterialTheme.typography.bodyMedium.tabular(),
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+    Text(
+        text = "Sueño: $sleepText",
+        style = MaterialTheme.typography.bodyMedium.tabular(),
+        color = MaterialTheme.colorScheme.secondary,
+    )
+    val bodyParts =
+        listOfNotNull(
+            health.weightKg?.let { "Peso: ${"%.1f".format(it)} kg" },
+            health.heightCm?.let { "Altura: ${"%.0f".format(it)} cm" },
+            health.bodyFatPercent?.let { "Grasa: ${"%.1f".format(it)}%" },
+        )
+    if (bodyParts.isNotEmpty()) {
+        Text(
+            text = bodyParts.joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall.tabular(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -582,6 +644,117 @@ private fun ProfileUnitsAndAutoPauseCard(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun AudioCoachAndBarbellCard(
+    audioPrefs: AudioCoachPreferences,
+    plateInventory: PlateInventory,
+    onUpdateAudio: (AudioCoachPreferences) -> Unit,
+    onPreviewVoice: () -> Unit,
+    onUpdateInventory: (PlateInventory) -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(FitBudDimens.CornerMd),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier.padding(FitBudDimens.SpaceLg),
+            verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
+        ) {
+            Text(
+                text = "Audio Coach y Equipo de Discos",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            AudioToggleRow(
+                label = "Chimes alegres de intervalo y descanso",
+                checked = audioPrefs.enableBeeps,
+                onCheckedChange = { onUpdateAudio(audioPrefs.copy(enableBeeps = it)) },
+            )
+            AudioToggleRow(
+                label = "Voz TTS animada y atenuar música",
+                checked = audioPrefs.enableVoiceTts && audioPrefs.duckMusic,
+                onCheckedChange = { onUpdateAudio(audioPrefs.copy(enableVoiceTts = it, duckMusic = true)) },
+            )
+            AudioToggleRow(
+                label = "Vibración háptica en transiciones",
+                checked = audioPrefs.enableHaptics,
+                onCheckedChange = { onUpdateAudio(audioPrefs.copy(enableHaptics = it)) },
+            )
+            Text(
+                text = "Voz del Coach (tono jovial y motivador)",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.secondary,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
+            ) {
+                AudioCoachVoicePersona.entries.forEach { persona ->
+                    FilterChip(
+                        selected = audioPrefs.voicePersona == persona,
+                        onClick = { onUpdateAudio(audioPrefs.copy(voicePersona = persona, energeticTone = true)) },
+                        modifier = Modifier.weight(1f).heightIn(min = FitBudDimens.TouchMin),
+                        label = { Text(persona.displayLabel, maxLines = 1) },
+                        colors =
+                            FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                            ),
+                    )
+                }
+            }
+            OutlinedButton(
+                onClick = onPreviewVoice,
+                shape = RoundedCornerShape(FitBudDimens.CornerFull),
+                modifier = Modifier.fillMaxWidth().heightIn(min = FitBudDimens.TouchMin),
+            ) {
+                Text("Probar voz (${audioPrefs.voicePersona.displayLabel})")
+            }
+            Text(
+                text = "Barra por defecto",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.secondary,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
+            ) {
+                PlateCalculatorEngine.DEFAULT_BARBELLS.take(3).forEach { bar ->
+                    FilterChip(
+                        selected = plateInventory.defaultBarId == bar.barId,
+                        onClick = { onUpdateInventory(plateInventory.copy(defaultBarId = bar.barId)) },
+                        modifier = Modifier.heightIn(min = FitBudDimens.TouchMin),
+                        label = { Text("${bar.weightKg.toInt()} kg") },
+                        colors =
+                            FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                            ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AudioToggleRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(text = label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 

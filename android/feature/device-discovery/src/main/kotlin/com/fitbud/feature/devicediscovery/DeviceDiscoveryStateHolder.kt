@@ -78,7 +78,44 @@ class DeviceDiscoveryStateHolder
         }
 
         fun updateHealthMetrics(metrics: HealthDailyMetricsUiState) {
-            mutableState.update { it.copy(healthMetrics = metrics) }
+            mutableState.update { current ->
+                val prev = current.healthMetrics
+                current.copy(
+                    healthMetrics =
+                        metrics.copy(
+                            liveWatchHeartRateBpm = metrics.liveWatchHeartRateBpm ?: prev.liveWatchHeartRateBpm,
+                            liveWatchHeartRateUtcMillis =
+                                metrics.liveWatchHeartRateUtcMillis ?: prev.liveWatchHeartRateUtcMillis,
+                            connectedWatchName = metrics.connectedWatchName ?: prev.connectedWatchName,
+                        ),
+                )
+            }
+        }
+
+        fun updateLiveWatchHeartRate(
+            bpm: Int,
+            atUtcMillis: Long,
+            watchName: String? = null,
+        ) {
+            mutableState.update { current ->
+                val prev = current.healthMetrics
+                current.copy(
+                    healthMetrics =
+                        prev.copy(
+                            liveWatchHeartRateBpm = bpm,
+                            liveWatchHeartRateUtcMillis = atUtcMillis,
+                            connectedWatchName = watchName ?: prev.connectedWatchName,
+                        ),
+                )
+            }
+        }
+
+        fun updateConnectedWatchName(watchName: String?) {
+            mutableState.update { current ->
+                current.copy(
+                    healthMetrics = current.healthMetrics.copy(connectedWatchName = watchName),
+                )
+            }
         }
 
         fun onDeviceDiscovered(device: DiscoveredDevice) {

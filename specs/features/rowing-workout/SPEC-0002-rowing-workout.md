@@ -1,12 +1,12 @@
 # [SPEC-0002] Entrenamiento Guiado en Máquina de Remo y Entorno 3D
 
 - **ID:** `SPEC-0002`
-- **Título:** Experiencia de Remo Guiado con Entorno 3D Filament PBR, HUD Compacto, IA y Control Dinámico de Resistencia
+- **Título:** Experiencia de Remo Guiado con Entorno 3D Painterly Low-Poly, Ghost Pacer, FTP, Editor de Intervalos y Control BLE
 - **Estado:** `Approved`
-- **Versión:** `2.0.0`
-- **Fecha:** `2026-12-07`
+- **Versión:** `2.1.0`
+- **Fecha:** `2026-12-08`
 - **Módulo Android asociado:** `android/feature/rowing-workout`
-- **ADRs / Protocolos / Specs relacionadas:** [`ADR-0001`](../../architecture/adr/ADR-0001-ble-stack-nordic-ble-ktx.md), [`ADR-0003`](../../architecture/adr/ADR-0003-wearos-companion-architecture.md), [`ADR-0005`](../../architecture/adr/ADR-0005-filament-sceneview-3d-engine.md), [`PROTO-0001`](../../protocols/ble-ftms/PROTO-0001-ble-ftms.md), [`PROTO-0002`](../../protocols/ble-ftms/PROTO-0002-proform-sport-rl.md), [`PROTO-0003`](../../protocols/wearables/PROTO-0003-wearos-pixel-watch.md), [`DOM-0001`](../../domain/canonical-domain-model.md), [`DOM-0002`](../../domain/sensor-fusion-and-accumulators.md), [`DOM-0003`](../../domain/training-programs-and-strength-model.md), [`UI-0001`](../../ui/navigation-and-design-system.md), [`UI-0004`](../../ui/UI-0004-rowing-3d-hud-volt-obsidian.md), [`UI-0005`](../../ui/UI-0005-filament-sceneview-3d-engine.md), [`CONT-GEMINI-001`](../../contracts/gemini-rowing-course-v1.schema.json)
+- **ADRs / Protocolos / Specs relacionadas:** [`ADR-0001`](../../architecture/adr/ADR-0001-ble-stack-nordic-ble-ktx.md), [`ADR-0003`](../../architecture/adr/ADR-0003-wearos-companion-architecture.md), [`ADR-0005`](../../architecture/adr/ADR-0005-filament-sceneview-3d-engine.md), [`PROTO-0001`](../../protocols/ble-ftms/PROTO-0001-ble-ftms.md), [`PROTO-0002`](../../protocols/ble-ftms/PROTO-0002-proform-sport-rl.md), [`PROTO-0003`](../../protocols/wearables/PROTO-0003-wearos-pixel-watch.md), [`DOM-0001`](../../domain/canonical-domain-model.md), [`DOM-0002`](../../domain/sensor-fusion-and-accumulators.md), [`DOM-0003`](../../domain/training-programs-and-strength-model.md), [`UI-0001`](../../ui/navigation-and-design-system.md), [`UI-0004`](../../ui/UI-0004-rowing-3d-hud-volt-obsidian.md), [`UI-0005`](../../ui/UI-0005-filament-sceneview-3d-engine.md), [`CONT-GEMINI-001`](../../contracts/gemini-rowing-course-v1.schema.json), [`CHG-0019`](../../changes/CHG-0019-stylized-painterly-lowpoly-3d-and-cc0-glb-assets.md), [`CHG-0021`](../../changes/CHG-0021-wave2-ghost-pacer-ftp-course-builder-and-hrm.md)
 
 ---
 
@@ -24,16 +24,18 @@ Esta funcionalidad materializa el entrenamiento con **máquinas de fitness de re
   - **Por tiempo / intervalos (`TIME_BASED`)**: p. ej. `20 min HIIT`, `30 min Base Aeróbica`.
   - **Remo Libre**: sesión sin guion de bloques, con escenario abierto y control manual `-` / `+`.
   - **Generador IA (`AiRowingCourseGenerator`):** botón `"Generar recorrido con IA"` en `Explorar` (`AiRowingCourseDialog`) respaldado por Gemini (`CONT-GEMINI-001`) o motor local determinista; persistencia de recorridos creados en `AppPreferencesStore`.
-- **Modal de detalle del recorrido en `Explorar` (`CHG-0001`):** descripción, dificultad, bioma, perfil gráfico de bloques, estadísticas de los **últimos 3 meses** (veces completado, distancia, ritmo medio `/500m`, FC media), inicio directo y añadido a cualquier `SavedWorkoutPlan`.
-- **Pantalla de sesión en vivo adaptativa Portrait + Landscape (`UI-0004` v2.0.0 + `UI-0005` v3.3.0):**
-  - Entorno **3D PBR sobre Google Filament + SceneView** (`Rowing3DViewport`) con 3 biomas (`ALPINE_LAKE`, `CANYON_RIVER`, `URBAN_WATERFRONT`), cielo cubemap 6 caras, nubes 3D, terreno asimétrico periódico, agua reflectante, flora/muelles instanciados, aves/avión y cámara en primera persona sin quilla ni proa. Se conserva `RowingSceneryCanvas.kt` únicamente como fallback 2D cuando Filament no pueda inicializar.
-  - HUD translúcido `Volt & Obsidian` (`<= 22%` altura en vertical / `<= 26%` en horizontal) con cápsula superior de tiempo (pulsable para abrir controles de sesión) y panel inferior de 4 métricas (`RITMO / 500M`, `CADENCIA` + barra de fase de palada, `POTENCIA`, `DISTANCIA`), más modal de cancelación (guardar en historial o descartar) y retorno a `Inicio` sin perder la sesión activa.
+  - **Editor Visual de Recorridos (`CourseBuilder`, `CHG-0021`):** creación y edición manual en `Explorar` de recorridos por bloques de tiempo/distancia (`8 × 500 m`, pirámides, progresivos) definiendo intensidad/resistencia, cadencia `spm` y bioma 3D, validados por `CustomCourseBuilderValidator` y persistidos en `AppPreferencesStore`.
+  - **Calibración FTP / Test 2000 m (`RowingFtpProfile`, `CHG-0021`):** recorridos de test guiados (**Test 2000 m** y **Ramp Test 15 min**) que calculan `ftpWatts`, `thresholdPaceSecPer500m` y zonas de potencia `P1–P5` para escalar sesiones e indicar zona en vivo.
+- **Modal de detalle del recorrido en `Explorar` (`CHG-0001`):** descripción, dificultad, bioma, perfil gráfico de bloques, estadísticas de los **últimos 3 meses** (veces completado, distancia, ritmo medio `/500m`, FC media), selector de liebre **Ghost Pacer** (`OFF`, `PERSONAL_BEST`, `LAST_SESSION`, `TARGET_PACE_500M`), inicio directo y añadido a cualquier `SavedWorkoutPlan`.
+- **Pantalla de sesión en vivo adaptativa Portrait + Landscape (`UI-0004` v2.1.0 + `UI-0005` v4.0.0):**
+  - Entorno **3D Painterly Low-Poly sobre Google Filament + SceneView** (`Rowing3DViewport`) con 3 biomas (`ALPINE_LAKE`, `CANYON_RIVER`, `URBAN_WATERFRONT`), assets `.glb` CC0 de Kenney, puentes navegables cada `500 m`, boyas cada `100 m`, cielo cubemap estilizado, curvas en S con horizonte cerrado (`820 m`), vista limpia sin quilla ni proa (`skiff_bow` eliminado en `CHG-0019`) y **bote fantasma 3D (`Ghost Pacer`)** en carril paralelo (`CHG-0021`). Se conserva `RowingSceneryCanvas.kt` como fallback 2D cuando Filament no pueda inicializar.
+  - HUD translúcido `Volt & Obsidian` (`<= 22%` altura en vertical / `<= 26%` en horizontal) con cápsula superior de tiempo + píldora delta opcional del Ghost Pacer (`+12 m` Volt / `-6 m` Alerta) y panel inferior de 4 métricas (`RITMO / 500M`, `CADENCIA` + barra de fase de palada, `POTENCIA`, `DISTANCIA`), más avisos sonoros/hápticos del **Audio Coach** a `5 s` de cambio de bloque (`CHG-0020`).
 - **Control automático de resistencia (`CourseResistanceController`, `DOM-0003`):** mapeo de `[0.0..1.0]` a `1..24` (`PROTO-0002`) o rango `0x2AD6` (`PROTO-0001`), cuenta atrás visual de `5 s`, **SmartAdjust** (`-` / `+` y `"Restablecer plan"`).
-- **Resiliencia en vivo:** Parciales cada `500 m` (`AUTO_DISTANCE`) y manual (`MANUAL`), `WorkoutForegroundService` persistente, `FLAG_KEEP_SCREEN_ON` durante sesión activa y preservación completa ante rotación Portrait ↔ Landscape.
+- **Resiliencia en vivo:** Parciales cada `500 m` (`AUTO_DISTANCE`) y manual (`MANUAL`), `WorkoutForegroundService` persistente, `FLAG_KEEP_SCREEN_ON` durante sesión activa, soporte prioritario de banda pectoral `0x180D` (`DOM-0002`) y preservación completa ante rotación Portrait ↔ Landscape.
 
 ### Out-of-Scope (Excluido explícitamente)
 - Reproducción de vídeo MP4 local o streaming online (`LocalVideo` / `RemoteVideo` quedan modelados en `DOM-0003` para versiones futuras).
-- Editor manual gráfico de bloques de recorrido dentro de la app fuera del diálogo IA (`AiRowingCourseDialog`).
+- Ligas o regatas síncronas multijugador en tiempo real por internet.
 
 ---
 
@@ -93,10 +95,18 @@ Esta funcionalidad materializa el entrenamiento con **máquinas de fitness de re
   - **Given** un usuario en nivel base `13` que pulsa `+` dos veces (`userOffsetSteps = +2`, nivel `15`),
   - **When** el recorrido avanza al siguiente bloque con nivel base `16` y luego pulsa `"Restablecer plan"`,
   - **Then** al entrar al nuevo bloque la app solicita nivel `18`, y tras restablecer vuelve al nivel base `16`.
-- **CA-03 (Rotación Portrait ↔ Landscape, 3D sin quilla y Foreground Service):**
-  - **Given** una sesión de remo activa en `Rowing3DViewport` con ProForm Sport RL y Pixel Watch conectados,
+- **CA-03 (Rotación Portrait ↔ Landscape, 3D Painterly sin quilla y Foreground Service):**
+  - **Given** una sesión de remo activa en `Rowing3DViewport` con ProForm Sport RL y banda pectoral `0x180D` / Pixel Watch conectados,
   - **When** el usuario rota el dispositivo a horizontal o regresa temporalmente a `Inicio`,
-  - **Then** el entorno 3D Filament continúa renderizando sin quilla/proa ni pérdida de estado, la sesión sigue activa en `WorkoutForegroundService` y aparece `ActiveSessionMiniBanner` cuando está minimizada.
+  - **Then** el entorno 3D Filament (`UI-0005` v4.0.0) continúa renderizando sin quilla/proa ni pérdida de estado, la sesión sigue activa en `WorkoutForegroundService` y aparece `ActiveSessionMiniBanner` cuando está minimizada.
+- **CA-04 (Ghost Pacer 3D y cálculo de delta):**
+  - **Given** un recorrido con `GhostPacerConfig(mode = PERSONAL_BEST)` o `TARGET_PACE_500M = 120 s/500m`,
+  - **When** el atleta adelanta en `15 m` a la referencia histórica en el segundo `t = 90 s`,
+  - **Then** el HUD muestra `+15 m` en `#D4FF00` y el bote fantasma en carril paralelo se sitúa `15 m` por detrás de la cámara sin asignaciones GC por frame.
+- **CA-05 (Editor visual de intervalos y calibración FTP):**
+  - **Given** el usuario diseña `4 × 500 m` en `CourseBuilder` o completa el **Test 2000 m**,
+  - **When** guarda el recorrido o finaliza el test,
+  - **Then** `CustomCourseBuilderValidator` valida partición contigua en `AppPreferencesStore` y `RowingFtpProfile` actualiza `ftpWatts` y las zonas `P1–P5`.
 
 ---
 
@@ -104,5 +114,5 @@ Esta funcionalidad materializa el entrenamiento con **máquinas de fitness de re
 
 | Requisito | Criterio de aceptación | Fixture / Escenario (`verification/`) | Módulo / Destino (`android/`) |
 | --- | --- | --- | --- |
-| `RF-01`, `RF-02`, `RF-03`, `RF-04` | `CA-03` | `verification/fixtures/proform-sport-rl/`, `wearos-pixel-watch/`, `google-integrations/` | `android/feature/rowing-workout`, `android/core/data` |
-| `RF-05`, `RF-06` | `CA-01`, `CA-02` | `verification/fixtures/domain-strength-and-courses/` | `android/core/domain`, `android/feature/rowing-workout` |
+| `RF-01`, `RF-02`, `RF-03`, `RF-04` | `CA-03`, `CA-04`, `CA-05` | `verification/fixtures/proform-sport-rl/`, `wearos-pixel-watch/`, `google-integrations/`, `domain-waves/` | `android/feature/rowing-workout`, `android/core/data` |
+| `RF-05`, `RF-06` | `CA-01`, `CA-02` | `verification/fixtures/domain-strength-and-courses/`, `domain-waves/` | `android/core/domain`, `android/feature/rowing-workout` |

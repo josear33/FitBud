@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fitbud.app/specs/contracts/wearos-telemetry-v2.schema.json",
+  "title": "FitBud Wear OS Interactive Contract v2 (CONT-WEAR-002)",
+  "description": "Esquema formal bidireccional v2 entre android/app y android/wear para compañero interactivo de fuerza, HIIT y remo (retrocompatible con v1).",
+  "type": "object",
+  "oneOf": [
+    { "$ref": "#/$defs/ActiveExerciseState" },
+    { "$ref": "#/$defs/CompleteSetAction" },
+    { "$ref": "#/$defs/RestTimerEvent" },
+    { "$ref": "#/$defs/AdjustRestTimerAction" },
+    { "$ref": "#/$defs/BlockChangeAlert" },
+    { "$ref": "#/$defs/RowingHudSummary" }
+  ],
+  "$defs": {
+    "ActiveExerciseState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "type", "sessionId", "exerciseId", "exerciseName", "setIndex", "totalSets"],
+      "properties": {
+        "schemaVersion": { "type": "integer", "const": 2 },
+        "type": { "type": "string", "const": "ACTIVE_EXERCISE_STATE" },
+        "sessionId": { "type": "string", "minLength": 1 },
+        "exerciseId": { "type": "string", "minLength": 1 },
+        "exerciseName": { "type": "string", "minLength": 1 },
+        "setIndex": { "type": "integer", "minimum": 1 },
+        "totalSets": { "type": "integer", "minimum": 1 },
+        "targetWeightKg": { "type": ["number", "null"], "minimum": 0 },
+        "targetReps": { "type": ["integer", "null"], "minimum": 0 },
+        "restSecondsDefault": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "CompleteSetAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "type", "sessionId", "exerciseId", "setIndex", "wallClockUtcEpochMillis"],
+      "properties": {
+        "schemaVersion": { "type": "integer", "const": 2 },
+        "type": { "type": "string", "const": "COMPLETE_SET_ACTION" },
+        "sessionId": { "type": "string", "minLength": 1 },
+        "exerciseId": { "type": "string", "minLength": 1 },
+        "setIndex": { "type": "integer", "minimum": 1 },
+        "wallClockUtcEpochMillis": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "RestTimerEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "type", "sessionId", "status", "remainingSeconds"],
+      "properties": {
+        "schemaVersion": { "type": "integer", "const": 2 },
+        "type": { "type": "string", "const": "REST_TIMER_EVENT" },
+        "sessionId": { "type": "string", "minLength": 1 },
+        "status": { "type": "string", "enum": ["RUNNING", "FINISHED", "SKIPPED"] },
+        "remainingSeconds": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "AdjustRestTimerAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "type", "sessionId", "action"],
+      "properties": {
+        "schemaVersion": { "type": "integer", "const": 2 },
+        "type": { "type": "string", "const": "ADJUST_REST_TIMER_ACTION" },
+        "sessionId": { "type": "string", "minLength": 1 },
+        "action": { "type": "string", "enum": ["ADD_15S", "SUBTRACT_15S", "SKIP"] }
+      }
+    },
+    "BlockChangeAlert": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "type", "sessionId", "label", "secondsRemaining"],
+      "properties": {
+        "schemaVersion": { "type": "integer", "const": 2 },
+        "type": { "type": "string", "const": "BLOCK_CHANGE_ALERT" },
+        "sessionId": { "type": "string", "minLength": 1 },
+        "label": { "type": "string", "minLength": 1 },
+        "targetResistanceLevel": { "type": ["integer", "null"], "minimum": 1, "maximum": 24 },
+        "secondsRemaining": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "RowingHudSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "type", "sessionId", "elapsedSeconds", "distanceMeters"],
+      "properties": {
+        "schemaVersion": { "type": "integer", "const": 2 },
+        "type": { "type": "string", "const": "ROWING_HUD_SUMMARY" },
+        "sessionId": { "type": "string", "minLength": 1 },
+        "elapsedSeconds": { "type": "integer", "minimum": 0 },
+        "distanceMeters": { "type": "number", "minimum": 0 },
+        "paceSecondsPer500m": { "type": ["number", "null"], "minimum": 0 },
+        "cadenceSpm": { "type": ["integer", "null"], "minimum": 0 },
+        "heartRateBpm": { "type": ["integer", "null"], "minimum": 20, "maximum": 250 },
+        "heartRateZone": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

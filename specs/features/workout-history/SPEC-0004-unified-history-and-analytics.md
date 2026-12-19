@@ -1,12 +1,12 @@
 # [SPEC-0004] Historial Unificado, Cuadro de Mando, Exportación JSON/Drive e Importación CSV
 
 - **ID:** `SPEC-0004`
-- **Título:** Cuadro de Mando de Progreso, Detalle de Sesión, Exportación JSON/Drive e Importación CSV de Hevy
+- **Título:** Cuadro de Mando, Mapa Muscular, Readiness, Exportación JSON/TCX/FIT/Drive e Importación Hevy
 - **Estado:** `Approved`
-- **Versión:** `2.0.0`
-- **Fecha:** `2026-12-07`
+- **Versión:** `2.2.0`
+- **Fecha:** `2026-12-19`
 - **Módulo Android asociado:** `android/feature/workout-history`
-- **ADRs / Protocolos / Contratos relacionados:** [`ADR-0002`](../../architecture/adr/ADR-0002-encrypted-local-persistence-and-serialization.md), [`ADR-0006`](../../architecture/adr/ADR-0006-optional-google-cloud-and-ai-integrations.md), [`ADR-0007`](../../architecture/adr/ADR-0007-room-migrations-and-preferences-persistence.md), [`DOM-0001`](../../domain/canonical-domain-model.md), [`DOM-0002`](../../domain/sensor-fusion-and-accumulators.md), [`DOM-0003`](../../domain/training-programs-and-strength-model.md), [`PROTO-0004`](../../protocols/health-platforms/PROTO-0004-google-auth-health-connect-drive.md), [`UI-0001`](../../ui/navigation-and-design-system.md), [`CONT-HIST-001`](../../contracts/history-export-v1.schema.json), [`CONT-AI-EXP-001`](../../contracts/ai-workout-export-v1.schema.json), [`CONT-HEVY-CSV-001`](../../contracts/hevy-csv-import-v1.md)
+- **ADRs / Protocolos / Contratos relacionados:** [`ADR-0002`](../../architecture/adr/ADR-0002-encrypted-local-persistence-and-serialization.md), [`ADR-0006`](../../architecture/adr/ADR-0006-optional-google-cloud-and-ai-integrations.md), [`ADR-0007`](../../architecture/adr/ADR-0007-room-migrations-and-preferences-persistence.md), [`DOM-0001`](../../domain/canonical-domain-model.md), [`DOM-0002`](../../domain/sensor-fusion-and-accumulators.md), [`DOM-0003`](../../domain/training-programs-and-strength-model.md), [`PROTO-0004`](../../protocols/health-platforms/PROTO-0004-google-auth-health-connect-drive.md), [`UI-0001`](../../ui/navigation-and-design-system.md), [`CONT-HIST-001`](../../contracts/history-export-v1.schema.json), [`CONT-AI-EXPORT-001`](../../contracts/ai-workout-export-v1.schema.json), [`CONT-HEVY-CSV-001`](../../contracts/hevy-csv-import-v1.md), [`CHG-0022`](../../changes/CHG-0022-wave3-muscle-heatmap-readiness-body-trends-and-share-card.md), [`CHG-0023`](../../changes/CHG-0023-wave4-interactive-wearos-v2-autobackup-and-fit-export.md), [`CHG-0025`](../../changes/CHG-0025-google-health-watch-vitals-and-upbeat-voice-coach.md)
 
 ---
 
@@ -26,15 +26,21 @@ La pestaña **Historial** (`UI-0001`) consolida todos los entrenamientos complet
 - **Registro detallado de cada sesión:** fecha/hora, duración activa, volumen total (`kg`/`lb`), título de recorrido guiado (si aplica), total de series y repeticiones, FC mínima/media/máxima y calorías estimadas.
 - **Calendario del mes en curso en `Inicio` (`CHG-0015`):** `CurrentMonthCalendarCard` (`L M X J V S D`) resaltando el día actual y días entrenados con resumen interactivo al pulsar un día activo.
 - **Analítica por ejercicio y telemetría de sesión:** gráficas de progresión (`MAX_WEIGHT`, `MAX_ESTIMATED_1RM` Epley, volumen) y *downsampling* determinista de telemetría (`<= 300` puntos) + desglose en zonas `Z1–Z5`.
-- **Exportación abierta y respaldo IA:**
+- **Exportación abierta, interoperable y respaldo automático:**
   - Exportación completa local a archivo JSON (`FitBudHistoryExportV1`, `CONT-HIST-001`) mediante Android Storage Access Framework (`CreateDocument`).
-  - Respaldo estructurado para AI Coach en Google Drive (`FitBudAiWorkoutExportV1`, `CONT-AI-EXP-001`, `PROTO-0004`) hacia la carpeta seleccionada con `OpenDocumentTree` o Drive REST API v3.
+  - **Exportación estándar `.tcx` / `.fit` (`CHG-0023`):** exportación por sesión cardio/remo mediante SAF para Strava, Intervals.icu o Garmin Connect sin nube intermedia.
+  - Respaldo estructurado para AI Coach en Google Drive (`FitBudAiWorkoutExportV1`, `CONT-AI-EXPORT-001`, `PROTO-0004`) hacia carpeta SAF (`OpenDocumentTree`) o Drive REST API v3, más **programación semanal desatendida vía `WorkManager`**.
+- **Analíticas avanzadas Ola 3 (`CHG-0022`):**
+  - **Mapa Anatómico Muscular y Fatiga (`MuscleHeatmap`):** distribución frontal/posterior (`1.0` primario / `0.5` secundario), ratio empuje/tracción y recuperación muscular `24–48 h` (`FRESH`, `RECOVERING`, `FATIGUED`).
+  - **Índice de Preparación (*ReadinessSnapshot* `0..100`):** carga aguda `7 d` vs crónica `28 d` + métricas de recuperación Health Connect alimentando `Inicio` y `AiRecommendationEngine`.
+  - **Tendencias Corporales y Comparativa de Periodos:** gráficas sobre histórico `BodyMeasurementEntry` (`peso`, `% grasa`, perímetros) y delta porcentual `Periodo actual vs anterior`.
+  - **Tarjeta Compartible Local-First:** generación on-device de PNG *Volt & Obsidian* compartible mediante Share Sheet de Android.
 - **Importación CSV de Hevy (`CHG-0012`, `CHG-0015`, `CONT-HEVY-CSV-001`):**
   - Importación idempotente vía `OpenDocument` de `workout_data.csv` (sesiones de fuerza, series, ejercicios custom `hevy-ex-<slug>` y reconstrucción automática de planes `hevy-plan-<hash>` hacia `Explorar`) y `measurement_data.csv` (`BodyMeasurementEntryEntity` + mezcla de valores más recientes en `UserPhysiologyProfile`).
-- **Acciones por sesión:** repetir entrenamiento y eliminar (*soft-delete* con `deletedAtUtc` y actualización de récords).
+- **Acciones por sesión:** repetir entrenamiento, compartir tarjeta PNG, exportar `.tcx`/`.fit` y eliminar (*soft-delete* con `deletedAtUtc` y actualización de récords).
 
 ### Out-of-Scope (Excluido explícitamente)
-- Exportación nativa en formatos propietarios binarios FIT/TCX o sincronización directa con APIs de terceros no especificadas (p. ej. Strava).
+- Sincronización OAuth automática con APIs de terceros no especificadas (p. ej. subida directa en la nube a Strava sin archivo `.tcx`/`.fit`).
 - Comparativas sociales públicas o tablas de clasificación entre usuarios.
 
 ---
@@ -53,7 +59,7 @@ La pestaña **Historial** (`UI-0001`) consolida todos los entrenamientos complet
 - **RF-02 (Cuadro de mando KPI, gráficas y calendario mensual):** Calcular `PeriodAnalyticsSummary` (sesiones, duración, volumen, series, reps, distancia, calorías y buckets `volumeBuckets`/`durationBuckets`) y alimentar `CurrentMonthCalendarCard` en `Inicio`.
 - **RF-03 (Detalle de sesión de máquina y telemetría):** Cargar `WorkoutSegment` y `MetricSample`, aplicando *downsampling* determinista (`TelemetryDownsampler`) a `<= 300` puntos y calculando distribución `Z1–Z5`.
 - **RF-04 (Progresión histórica y marcas reales):** Dado un `exerciseId`, calcular evolución histórica de `MAX_WEIGHT`, `MAX_ESTIMATED_1RM` y volumen sobre sesiones activas (`setType != WARMUP`), sirviendo además de única fuente para la columna *Anterior* y PRs reales en fuerza (`CHG-0015`).
-- **RF-05 (Exportación JSON y respaldo Drive):** Generar JSON conforme a `FitBudHistoryExportV1` (`CONT-HIST-001`) para descarga local vía SAF y `FitBudAiWorkoutExportV1` (`CONT-AI-EXP-001`) para Google Drive (`PROTO-0004`).
+- **RF-05 (Exportación JSON/TCX/FIT y respaldo Drive/WorkManager):** Generar JSON conforme a `FitBudHistoryExportV1` (`CONT-HIST-001`), `.tcx`/`.fit` por sesión cardio vía SAF y `FitBudAiWorkoutExportV1` (`CONT-AI-EXPORT-001`) manual o semanal (`WorkManager`) en Drive/SAF (`PROTO-0004`).
 - **RF-06 (Importación idempotente de Hevy CSV):** Parsear `workout_data.csv` y `measurement_data.csv` conforme a `CONT-HEVY-CSV-001` usando IDs deterministas (`hevy-w-*`, `hevy-s-*`, `hevy-m-*`, `hevy-plan-*`), mostrando confirmación mediante `AutoDismissNotificationModal`.
 - **RF-07 (Gestión de sesión):** Permitir repetir entrenamiento y eliminar (*soft-delete* marcando `deletedAtUtc` y `syncState = PENDING`).
 
@@ -80,7 +86,7 @@ La pestaña **Historial** (`UI-0001`) consolida todos los entrenamientos complet
 
 ## 7. Contratos y modelos afectados
 
-- Contratos: `history-export-v1.schema.json` (`CONT-HIST-001`), `ai-workout-export-v1.schema.json` (`CONT-AI-EXP-001`), `hevy-csv-import-v1.md` (`CONT-HEVY-CSV-001`).
+- Contratos: `history-export-v1.schema.json` (`CONT-HIST-001`), `ai-workout-export-v1.schema.json` (`CONT-AI-EXPORT-001`), `hevy-csv-import-v1.md` (`CONT-HEVY-CSV-001`).
 - Persistencia (`ADR-0002`, `ADR-0007`): `FitBudDatabase v4` (`WorkoutSessionEntity`, `StrengthSetLogEntity`, `SavedWorkoutPlanEntity`, `BodyMeasurementEntryEntity`), `HistoryJsonExporter`, `HevyCsvImporter`.
 - UI: Pestaña `Historial` y `CurrentMonthCalendarCard` en `UI-0001`.
 
@@ -104,6 +110,14 @@ La pestaña **Historial** (`UI-0001`) consolida todos los entrenamientos complet
   - **Given** archivos `workout_data.csv` y `measurement_data.csv` válidos importados dos veces consecutivas,
   - **When** se completa la segunda importación y luego el usuario exporta JSON (`FitBudHistoryExportV1`),
   - **Then** no se duplican sesiones ni mediciones, se generan los planes `hevy-plan-<hash>` en `Explorar` y el JSON exportado cumple `CONT-HIST-001`.
+- **CA-05 (Mapa anatómico muscular, Readiness, tendencias corporales y Share Card sin PII):**
+  - **Given** sesiones activas de fuerza y remo en los últimos `28` días y registros opcionales de `BodyMeasurementEntry`,
+  - **When** el usuario abre `MuscleHeatmap` en `Historial`, consulta `Evolución Corporal`, revisa `ReadinessBadgeCard` en `Inicio` o pulsa `Compartir`,
+  - **Then** el mapa colorea músculos primarios (`1.0`) y secundarios (`0.5`), marca fatiga `< 48 h`, muestra deltas frente al periodo previo, calcula `ReadinessSnapshot ∈ [0..100]` alimentando `AiRecommendationEngine` y genera un PNG `1080×1350` *Volt & Obsidian* vía `FileProvider` sin PII ni subida a la nube.
+- **CA-06 (Exportación `.tcx` y backup semanal `WorkManager`):**
+  - **Given** una sesión de `ROWING` con muestras UTC y un destino SAF/Drive configurado,
+  - **When** el usuario exporta a `.tcx` o se ejecuta el trabajador semanal programado,
+  - **Then** el archivo TCX incluye trackpoints válidos coherentes con `SessionSummary` y el backup JSON queda guardado sin duplicar sesiones.
 
 ---
 
@@ -111,5 +125,5 @@ La pestaña **Historial** (`UI-0001`) consolida todos los entrenamientos complet
 
 | Requisito | Criterio de aceptación | Fixture / Escenario (`verification/`) | Módulo / Destino (`android/`) |
 | --- | --- | --- | --- |
-| `RF-01`, `RF-02`, `RF-03` | `CA-01`, `CA-02` | `verification/fixtures/domain-strength-and-courses/` | `android/feature/workout-history` |
-| `RF-04`, `RF-05`, `RF-06`, `RF-07` | `CA-03`, `CA-04` | `verification/fixtures/hevy/`, `google-integrations/` | `android/core/data`, `android/feature/workout-history` |
+| `RF-01`, `RF-02`, `RF-03` | `CA-01`, `CA-02`, `CA-05` | `verification/fixtures/domain-strength-and-courses/`, `domain-waves/` | `android/feature/workout-history`, `android/core/domain` |
+| `RF-04`, `RF-05`, `RF-06`, `RF-07` | `CA-03`, `CA-04`, `CA-06` | `verification/fixtures/hevy/`, `google-integrations/` | `android/core/data`, `android/feature/workout-history` |

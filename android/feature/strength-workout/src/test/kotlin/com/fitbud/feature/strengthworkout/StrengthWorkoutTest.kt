@@ -7,6 +7,7 @@ import com.fitbud.core.domain.strength.ExerciseHistoricalBest
 import com.fitbud.core.domain.strength.ExerciseTrackingType
 import com.fitbud.core.domain.strength.MuscleGroup
 import com.fitbud.core.domain.strength.PersonalRecordType
+import com.fitbud.core.domain.strength.RestTimerKind
 import com.fitbud.core.domain.strength.RestTimerState
 import com.fitbud.core.domain.strength.RoutineExerciseTemplate
 import com.fitbud.core.domain.strength.StrengthRoutine
@@ -146,5 +147,55 @@ class StrengthWorkoutTest {
 
         assertTrue(coordinator.uiState.value.sessionFinished)
         assertTrue(coordinator.uiState.value.pendingRoutineUpdatePrompt)
+    }
+
+    @Test
+    fun `wave1 warmup generator swap exercise and rpe update work cleanly in session`() {
+        val (coordinator, entryId) = startBenchWithPreviousBest()
+        coordinator.addWarmupSets(entryId, workingWeightKg = 100.0)
+        val afterWarmup = coordinator.uiState.value.entries.first()
+        assertEquals(4, afterWarmup.sets.size)
+        assertEquals(
+            listOf(StrengthSetType.WARMUP, StrengthSetType.WARMUP, StrengthSetType.WARMUP, StrengthSetType.NORMAL),
+            afterWarmup.sets.map { it.setType },
+        )
+        assertEquals(listOf(50.0, 70.0, 85.0), afterWarmup.sets.take(3).map { it.weightKg })
+
+        val workingId = afterWarmup.sets.last().setId
+        coordinator.updateSetRpe(entryId, workingId, rpe = 8.0)
+        assertEquals(8.0, coordinator.uiState.value.entries.first().sets.last().rpe)
+
+        coordinator.swapExercise(entryId, "ex_db_hammer_curl")
+        coordinator.updateEntryNote(entryId, "Mancuernas bloqueadas hoy")
+        val updated = coordinator.uiState.value.entries.first()
+        assertEquals("ex_db_hammer_curl", updated.exerciseId)
+        assertEquals("Mancuernas bloqueadas hoy", updated.notes)
+    }
+
+    @Test
+    fun `completing last set of an exercise triggers between exercises rest timer`() {
+        val coordinator = StrengthSessionCoordinator()
+        coordinator.startSession(SessionId("strength-rest-kinds"))
+        val firstEntryId =
+            coordinator.addExercise(
+                exerciseId = "ex_barbell_bench_press",
+                restTimerSeconds = 60,
+                restAfterExerciseSeconds = 120,
+            )
+        val firstExtraSetId = coordinator.addSet(firstEntryId, StrengthSetType.NORMAL)
+        coordinator.addExercise(exerciseId = "ex_db_hammer_curl", restTimerSeconds = 45)
+
+        val firstEntry = coordinator.uiState.value.entries.first()
+        coordinator.toggleSetCompleted(firstEntryId, firstEntry.sets.first().setId, completedAtUtcMillis = 1_000L)
+        assertEquals(
+            RestTimerState.Running("ex_barbell_bench_press", 60, 60, RestTimerKind.BETWEEN_SETS),
+            coordinator.uiState.value.restTimerState,
+        )
+
+        coordinator.toggleSetCompleted(firstEntryId, firstExtraSetId, completedAtUtcMillis = 2_000L)
+        assertEquals(
+            RestTimerState.Running("ex_barbell_bench_press", 120, 120, RestTimerKind.BETWEEN_EXERCISES),
+            coordinator.uiState.value.restTimerState,
+        )
     }
 }

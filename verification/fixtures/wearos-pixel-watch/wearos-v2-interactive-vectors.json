@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 2,
+  "vectors": [
+    {
+      "id": "WEAR2-STATE-01",
+      "route": "/fitbud/v2/workout/state",
+      "payload": {
+        "schemaVersion": 2,
+        "type": "ACTIVE_EXERCISE_STATE",
+        "sessionId": "sess-str-2026-01",
+        "exerciseId": "barbell_squat",
+        "exerciseName": "Sentadilla trasera",
+        "setIndex": 2,
+        "totalSets": 4,
+        "targetWeightKg": 100.0,
+        "targetReps": 8,
+        "restSecondsDefault": 90
+      }
+    },
+    {
+      "id": "WEAR2-ACTION-01",
+      "route": "/fitbud/v2/workout/action",
+      "payload": {
+        "schemaVersion": 2,
+        "type": "COMPLETE_SET_ACTION",
+        "sessionId": "sess-str-2026-01",
+        "exerciseId": "barbell_squat",
+        "setIndex": 2,
+        "wallClockUtcEpochMillis": 1765152000000
+      }
+    },
+    {
+      "id": "WEAR2-ALERT-5S",
+      "route": "/fitbud/v2/timer/event",
+      "payload": {
+        "schemaVersion": 2,
+        "type": "BLOCK_CHANGE_ALERT",
+        "sessionId": "sess-row-2026-01",
+        "label": "Intervalo Fuerte",
+        "targetResistanceLevel": 15,
+        "secondsRemaining": 5
+      }
+    },
+    {
+      "id": "WEAR2-ROW-HUD",
+      "route": "/fitbud/v2/rowing/hud",
+      "payload": {
+        "schemaVersion": 2,
+        "type": "ROWING_HUD_SUMMARY",
+        "sessionId": "sess-row-2026-01",
+        "elapsedSeconds": 420,
+        "distanceMeters": 1750.0,
+        "paceSecondsPer500m": 118.0,
+        "cadenceSpm": 26,
+        "heartRateBpm": 154,
+        "heartRateZone": "Z4"
+      }
+    }
+  ]
+}

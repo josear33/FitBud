@@ -76,6 +76,10 @@ data class FilamentBiomeConfig(
     val grassColor: Rgb,
     val rockColor: Rgb,
     val urbanShimmer: Float,
+    val cloudLightColor: Rgb,
+    val cloudShadowColor: Rgb,
+    val cloudCover: Float,
+    val iblIntensity: Float,
 )
 
 fun filamentBiomeConfig(biome: Rowing3DBiome): FilamentBiomeConfig =
@@ -89,69 +93,81 @@ private fun alpineBiomeConfig(): FilamentBiomeConfig =
     FilamentBiomeConfig(
         biome = Rowing3DBiome.ALPINE_LAKE,
         biomeId = 0f,
-        zenithColor = Rgb(0.16f, 0.40f, 0.80f),
-        horizonColor = Rgb(0.76f, 0.88f, 0.96f),
-        fogColor = Rgb(0.76f, 0.88f, 0.96f),
-        fogDistance = 125f,
-        fogDensity = 0.0017f,
-        fogHeightFalloff = 0.14f,
+        zenithColor = Rgb(0.400f, 0.640f, 0.860f),
+        horizonColor = Rgb(0.950f, 0.920f, 0.860f),
+        fogColor = Rgb(0.900f, 0.890f, 0.850f),
+        fogDistance = 128f,
+        fogDensity = 0.0018f,
+        fogHeightFalloff = 0.014f,
         sunColor = Rgb(1.0f, 0.96f, 0.88f),
-        sunGlowColor = Rgb(1.0f, 0.84f, 0.65f),
-        sunIntensity = 108_000f,
-        sunDirection = Vec3(-0.56f, -0.48f, 0.67f).normalized(),
-        deepWaterColor = Rgb(0.03f, 0.16f, 0.32f),
-        shallowWaterColor = Rgb(0.11f, 0.42f, 0.56f),
-        foamColor = Rgb(0.88f, 0.94f, 0.98f),
-        groundColor = Rgb(0.24f, 0.34f, 0.22f),
-        grassColor = Rgb(0.20f, 0.48f, 0.24f),
-        rockColor = Rgb(0.48f, 0.50f, 0.54f),
+        sunGlowColor = Rgb(1.0f, 0.88f, 0.72f),
+        sunIntensity = 115_000f,
+        sunDirection = Vec3(-0.62f, -0.58f, 0.52f).normalized(),
+        deepWaterColor = Rgb(0.100f, 0.440f, 0.550f),
+        shallowWaterColor = Rgb(0.240f, 0.660f, 0.740f),
+        foamColor = Rgb(0.95f, 0.98f, 1.0f),
+        groundColor = Rgb(0.42f, 0.66f, 0.22f),
+        grassColor = Rgb(0.56f, 0.77f, 0.24f),
+        rockColor = Rgb(0.54f, 0.60f, 0.66f),
         urbanShimmer = 0f,
+        cloudLightColor = Rgb(1.00f, 0.95f, 0.89f),
+        cloudShadowColor = Rgb(0.74f, 0.76f, 0.83f),
+        cloudCover = 0.38f,
+        iblIntensity = 24_000f,
     )
 
 private fun canyonBiomeConfig(): FilamentBiomeConfig =
     FilamentBiomeConfig(
         biome = Rowing3DBiome.CANYON_RIVER,
         biomeId = 1f,
-        zenithColor = Rgb(0.24f, 0.46f, 0.78f),
-        horizonColor = Rgb(0.95f, 0.76f, 0.56f),
-        fogColor = Rgb(0.92f, 0.72f, 0.52f),
+        zenithColor = Rgb(0.340f, 0.450f, 0.740f),
+        horizonColor = Rgb(0.980f, 0.720f, 0.460f),
+        fogColor = Rgb(0.940f, 0.720f, 0.500f),
         fogDistance = 135f,
-        fogDensity = 0.0016f,
-        fogHeightFalloff = 0.12f,
-        sunColor = Rgb(1.0f, 0.86f, 0.64f),
-        sunGlowColor = Rgb(1.0f, 0.64f, 0.34f),
-        sunIntensity = 115_000f,
-        sunDirection = Vec3(-0.60f, -0.38f, 0.70f).normalized(),
-        deepWaterColor = Rgb(0.05f, 0.20f, 0.26f),
-        shallowWaterColor = Rgb(0.18f, 0.44f, 0.44f),
-        foamColor = Rgb(0.94f, 0.90f, 0.84f),
-        groundColor = Rgb(0.56f, 0.35f, 0.22f),
-        grassColor = Rgb(0.42f, 0.44f, 0.22f),
-        rockColor = Rgb(0.68f, 0.42f, 0.26f),
+        fogDensity = 0.0017f,
+        fogHeightFalloff = 0.014f,
+        sunColor = Rgb(1.0f, 0.88f, 0.62f),
+        sunGlowColor = Rgb(1.0f, 0.68f, 0.38f),
+        sunIntensity = 118_000f,
+        sunDirection = Vec3(-0.60f, -0.50f, 0.62f).normalized(),
+        deepWaterColor = Rgb(0.090f, 0.380f, 0.440f),
+        shallowWaterColor = Rgb(0.200f, 0.580f, 0.600f),
+        foamColor = Rgb(0.96f, 0.92f, 0.86f),
+        groundColor = Rgb(0.82f, 0.54f, 0.30f),
+        grassColor = Rgb(0.90f, 0.64f, 0.36f),
+        rockColor = Rgb(0.76f, 0.33f, 0.18f),
         urbanShimmer = 0f,
+        cloudLightColor = Rgb(1.00f, 0.86f, 0.64f),
+        cloudShadowColor = Rgb(0.66f, 0.46f, 0.44f),
+        cloudCover = 0.36f,
+        iblIntensity = 24_000f,
     )
 
 private fun urbanBiomeConfig(): FilamentBiomeConfig =
     FilamentBiomeConfig(
         biome = Rowing3DBiome.URBAN_WATERFRONT,
         biomeId = 2f,
-        zenithColor = Rgb(0.12f, 0.20f, 0.42f),
-        horizonColor = Rgb(0.84f, 0.54f, 0.44f),
-        fogColor = Rgb(0.68f, 0.52f, 0.50f),
-        fogDistance = 115f,
-        fogDensity = 0.0020f,
-        fogHeightFalloff = 0.15f,
-        sunColor = Rgb(1.0f, 0.76f, 0.52f),
-        sunGlowColor = Rgb(1.0f, 0.50f, 0.30f),
-        sunIntensity = 96_000f,
-        sunDirection = Vec3(-0.50f, -0.30f, 0.81f).normalized(),
-        deepWaterColor = Rgb(0.04f, 0.12f, 0.24f),
-        shallowWaterColor = Rgb(0.10f, 0.28f, 0.40f),
-        foamColor = Rgb(0.84f, 0.88f, 0.94f),
-        groundColor = Rgb(0.22f, 0.25f, 0.28f),
-        grassColor = Rgb(0.22f, 0.40f, 0.24f),
-        rockColor = Rgb(0.42f, 0.44f, 0.48f),
+        zenithColor = Rgb(0.180f, 0.300f, 0.560f),
+        horizonColor = Rgb(0.760f, 0.560f, 0.540f),
+        fogColor = Rgb(0.680f, 0.540f, 0.550f),
+        fogDistance = 130f,
+        fogDensity = 0.0018f,
+        fogHeightFalloff = 0.016f,
+        sunColor = Rgb(1.00f, 0.82f, 0.60f),
+        sunGlowColor = Rgb(0.94f, 0.58f, 0.42f),
+        sunIntensity = 92_000f,
+        sunDirection = Vec3(-0.54f, -0.40f, 0.74f).normalized(),
+        deepWaterColor = Rgb(0.070f, 0.240f, 0.380f),
+        shallowWaterColor = Rgb(0.160f, 0.420f, 0.540f),
+        foamColor = Rgb(0.82f, 0.88f, 0.96f),
+        groundColor = Rgb(0.54f, 0.58f, 0.63f),
+        grassColor = Rgb(0.42f, 0.68f, 0.24f),
+        rockColor = Rgb(0.64f, 0.68f, 0.74f),
         urbanShimmer = 1f,
+        cloudLightColor = Rgb(0.96f, 0.74f, 0.66f),
+        cloudShadowColor = Rgb(0.44f, 0.38f, 0.52f),
+        cloudCover = 0.34f,
+        iblIntensity = 22_000f,
     )
 
 fun smoothstep(
@@ -164,7 +180,10 @@ fun smoothstep(
     return t * t * (3f - 2f * t)
 }
 
-fun riverCenterX(z: Float): Float = sin((z / WORLD_PERIOD_Z) * TWO_PI) * 13.0f
+fun riverCenterX(z: Float): Float {
+    val a = (z / WORLD_PERIOD_Z) * TWO_PI
+    return sin(a) * 8.5f + sin(a * 2.0f + 1.1f) * 3.0f
+}
 
 fun riverHalfWidth(
     z: Float,
@@ -174,11 +193,11 @@ fun riverHalfWidth(
     val a = (z / WORLD_PERIOD_Z) * TWO_PI
     val wave =
         if (side < 0f) {
-            sin(a * 2f + 0.4f) * 3.8f + cos(a * 3f + 1.7f) * 2.2f
+            sin(a * 2f + 0.4f) * 1.1f + cos(a * 3f + 1.7f) * 0.6f
         } else {
-            cos(a * 2f + 2.3f) * 3.8f + sin(a * 3f + 4.1f) * 2.2f
+            cos(a * 2f + 2.3f) * 1.1f + sin(a * 3f + 4.1f) * 0.6f
         }
-    return 21.5f + wave * bankAsymmetry.coerceIn(0f, 1f)
+    return 8.2f + wave * 0.45f * bankAsymmetry.coerceIn(0f, 1f)
 }
 
 fun bankHeightScale(
@@ -287,35 +306,39 @@ fun sampleTerrainHeight(
     val side = if (relX < 0f) -1f else 1f
     val halfWidth = riverHalfWidth(worldZ, side)
     val dist = abs(relX)
-    val riverbedY = -1.5f - (1f - dist / halfWidth).coerceIn(0f, 1f) * 2.0f
-    if (dist <= halfWidth - 2.6f) {
+    val riverbedY = -0.06f
+    if (dist <= halfWidth - 1.2f) {
         return riverbedY
     }
     val bankDist = (dist - halfWidth).coerceAtLeast(0f)
     val hScale = bankHeightScale(worldZ, side)
     val steep = bankSlopeSteepness(worldZ, side)
-    val valleyMask = smoothstep(0f, (42f / steep).coerceIn(18f, 80f), bankDist)
-    val ridge = ridgedMultifractal5(worldX + warpX, worldZ + warpZ, 0.016f, 20, 47)
-    val micro = periodicSignedNoise2D(worldX, worldZ, 0.09f, 90, 89) * 0.65f
+    val ridge = ridgedMultifractal5(worldX + warpX, worldZ + warpZ, 0.018f, 20, 47)
+    val micro = periodicSignedNoise2D(worldX, worldZ, 0.08f, 80, 89) * 0.35f
 
     val bankHeight =
         when (biome) {
-            Rowing3DBiome.ALPINE_LAKE ->
-                0.55f + valleyMask * hScale * (5f + ridge * 46f) + micro * 0.6f
+            Rowing3DBiome.ALPINE_LAKE -> {
+                val meadow = 0.72f + smoothstep(0f, 20f, bankDist) * 1.45f
+                val mountainMask = smoothstep(26f, (72f / steep).coerceIn(36f, 92f), bankDist)
+                meadow + mountainMask * hScale * (14f + ridge * 46f) + micro
+            }
             Rowing3DBiome.CANYON_RIVER -> {
-                val raw = valleyMask * hScale * (6f + ridge * 38f)
+                val shelf = 0.78f + smoothstep(0f, 18f, bankDist) * 1.35f
+                val raw = smoothstep(22f, 70f, bankDist) * hScale * (14f + ridge * 40f)
                 val step = 6.5f
-                val frac = smoothstep(0.24f, 0.84f, (raw % step) / step)
-                val terraced = floor(raw / step) * step + frac * step * 0.68f
-                0.65f + terraced + micro * valleyMask
+                val frac = smoothstep(0.18f, 0.72f, (raw % step) / step)
+                val terraced = floor(raw / step) * step + frac * step * 0.58f
+                shelf + terraced + micro
             }
             Rowing3DBiome.URBAN_WATERFRONT -> {
-                val quay = smoothstep(0f, 4.5f, bankDist) * (1.8f + hScale * 0.9f)
-                val hills = smoothstep(45f, 110f, bankDist) * (3.5f + ridge * 14f)
-                quay + hills + micro * 0.25f
+                val quay = smoothstep(0f, 2.6f, bankDist) * 1.85f
+                val lawn = smoothstep(2.6f, 24f, bankDist) * 0.85f
+                val hills = smoothstep(42f, 110f, bankDist) * (4.0f + ridge * 14f)
+                quay + lawn + hills + micro * 0.25f
             }
         }
-    val shoreBlend = smoothstep(halfWidth - 2.6f, halfWidth + 2.2f, dist)
+    val shoreBlend = smoothstep(halfWidth - 1.2f, halfWidth + 1.4f, dist)
     return riverbedY + (bankHeight - riverbedY) * shoreBlend
 }
 
@@ -402,9 +425,9 @@ fun normalToTangentQuaternion(normal: Vec3): FloatArray {
 fun computeAdaptiveFovDeg(aspect: Float): Double {
     val safeAspect = aspect.coerceAtLeast(0.25f)
     return if (safeAspect >= 1.0f) {
-        56.0
+        50.0
     } else {
-        (58.0 + (1.0 - safeAspect) * 20.0).coerceIn(54.0, 68.0)
+        (54.0 + (1.0 - safeAspect) * 18.0).coerceIn(52.0, 64.0)
     }
 }
 
@@ -465,14 +488,17 @@ private fun sampleSkyDirectionColor(
         b += (cfg.deepWaterColor.b - b) * groundT * 0.72f
     }
 
-    if (dir.y > 0.06f) {
-        val invY = 1f / (dir.y + 0.24f)
-        val cx = dir.x * invY * 1.4f
-        val cz = dir.z * invY * 1.4f
-        val n1 = sin(cx * 2.1f + cz * 1.3f) * cos(cz * 2.6f - cx * 1.1f)
-        val n2 = sin(cx * 4.7f - cz * 3.8f) * 0.45f
-        val cloudBand = smoothstep(0.08f, 0.28f, dir.y) * (1f - smoothstep(0.65f, 0.96f, dir.y))
-        val cloudDensity = smoothstep(0.22f, 0.72f, (n1 + n2) * 0.5f + 0.42f) * cloudBand * 0.55f
+    if (dir.y > 0.04f) {
+        val invY = 1f / (dir.y + 0.22f)
+        val cx = dir.x * invY * 1.3f
+        val cz = dir.z * invY * 1.3f
+        val warp = sin(cx * 1.1f + cz * 0.9f) * 0.45f
+        val o1 = sin((cx + warp) * 1.9f + cz * 1.4f) * cos(cz * 2.3f - cx * 1.2f)
+        val o2 = sin(cx * 4.3f - cz * 3.7f) * cos(cz * 4.1f + cx * 2.8f) * 0.52f
+        val o3 = sin(cx * 9.1f + cz * 8.3f) * 0.24f
+        val fbm = (o1 + o2 + o3) * 0.42f + 0.44f
+        val cloudBand = smoothstep(0.05f, 0.24f, dir.y) * (1f - smoothstep(0.62f, 0.94f, dir.y))
+        val cloudDensity = smoothstep(0.28f, 0.76f, fbm) * cloudBand * 0.64f
         r += (0.98f - r) * cloudDensity
         g += (0.98f - g) * cloudDensity
         b += (1.00f - b) * cloudDensity

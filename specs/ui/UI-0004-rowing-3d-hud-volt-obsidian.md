@@ -1,10 +1,10 @@
-# [UI-0004] HUD de Remo en Producción — Volt & Obsidian (v2.0.0)
+# [UI-0004] HUD de Remo en Producción — Volt & Obsidian (v2.1.0)
 
 - **ID:** `UI-0004`
-- **Versión:** `2.0.0`
+- **Versión:** `2.1.0`
 - **Estado:** `Approved`
-- **Fecha:** `2026-12-07`
-- **Referencias:** [`UI-0001`](./navigation-and-design-system.md), [`UI-0002`](./UI-0002-volt-obsidian-design-system.md) (`v1.2.0`), [`UI-0005`](./UI-0005-filament-sceneview-3d-engine.md) (`v3.3.0`), [`SPEC-0002`](../features/rowing-workout/SPEC-0002-rowing-workout.md) (`v2.0.0`), [`CHG-0014`](../changes/CHG-0014-filament-sceneview-3d-engine-v3-2-and-production-hud-v2.md)
+- **Fecha:** `2026-12-08`
+- **Referencias:** [`UI-0001`](./navigation-and-design-system.md), [`UI-0002`](./UI-0002-volt-obsidian-design-system.md) (`v1.3.0`), [`UI-0005`](./UI-0005-filament-sceneview-3d-engine.md) (`v4.0.0`), [`SPEC-0002`](../features/rowing-workout/SPEC-0002-rowing-workout.md) (`v2.1.0`), [`CHG-0014`](../changes/CHG-0014-filament-sceneview-3d-engine-v3-2-and-production-hud-v2.md), [`CHG-0021`](../changes/CHG-0021-wave2-ghost-pacer-ftp-course-builder-and-hrm.md)
 - **Alcance:** `android/core/ui/.../FitBudTheme.kt` y `android/feature/rowing-workout/` (`Rowing3DHud.kt`, `Rowing3DViewport.kt`, `RowingWorkoutScreen.kt`)
 
 ---
@@ -32,7 +32,7 @@
 
 ## 3. Disposición y Breakpoints (`BoxWithConstraints`)
 
-1. **Cápsula Superior Única (`Alignment.TopCenter`):** Icono `timer` (`16dp`, `#00E5FF`) + `MM:SS` en `Barlow Condensed 800` (`tnum`). Al pulsarla abre el diálogo/hoja de controles de sesión (resistencia, bioma, parcial, pausa, finalizar) sin ocupar área fija sobre el río.
+1. **Cápsula Superior Única (`Alignment.TopCenter`):** Icono `timer` (`16dp`, `#00E5FF`) + `MM:SS` en `Barlow Condensed 800` (`tnum`) y, cuando `GhostPacerConfig.mode != OFF` (`CHG-0021`), píldora compacta adjunta con delta en metros (`+12 m` en `#D4FF00` o `-6 m` en `#FF5A36`) más zona de potencia activa (`P1–P5`) sin superar el presupuesto del `22 % / 26 %`. Al pulsar la cápsula se abre el diálogo/hoja de controles de sesión (resistencia, bioma, Ghost Pacer, parcial, pausa, finalizar) sin ocupar área fija sobre el río.
 2. **Panel Inferior de Telemetría (`Alignment.BottomCenter`):** 4 métricas en 3 zonas separadas por divisores `1dp #2D333B`: `RITMO / 500M` | `CADENCIA` + barra de fase (`5dp`) | `POTENCIA` + `DISTANCIA`.
 
 | Breakpoint | Regla de tamaño | Padding | Timer | Panel Inferior y Tipografía (`tnum`, `maxLines = 1`, `softWrap = false`) |

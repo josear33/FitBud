@@ -2,12 +2,13 @@
 
 - **ID:** `PROTO-0003`
 - **Protocolo / Dispositivo:** Wear OS Companion (Google Pixel Watch)
-- **Versión:** `1.0.0`
+- **Versión:** `2.1.0`
 - **Estado:** `Approved`
-- **Estándar base:** `Jetpack Health Services (ExerciseClient) + Wear OS Data Layer API (MessageClient + CapabilityClient)`
+- **Fecha:** `2026-12-19`
+- **Estándar base:** `Jetpack Health Services (ExerciseClient) + Wear OS Data Layer API (MessageClient + CapabilityClient) + Wear Tiles`
 - **Módulos derivados:** `android/wear`, `android/core/wearable`
-- **Contrato formal:** [`wearos-telemetry-v1.schema.json`](../../contracts/wearos-telemetry-v1.schema.json)
-- **Referencias de dominio:** [`DOM-0001`](../../domain/canonical-domain-model.md), [`DOM-0002`](../../domain/sensor-fusion-and-accumulators.md)
+- **Contratos formales:** [`wearos-telemetry-v1.schema.json`](../../contracts/wearos-telemetry-v1.schema.json), [`wearos-telemetry-v2.schema.json`](../../contracts/wearos-telemetry-v2.schema.json) (`CONT-WEAR-002`)
+- **Referencias:** [`DOM-0001`](../../domain/canonical-domain-model.md), [`DOM-0002`](../../domain/sensor-fusion-and-accumulators.md), [`DOM-0003`](../../domain/training-programs-and-strength-model.md), [`CHG-0023`](../../changes/CHG-0023-wave4-interactive-wearos-v2-autobackup-and-fit-export.md), [`CHG-0025`](../../changes/CHG-0025-google-health-watch-vitals-and-upbeat-voice-coach.md)
 
 ---
 
@@ -42,6 +43,16 @@ El teléfono descubre relojes emparejados activos mediante `CapabilityClient.get
 | Reloj → Teléfono | `/fitbud/v1/telemetry/live` | Máx. `1 Hz` en sesión activa | `TELEMETRY_LIVE` |
 | Reloj → Teléfono | `/fitbud/v1/telemetry/batch` | Al reconectar si `bufferedSamples > 0` | `TELEMETRY_BATCH` (`1..50` muestras) |
 | Reloj → Teléfono | `/fitbud/v1/status/state` | Cada `15 s` o cambio de sensor | `WATCH_STATUS` |
+| Teléfono → Reloj | `/fitbud/v2/workout/state` | Al iniciar o cambiar ejercicio/serie (`v2`) | `ActiveExerciseState` (`CONT-WEAR-002`) |
+| Reloj → Teléfono | `/fitbud/v2/workout/action` | Al pulsar `✓ Completar serie` o ajustar descanso (`v2`) | `CompleteSetAction` / `AdjustRestTimerAction` |
+| Teléfono → Reloj | `/fitbud/v2/timer/event` | Descanso en curso, fin de descanso o `5 s` cambio de bloque (`v2`) | `RestTimerEvent` / `BlockChangeAlert` |
+| Teléfono → Reloj | `/fitbud/v2/rowing/hud` | Resumen `<= 1 Hz` en sesiones de remo/HIIT (`v2`) | `RowingHudSummary` |
+
+### 2.3 Compañero Interactivo `v2.0.0`, Wear OS Tile y Vitales en `Perfil` (`CHG-0023`, `CHG-0025`)
+- **Retrocompatibilidad estricta:** Todo paquete `v1` sigue aceptándose sin ruptura junto a las rutas `/fitbud/v2/*` definidas en [`wearos-telemetry-v2.schema.json`](../../contracts/wearos-telemetry-v2.schema.json).
+- **Fuerza y HIIT interactivos:** El reloj muestra ejercicio actual, peso/repeticiones objetivo y permite pulsar `✓` para completar la serie desde la muñeca, disparando vibración háptica diferenciada al finalizar descansos (`RestTimerEvent`) o `5 s` antes de cambiar de bloque/intervalo (`BlockChangeAlert`) con botones `+15 s` / `Saltar`.
+- **`FitBudQuickTile`:** Tile Wear OS en carrusel con racha semanal y acceso directo al entrenamiento en vivo.
+- **Propagación de vitales en vivo con la app abierta (`CHG-0025`):** `WearDiscoverySnapshot` expone `pairedWatchName` incluso si la app compañera no está abierta en el reloj (p. ej. Pixel Watch 4). Cuando el teléfono envía `PING` (al iniciar, `onResume`, abrir `Perfil` y cada `20 s` en `Perfil`), el reloj responde con `WATCH_STATUS` y el pulso más reciente (o realiza una lectura pasiva puntual de `MeasureClient` `HEART_RATE_BPM` con timeout `8 s`). El teléfono propaga siempre la FC recibida a `Perfil` aunque no exista entrenamiento activo, priorizándola sobre Health Connect si tiene antigüedad `< 120 s`.
 
 ---
 

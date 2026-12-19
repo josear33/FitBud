@@ -64,8 +64,13 @@ import com.fitbud.core.domain.strength.StrengthExerciseEntry
 import com.fitbud.core.domain.strength.StrengthSetLog
 import com.fitbud.core.domain.strength.StrengthSetType
 import com.fitbud.core.ui.components.CancelWorkoutDialog
+import com.fitbud.core.ui.components.CompactKeypadCallbacks
+import com.fitbud.core.ui.components.CompactKeypadState
+import com.fitbud.core.ui.components.CompactWorkoutKeypad
 import com.fitbud.core.ui.components.FitBudTopBar
 import com.fitbud.core.ui.components.HeartRateZonePill
+import com.fitbud.core.ui.components.PlateCalculatorDialog
+import com.fitbud.core.ui.components.PlateDialogInput
 import com.fitbud.core.ui.components.formatDurationSeconds
 import com.fitbud.core.ui.theme.FitBudColors
 import com.fitbud.core.ui.theme.FitBudDimens
@@ -89,10 +94,16 @@ fun StrengthWorkoutScreen(
     onCancelWorkout: (saveToHistory: Boolean) -> Unit = {},
     onHomeClick: () -> Unit = {},
     onDismissRoutinePrompt: (updateRoutine: Boolean) -> Unit = {},
+    proCallbacks: StrengthProCallbacks = StrengthProCallbacks(),
     modifier: Modifier = Modifier,
 ) {
     val exerciseNames = state.catalog.associate { it.exerciseId to it.name }
+    val exercisesById = state.catalog.associateBy { it.exerciseId }
     var showCancelDialog by remember { mutableStateOf(false) }
+    var plateTarget by remember { mutableStateOf<Pair<String, StrengthSetLog>?>(null) }
+    var swapTarget by remember { mutableStateOf<StrengthExerciseEntry?>(null) }
+    var notesTarget by remember { mutableStateOf<StrengthExerciseEntry?>(null) }
+    var keypadTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     Box(
         modifier =
@@ -124,17 +135,58 @@ fun StrengthWorkoutScreen(
                 state = state,
                 unitSystem = unitSystem,
                 exerciseNames = exerciseNames,
+                exercisesById = exercisesById,
+                proCallbacks = proCallbacks,
                 onToggleSetCompleted = onToggleSetCompleted,
                 onUpdateSetWeightAndReps = onUpdateSetWeightAndReps,
                 onCycleSetType = onCycleSetType,
                 onAddSet = onAddSet,
                 onAddExerciseClick = onAddExerciseClick,
+                onOpenPlateCalc = { entryId, set -> plateTarget = entryId to set },
+                onOpenSwap = { entry -> swapTarget = entry },
+                onOpenNotes = { entry -> notesTarget = entry },
+                onOpenKeypad = { entryId, setId -> keypadTarget = entryId to setId },
                 modifier = Modifier.weight(1f),
             )
         }
 
-        val timer = state.restTimerState
-        if (timer is RestTimerState.Running) {
+        val activeKeypad =
+            keypadTarget?.let { (eId, sId) ->
+                val e = state.entries.find { it.entryId == eId }
+                val s = e?.sets?.find { it.setId == sId }
+                if (e != null && s != null) Triple(e, s, exerciseNames[e.exerciseId] ?: e.exerciseId) else null
+            }
+        if (activeKeypad != null) {
+            val (kEntry, kSet, kTitle) = activeKeypad
+            CompactWorkoutKeypad(
+                state =
+                    CompactKeypadState(
+                        exerciseName = kTitle,
+                        setOrderIndex = kSet.orderIndex,
+                        weightKg = kSet.weightKg,
+                        reps = kSet.reps,
+                        rpe = kSet.rpe,
+                        setType = kSet.setType,
+                        unitSystem = unitSystem,
+                    ),
+                callbacks =
+                    CompactKeypadCallbacks(
+                        onWeightDeltaKg = { delta ->
+                            val nextKg = ((kSet.weightKg ?: 0.0) + delta).coerceAtLeast(0.0)
+                            onUpdateSetWeightAndReps(kEntry.entryId, kSet.setId, nextKg, kSet.reps)
+                        },
+                        onRepsDelta = { delta ->
+                            val nextReps = ((kSet.reps ?: 0) + delta).coerceAtLeast(0)
+                            onUpdateSetWeightAndReps(kEntry.entryId, kSet.setId, kSet.weightKg, nextReps)
+                        },
+                        onSelectRpe = { rpe -> proCallbacks.onUpdateSetRpe(kEntry.entryId, kSet.setId, rpe) },
+                        onSelectSetType = { _ -> onCycleSetType(kEntry.entryId, kSet.setId) },
+                        onDone = { keypadTarget = null },
+                    ),
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        } else if (state.restTimerState is RestTimerState.Running) {
+            val timer = state.restTimerState
             RestTimerFloatingBar(
                 timer = timer,
                 onAdjust = onAdjustRestTimer,
@@ -142,6 +194,22 @@ fun StrengthWorkoutScreen(
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
+
+        StrengthProDialogsHost(
+            modalState =
+                StrengthProModalState(
+                    plateTarget = plateTarget,
+                    swapTarget = swapTarget,
+                    notesTarget = notesTarget,
+                    exercisesById = exercisesById,
+                    onDismissPlate = { plateTarget = null },
+                    onDismissSwap = { swapTarget = null },
+                    onDismissNotes = { notesTarget = null },
+                ),
+            state = state,
+            unitSystem = unitSystem,
+            proCallbacks = proCallbacks,
+        )
 
         if (showCancelDialog || state.pendingRoutineUpdatePrompt) {
             StrengthWorkoutDialogs(
@@ -186,12 +254,18 @@ private fun StrengthEntriesLazyList(
     state: StrengthWorkoutUiState,
     unitSystem: MeasurementUnitSystem = MeasurementUnitSystem.METRIC,
     exerciseNames: Map<String, String> = emptyMap(),
+    exercisesById: Map<String, ExerciseDefinition> = emptyMap(),
+    proCallbacks: StrengthProCallbacks = StrengthProCallbacks(),
     onToggleSetCompleted: (entryId: String, setId: String) -> Unit = { _, _ -> },
     onUpdateSetWeightAndReps: (entryId: String, setId: String, weightKg: Double?, reps: Int?) -> Unit =
         { _, _, _, _ -> },
     onCycleSetType: (entryId: String, setId: String) -> Unit = { _, _ -> },
     onAddSet: (entryId: String) -> Unit = {},
     onAddExerciseClick: () -> Unit = {},
+    onOpenPlateCalc: (entryId: String, set: StrengthSetLog) -> Unit = { _, _ -> },
+    onOpenSwap: (StrengthExerciseEntry) -> Unit = {},
+    onOpenNotes: (StrengthExerciseEntry) -> Unit = {},
+    onOpenKeypad: (entryId: String, setId: String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -202,15 +276,34 @@ private fun StrengthEntriesLazyList(
             StrengthExerciseCard(
                 entry = entry,
                 exerciseName = exerciseNames[entry.exerciseId] ?: entry.exerciseId,
+                exerciseDef = exercisesById[entry.exerciseId],
                 unitSystem = unitSystem,
                 previousSets = state.previousByExerciseId[entry.exerciseId].orEmpty(),
                 restBetweenRepsSec = state.restBetweenRepsByEntryId[entry.entryId] ?: 0,
+                pinnedNote = proCallbacks.pinnedNotesByExerciseId[entry.exerciseId],
                 onToggleSet = { setId -> onToggleSetCompleted(entry.entryId, setId) },
                 onUpdateSetWeightAndReps = { setId, wKg, reps ->
                     onUpdateSetWeightAndReps(entry.entryId, setId, wKg, reps)
                 },
                 onCycleSetType = { setId -> onCycleSetType(entry.entryId, setId) },
                 onAddSet = { onAddSet(entry.entryId) },
+                onOpenPlateCalc = {
+                    val targetSet = entry.sets.firstOrNull { !it.isCompleted } ?: entry.sets.firstOrNull()
+                    if (targetSet != null) onOpenPlateCalc(entry.entryId, targetSet)
+                },
+                onGenerateWarmups = {
+                    val refWeight =
+                        entry.sets.firstOrNull { (it.weightKg ?: 0.0) > 0.0 }?.weightKg
+                            ?: state.previousByExerciseId[entry.exerciseId]?.firstOrNull()?.weightKg
+                            ?: 60.0
+                    proCallbacks.onGenerateWarmups(entry.entryId, refWeight)
+                },
+                onOpenSwap = { onOpenSwap(entry) },
+                onOpenNotes = { onOpenNotes(entry) },
+                onOpenKeypad = {
+                    val targetSet = entry.sets.firstOrNull { !it.isCompleted } ?: entry.sets.firstOrNull()
+                    if (targetSet != null) onOpenKeypad(entry.entryId, targetSet.setId)
+                },
             )
         }
         item {
@@ -273,17 +366,83 @@ private fun StrengthLiveSummaryBar(
     }
 }
 
+private data class StrengthProModalState(
+    val plateTarget: Pair<String, StrengthSetLog>?,
+    val swapTarget: StrengthExerciseEntry?,
+    val notesTarget: StrengthExerciseEntry?,
+    val exercisesById: Map<String, ExerciseDefinition>,
+    val onDismissPlate: () -> Unit,
+    val onDismissSwap: () -> Unit,
+    val onDismissNotes: () -> Unit,
+)
+
+@Composable
+private fun StrengthProDialogsHost(
+    modalState: StrengthProModalState,
+    state: StrengthWorkoutUiState,
+    unitSystem: MeasurementUnitSystem,
+    proCallbacks: StrengthProCallbacks,
+) {
+    modalState.plateTarget?.let { (entryId, set) ->
+        PlateCalculatorDialog(
+            input =
+                PlateDialogInput(
+                    initialWeightKg = set.weightKg ?: 60.0,
+                    inventory = proCallbacks.plateInventory,
+                    unitSystem = unitSystem,
+                ),
+            onApplyWeightKg = { weightKg ->
+                proCallbacks.onApplyPlateWeightKg(entryId, set.setId, weightKg)
+                modalState.onDismissPlate()
+            },
+            onDismiss = modalState.onDismissPlate,
+        )
+    }
+    modalState.swapTarget?.let { entry ->
+        modalState.exercisesById[entry.exerciseId]?.let { def ->
+            SwapExerciseDialog(
+                current = def,
+                catalog = state.catalog,
+                onSwap = { replacementId, updatePlan ->
+                    proCallbacks.onSwapExercise(entry.entryId, replacementId, updatePlan)
+                    modalState.onDismissSwap()
+                },
+                onDismiss = modalState.onDismissSwap,
+            )
+        }
+    }
+    modalState.notesTarget?.let { entry ->
+        ExerciseNotesDialog(
+            entry = entry,
+            exerciseName = modalState.exercisesById[entry.exerciseId]?.name ?: entry.exerciseId,
+            pinnedNote = proCallbacks.pinnedNotesByExerciseId[entry.exerciseId],
+            onSave = { sessionNote, pinnedNote ->
+                proCallbacks.onSaveExerciseNotes(entry.entryId, entry.exerciseId, sessionNote, pinnedNote)
+                modalState.onDismissNotes()
+            },
+            onDismiss = modalState.onDismissNotes,
+        )
+    }
+}
+
 @Composable
 private fun StrengthExerciseCard(
     entry: StrengthExerciseEntry,
     exerciseName: String,
+    exerciseDef: ExerciseDefinition? = null,
     unitSystem: MeasurementUnitSystem = MeasurementUnitSystem.METRIC,
     previousSets: List<PreviousSetRecord> = emptyList(),
     restBetweenRepsSec: Int = 0,
+    pinnedNote: String? = null,
     onToggleSet: (String) -> Unit = {},
     onUpdateSetWeightAndReps: (setId: String, weightKg: Double?, reps: Int?) -> Unit = { _, _, _ -> },
     onCycleSetType: (String) -> Unit = {},
     onAddSet: () -> Unit = {},
+    onOpenPlateCalc: () -> Unit = {},
+    onGenerateWarmups: () -> Unit = {},
+    onOpenSwap: () -> Unit = {},
+    onOpenNotes: () -> Unit = {},
+    onOpenKeypad: () -> Unit = {},
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -306,6 +465,26 @@ private fun StrengthExerciseCard(
                 verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
             ) {
                 ExerciseCardHeader(exerciseName, entry.restTimerSeconds, restBetweenRepsSec)
+                ExerciseProActionRow(
+                    exercise = exerciseDef,
+                    hasPinnedOrSessionNote = !entry.notes.isNullOrBlank() || !pinnedNote.isNullOrBlank(),
+                    actions =
+                        ExerciseProRowActions(
+                            onOpenPlates = onOpenPlateCalc,
+                            onGenerateWarmup = onGenerateWarmups,
+                            onOpenSwap = onOpenSwap,
+                            onOpenNotes = onOpenNotes,
+                            onOpenKeypad = onOpenKeypad,
+                        ),
+                )
+                if (!pinnedNote.isNullOrBlank()) {
+                    Text(
+                        text = "Nota fija: $pinnedNote",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                }
+                OverloadSuggestionBanner(previousSets = previousSets, unitSystem = unitSystem)
                 SetTableHeaderRow(unitLabel = UnitConverters.weightUnitLabel(unitSystem))
                 entry.sets.forEachIndexed { idx, set ->
                     SetTableRow(
@@ -608,8 +787,14 @@ private fun RestTimerFloatingBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
+                val restLabel =
+                    if (timer.restKind == com.fitbud.core.domain.strength.RestTimerKind.BETWEEN_EXERCISES) {
+                        "Descanso entre ejercicios"
+                    } else {
+                        "Descanso entre series"
+                    }
                 Text(
-                    text = "Descanso ${formatDurationSeconds(timer.remainingSeconds.toLong())}",
+                    text = "$restLabel ${formatDurationSeconds(timer.remainingSeconds.toLong())}",
                     style = MaterialTheme.typography.titleMedium.tabular(),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -946,7 +1131,7 @@ private fun ExerciseThreeMonthStatsBox(
     }
 }
 
-private fun formatNumeric(value: Double): String =
+internal fun formatNumeric(value: Double): String =
     if (value % 1.0 == 0.0) value.toInt().toString() else String.format(Locale.US, "%.1f", value)
 
 private fun muscleLabel(muscle: MuscleGroup?): String =

@@ -1,6 +1,8 @@
 package com.fitbud.app
 
 import android.Manifest
+import android.accounts.AccountManager
+import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -23,8 +25,10 @@ import androidx.compose.ui.Modifier
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.lifecycleScope
 import com.fitbud.app.runtime.FitBudLiveRuntime
+import com.fitbud.core.data.db.WorkoutSessionEntity
 import com.fitbud.core.ui.theme.FitBudTheme
 import com.fitbud.feature.devicediscovery.AppThemePreference
+import com.fitbud.feature.workouthistory.ShareCardBitmapRenderer
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -64,7 +68,21 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(
             PermissionController.createRequestPermissionResultContract(),
         ) { _ ->
-            liveRuntime.refreshHealthConnect()
+            liveRuntime.refreshLiveVitals(userInitiated = true)
+        }
+
+    private val googleAccountPickerLauncher =
+        registerForActivityResult(
+            ActivityResultContracts.StartActivityForResult(),
+        ) { result ->
+            if (result.resultCode == RESULT_OK) {
+                val email = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
+                if (!email.isNullOrBlank()) {
+                    liveRuntime.handlePickedGoogleAccount(this@MainActivity, email) { sender ->
+                        driveAuthLauncher.launch(IntentSenderRequest.Builder(sender).build())
+                    }
+                }
+            }
         }
 
     private var pendingDriveSyncAfterFolderPick = false
@@ -76,7 +94,7 @@ class MainActivity : ComponentActivity() {
             if (uri != null) {
                 val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
-                val folderName = resolveTreeDisplayName(uri)
+                val folderName = resolveTreeDisplayName(contentResolver, uri)
                 liveRuntime.setSelectedDriveFolder(uri, folderName, syncNow = syncAfter)
             }
         }
@@ -94,7 +112,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         liveRuntime.refreshPermissionsAndAdapter()
-        liveRuntime.refreshHealthConnect()
+        liveRuntime.refreshLiveVitals()
 
         setContent {
             val keepScreenOn by liveRuntime.hasActiveWorkout.collectAsState()
@@ -121,11 +139,7 @@ class MainActivity : ComponentActivity() {
                             exportJsonLauncher.launch("fitbud_historial_${System.currentTimeMillis()}.json")
                         },
                         onRequestImportHevyCsv = ::launchHevyCsvPicker,
-                        onRequestGoogleSignIn = {
-                            liveRuntime.signInWithGoogle(this@MainActivity) { sender ->
-                                driveAuthLauncher.launch(IntentSenderRequest.Builder(sender).build())
-                            }
-                        },
+                        onRequestGoogleSignIn = ::launchGoogleSignIn,
                         onRequestSyncDrive = {
                             liveRuntime.syncHistoryToDrive(
                                 activity = this@MainActivity,
@@ -143,6 +157,7 @@ class MainActivity : ComponentActivity() {
                             selectDriveFolderLauncher.launch(null)
                         },
                         onRequestHealthConnectPermissions = ::requestHealthConnectPermissions,
+                        onShareSession = ::shareWorkoutSession,
                     )
                 }
             }
@@ -152,27 +167,12 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         liveRuntime.refreshPermissionsAndAdapter()
-        liveRuntime.refreshHealthConnect()
+        liveRuntime.refreshLiveVitals()
     }
 
     override fun onStop() {
         super.onStop()
         liveRuntime.persistStateOnExit()
-    }
-
-    private fun resolveTreeDisplayName(treeUri: Uri): String {
-        val docId = DocumentsContract.getTreeDocumentId(treeUri)
-        val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
-        val displayName =
-            runCatching {
-                contentResolver
-                    .query(docUri, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)
-                    ?.use { cursor ->
-                        if (cursor.moveToFirst()) cursor.getString(0) else null
-                    }
-            }.getOrNull()
-        return displayName?.takeIf { it.isNotBlank() }
-            ?: docId.substringAfterLast(':').ifBlank { "Google Drive" }
     }
 
     private fun writeHistoryExportToUri(uri: Uri) {
@@ -222,6 +222,45 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    private fun launchGoogleSignIn() {
+        liveRuntime.signInWithGoogle(
+            activity = this@MainActivity,
+            onDriveResolutionNeeded = { sender ->
+                driveAuthLauncher.launch(IntentSenderRequest.Builder(sender).build())
+            },
+            onNeedSystemAccountPicker = { pickerIntent ->
+                googleAccountPickerLauncher.launch(pickerIntent)
+            },
+        )
+    }
+
+    private fun shareWorkoutSession(session: WorkoutSessionEntity) {
+        lifecycleScope.launch {
+            val unitSystem = liveRuntime.deviceDiscovery.uiState.value.profile.unitSystem
+            val shareUri =
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        ShareCardBitmapRenderer.renderToShareUri(
+                            context = this@MainActivity,
+                            session = session,
+                            unitSystem = unitSystem,
+                        )
+                    }.getOrNull()
+                }
+            if (shareUri == null) {
+                Toast.makeText(this@MainActivity, "No se pudo generar la tarjeta", Toast.LENGTH_SHORT).show()
+            } else {
+                val shareIntent =
+                    Intent(Intent.ACTION_SEND).apply {
+                        type = "image/png"
+                        putExtra(Intent.EXTRA_STREAM, shareUri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                startActivity(Intent.createChooser(shareIntent, "Compartir entreno"))
+            }
+        }
+    }
+
     private fun requestHealthConnectPermissions() {
         if (liveRuntime.isHealthConnectAvailable()) {
             healthPermissionsLauncher.launch(liveRuntime.healthConnectRequiredPermissions())
@@ -246,4 +285,22 @@ class MainActivity : ComponentActivity() {
             }
         permissionLauncher.launch(permissions.toTypedArray())
     }
+}
+
+private fun resolveTreeDisplayName(
+    contentResolver: ContentResolver,
+    treeUri: Uri,
+): String {
+    val docId = DocumentsContract.getTreeDocumentId(treeUri)
+    val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+    val displayName =
+        runCatching {
+            contentResolver
+                .query(docUri, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+        }.getOrNull()
+    return displayName?.takeIf { it.isNotBlank() }
+        ?: docId.substringAfterLast(':').ifBlank { "Google Drive" }
 }

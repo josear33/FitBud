@@ -41,6 +41,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.fitbud.core.domain.courses.MachineCourse
+import com.fitbud.core.domain.hiit.HiitIntervalEngine
 import com.fitbud.core.domain.model.MeasurementUnitSystem
 import com.fitbud.core.domain.model.UnitConverters
 import com.fitbud.core.domain.programs.PlannedStrengthSet
@@ -241,26 +242,58 @@ private fun PlanEditorBody(
                         courseTitle = courseNames[activity.courseId] ?: activity.courseId,
                         onDelete = { onDeleteActivity(activity.activityId) },
                     )
+                is WorkoutPlanActivity.HiitIntervalActivity ->
+                    RowingActivityEditorCard(
+                        courseTitle = "HIIT · ${activity.hiitPlan.name}",
+                        onDelete = { onDeleteActivity(activity.activityId) },
+                    )
             }
         }
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = FitBudDimens.SpaceLg),
-                horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
-            ) {
-                OutlinedButton(
-                    onClick = onAddStrengthClick,
-                    modifier = Modifier.weight(1f).heightIn(min = FitBudDimens.TouchMin),
-                ) {
-                    Text("+ Fuerza")
-                }
-                OutlinedButton(
-                    onClick = onAddRowingClick,
-                    modifier = Modifier.weight(1f).heightIn(min = FitBudDimens.TouchMin),
-                ) {
-                    Text("+ Remo")
-                }
-            }
+            PlanEditorActionsRow(
+                onAddStrengthClick = onAddStrengthClick,
+                onAddRowingClick = onAddRowingClick,
+                onAddHiitClick = {
+                    onUpdateActivity(
+                        WorkoutPlanActivity.HiitIntervalActivity(
+                            activityId = UUID.randomUUID().toString(),
+                            orderIndex = plan.activities.size,
+                            hiitPlan = HiitIntervalEngine.presetTabata(),
+                        ),
+                    )
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlanEditorActionsRow(
+    onAddStrengthClick: () -> Unit,
+    onAddRowingClick: () -> Unit,
+    onAddHiitClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(bottom = FitBudDimens.SpaceLg),
+        horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
+    ) {
+        OutlinedButton(
+            onClick = onAddStrengthClick,
+            modifier = Modifier.weight(1f).heightIn(min = FitBudDimens.TouchMin),
+        ) {
+            Text("+ Fuerza")
+        }
+        OutlinedButton(
+            onClick = onAddRowingClick,
+            modifier = Modifier.weight(1f).heightIn(min = FitBudDimens.TouchMin),
+        ) {
+            Text("+ Remo")
+        }
+        OutlinedButton(
+            onClick = onAddHiitClick,
+            modifier = Modifier.weight(1f).heightIn(min = FitBudDimens.TouchMin),
+        ) {
+            Text("+ HIIT")
         }
     }
 }
@@ -610,6 +643,7 @@ private fun reindexActivity(
     when (activity) {
         is WorkoutPlanActivity.StrengthActivity -> activity.copy(orderIndex = orderIndex)
         is WorkoutPlanActivity.RowingCourseActivity -> activity.copy(orderIndex = orderIndex)
+        is WorkoutPlanActivity.HiitIntervalActivity -> activity.copy(orderIndex = orderIndex)
     }
 
 private fun formatEditorNumber(value: Double): String =

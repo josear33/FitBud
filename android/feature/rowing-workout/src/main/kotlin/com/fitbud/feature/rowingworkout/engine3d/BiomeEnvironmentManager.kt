@@ -2,6 +2,7 @@
 
 package com.fitbud.feature.rowingworkout.engine3d
 
+import android.util.Log
 import com.fitbud.feature.rowingworkout.Rowing3DBiome
 import com.google.android.filament.ColorGrading
 import com.google.android.filament.Engine
@@ -18,7 +19,7 @@ import io.github.sceneview.loaders.EnvironmentLoader
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-private const val SKY_CUBEMAP_SIZE = 64
+private const val SKY_CUBEMAP_SIZE = 128
 
 /**
  * Manages PBR environment lighting (KTX IBL + procedural 3-band SH fallback), directional shadows,
@@ -75,8 +76,17 @@ class BiomeEnvironmentManager(
                     iblAssetFile = "environments/${slug}_ibl.ktx",
                     skyboxAssetFile = "environments/${slug}_skybox.ktx",
                 )
+            }.onSuccess { env ->
+                if (env != null) {
+                    fitbud3dInfo("Loaded KTX IBL/skybox for biome=$slug")
+                } else {
+                    fitbud3dError("KTX environment returned null for biome=$slug")
+                }
+            }.onFailure { err ->
+                fitbud3dError("Failed to load KTX environment for biome=$slug", err)
             }.getOrNull()
         if (ktxEnv != null) {
+            ktxEnv.indirectLight?.setIntensity(cfg.iblIntensity)
             activeEnvironment = ktxEnv
             ownsProceduralEnv = false
             return ktxEnv
@@ -86,7 +96,7 @@ class BiomeEnvironmentManager(
             IndirectLight
                 .Builder()
                 .irradiance(3, sh)
-                .intensity(32_000f)
+                .intensity(cfg.iblIntensity)
                 .build(engine)
         val skyTex = buildProceduralSkyboxTexture(cfg)
         proceduralSkyTexture = skyTex
@@ -94,7 +104,7 @@ class BiomeEnvironmentManager(
             Skybox
                 .Builder()
                 .environment(skyTex)
-                .intensity(32_000f)
+                .intensity(cfg.iblIntensity)
                 .showSun(true)
                 .build(engine)
         val env = Environment(indirectLight = ibl, skybox = sky)
@@ -139,6 +149,8 @@ class BiomeEnvironmentManager(
                 .Builder()
                 .quality(ColorGrading.QualityLevel.MEDIUM)
                 .toneMapper(ToneMapper.ACES())
+                .contrast(1.06f)
+                .saturation(1.12f)
                 .build(engine)
         view.colorGrading = newGrading
         activeColorGrading = newGrading
@@ -148,21 +160,21 @@ class BiomeEnvironmentManager(
             View.FogOptions().apply {
                 enabled = true
                 distance = cfg.fogDistance
-                cutOffDistance = 535f
-                maximumOpacity = 0.62f
-                height = 3.2f
+                cutOffDistance = 980f
+                maximumOpacity = 0.58f
+                height = 28f
                 heightFalloff = cfg.fogHeightFalloff
                 color = floatArrayOf(cfg.fogColor.r, cfg.fogColor.g, cfg.fogColor.b)
                 density = cfg.fogDensity
-                inScatteringStart = 35f
-                inScatteringSize = 110f
+                inScatteringStart = 40f
+                inScatteringSize = 120f
                 fogColorFromIbl = false
             }
 
         view.bloomOptions =
             View.BloomOptions().apply {
                 enabled = true
-                strength = 0.14f
+                strength = 0.05f
                 quality = View.QualityLevel.MEDIUM
                 blendMode = View.BloomOptions.BlendMode.ADD
             }
@@ -185,12 +197,12 @@ class BiomeEnvironmentManager(
         val entity = EntityManager.get().create()
         val shadowOptions =
             LightManager.ShadowOptions().apply {
-                mapSize = 1024
+                mapSize = 2048
                 shadowCascades = 2
-                cascadeSplitPositions = floatArrayOf(0.28f)
-                shadowFar = 260f
-                constantBias = 0.002f
-                normalBias = 0.8f
+                cascadeSplitPositions = floatArrayOf(0.24f)
+                shadowFar = 125f
+                constantBias = 0.0012f
+                normalBias = 0.35f
                 stable = true
             }
         LightManager
@@ -247,4 +259,15 @@ class BiomeEnvironmentManager(
             Rowing3DBiome.CANYON_RIVER -> "canyon"
             Rowing3DBiome.URBAN_WATERFRONT -> "urban"
         }
+}
+
+internal fun fitbud3dInfo(message: String) {
+    runCatching { Log.i("Fitbud3D", message) }
+}
+
+internal fun fitbud3dError(
+    message: String,
+    error: Throwable? = null,
+) {
+    runCatching { Log.e("Fitbud3D", message, error) }
 }

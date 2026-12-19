@@ -1,6 +1,8 @@
 package com.fitbud.feature.workouthistory
 
 import com.fitbud.core.data.db.WorkoutSessionEntity
+import com.fitbud.core.domain.analytics.MuscleHeatmapSnapshot
+import com.fitbud.core.domain.model.BodyMeasurementEntry
 import com.fitbud.core.domain.model.HeartRateZone
 import com.fitbud.core.domain.model.MetricSample
 import com.fitbud.core.ui.components.ChartBarBucket
@@ -27,6 +29,32 @@ enum class HistoryTimeWindow(
     ALL("Todo", null),
 }
 
+enum class BodyMetricTrendKind(
+    val label: String,
+    val isWeight: Boolean,
+) {
+    WEIGHT("Peso", true),
+    BODY_FAT("% Grasa", false),
+    WAIST("Cintura", false),
+    CHEST("Pecho", false),
+    BICEP("Bíceps", false),
+    THIGH("Muslo", false),
+}
+
+data class PeriodComparisonDelta(
+    val sessionCountDeltaPercent: Int? = null,
+    val volumeDeltaPercent: Int? = null,
+    val durationDeltaPercent: Int? = null,
+    val distanceDeltaPercent: Int? = null,
+)
+
+data class BodyMeasurementTrendSeries(
+    val kind: BodyMetricTrendKind,
+    val buckets: List<ChartBarBucket> = emptyList(),
+    val latestValue: Double? = null,
+    val deltaFromStart: Double? = null,
+)
+
 data class WeeklySummary(
     val sessionCount: Int = 0,
     val activeWeekStreak: Int = 0,
@@ -45,6 +73,7 @@ data class PeriodAnalyticsSummary(
     val totalEnergyKcal: Double = 0.0,
     val volumeBuckets: List<ChartBarBucket> = emptyList(),
     val durationBuckets: List<ChartBarBucket> = emptyList(),
+    val comparisonDelta: PeriodComparisonDelta = PeriodComparisonDelta(),
 )
 
 data class ExerciseProgressionPoint(
@@ -69,4 +98,8 @@ data class WorkoutHistoryUiState(
     val visibleSessions: List<WorkoutSessionEntity> = emptyList(),
     val weeklySummary: WeeklySummary = WeeklySummary(),
     val periodAnalytics: PeriodAnalyticsSummary = PeriodAnalyticsSummary(),
+    val muscleHeatmap: MuscleHeatmapSnapshot = MuscleHeatmapSnapshot(),
+    val bodyMeasurements: List<BodyMeasurementEntry> = emptyList(),
+    val selectedBodyMetric: BodyMetricTrendKind = BodyMetricTrendKind.WEIGHT,
+    val bodyTrendSeries: BodyMeasurementTrendSeries = BodyMeasurementTrendSeries(BodyMetricTrendKind.WEIGHT),
 )

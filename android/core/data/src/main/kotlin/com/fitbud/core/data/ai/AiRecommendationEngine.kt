@@ -27,6 +27,8 @@ data class AiRecommendationRequest(
     val excludedTitles: Set<String> = emptySet(),
     val preferredModality: String? = null,
     val variationSeed: Int = 0,
+    val readinessScore: Int? = null,
+    val acwr: Double? = null,
 )
 
 data class AiRecommendationDecision(
@@ -201,10 +203,15 @@ class AiRecommendationEngine
                     ""
                 }
             val modHint = request.preferredModality?.let { " Prioriza modalidad=$it." }.orEmpty()
+            val readinessHint =
+                request.readinessScore?.let { score ->
+                    val acwrText = request.acwr?.let { ", acwr=%.2f".format(it) }.orEmpty()
+                    " Readiness=$score/100$acwrText."
+                }.orEmpty()
             return "Eres entrenador FitBud. Perfil: edad=$age, " +
                 "pesoKg=$weight, fcReposo=${request.restingHrBpm}, " +
                 "fcMax=${request.maxHrBpm}, suenoMin=${request.sleepMinutes ?: NO_DATA_VALUE}, " +
-                "hrv=${request.hrvRmssdMillis ?: NO_DATA_VALUE.toDouble()}. Recientes: [$recent]. " +
+                "hrv=${request.hrvRmssdMillis ?: NO_DATA_VALUE.toDouble()}.$readinessHint Recientes: [$recent]. " +
                 "Recorridos remo: [$coursesStr]. Ejercicios fuerza: [$exStr].$excludedNote$modHint " +
                 "Devuelve JSON estricto con campos: modality (ROWING o STRENGTH), " +
                 "courseId (si ROWING), exerciseIds (4 ids si STRENGTH), title (corto en espanol), " +
@@ -214,7 +221,9 @@ class AiRecommendationEngine
         private fun buildProfileAwareFallback(request: AiRecommendationRequest): AiRecommendationDecision {
             val lowRecovery =
                 (request.sleepMinutes != null && request.sleepMinutes < LOW_SLEEP_MIN) ||
-                    (request.hrvRmssdMillis != null && request.hrvRmssdMillis < LOW_HRV_MS)
+                    (request.hrvRmssdMillis != null && request.hrvRmssdMillis < LOW_HRV_MS) ||
+                    (request.readinessScore != null && request.readinessScore < LOW_READINESS_SCORE) ||
+                    (request.acwr != null && request.acwr > HIGH_ACWR_THRESHOLD)
             val lastWasRowing =
                 request.recentSessionsSummary.firstOrNull()?.startsWith("ROWING") == true
             val recommendRowing =
@@ -250,7 +259,11 @@ class AiRecommendationEngine
                 }
             val recoveryHint =
                 when {
+                    lowRecovery && request.readinessScore != null ->
+                        "Preparación ${request.readinessScore}/100: remo aeróbico controlado."
                     lowRecovery -> "Recuperación ajustada hoy: remo aeróbico controlado."
+                    request.readinessScore != null ->
+                        "Preparación ${request.readinessScore}/100 y FC reposo ${request.restingHrBpm} bpm."
                     request.sleepQualityLabel != null ->
                         "Sueño ${request.sleepQualityLabel.lowercase()} y FC reposo ${request.restingHrBpm} bpm."
                     else ->
@@ -296,6 +309,8 @@ class AiRecommendationEngine
             private const val HTTP_OK_END = 299
             private const val LOW_SLEEP_MIN = 360
             private const val LOW_HRV_MS = 28.0
+            private const val LOW_READINESS_SCORE = 50
+            private const val HIGH_ACWR_THRESHOLD = 1.4
             private const val DEFAULT_AGE_YEARS = 35
             private const val DEFAULT_WEIGHT_KG = 75
             private const val NO_DATA_VALUE = -1

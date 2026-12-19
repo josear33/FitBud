@@ -1,12 +1,13 @@
 # [DOM-0001] Modelo de Dominio Canónico de FitBud
 
 - **ID:** `DOM-0001`
-- **Versión:** `1.1.0`
+- **Versión:** `1.2.0`
 - **Estado:** `Approved`
-- **Fecha:** `2026-12-07`
+- **Fecha:** `2026-12-08`
 - **Módulo derivado:** `android/core/domain`
 - **Constitución de referencia:** [`CONST-0001`](../constitution.md) (`v1.1.0`)
 - **Glosario:** [`GLOSS-0001`](../product/domain-glossary.md)
+- **Cambios recientes:** [`CHG-0020`](../changes/CHG-0020-wave1-hiit-audio-coach-and-strength-pro.md), [`CHG-0021`](../changes/CHG-0021-wave2-ghost-pacer-ftp-course-builder-and-hrm.md), [`CHG-0022`](../changes/CHG-0022-wave3-muscle-heatmap-readiness-body-trends-and-share-card.md)
 
 ---
 
@@ -51,7 +52,7 @@ SampleTimestamp(
 - `FITNESS_MACHINE_ELLIPTICAL`
 - `WEARABLE_SMARTWATCH` (ej. **Google Pixel Watch** con Wear OS)
 - `WEARABLE_SMART_BAND` (extensibilidad futura, ej. Xiaomi Mi Band)
-- `SENSOR_HEART_RATE_STRAP` (extensibilidad futura, ej. banda pectoral BLE `0x180D`)
+- `SENSOR_HEART_RATE_STRAP` (banda pectoral BLE `0x180D`, activo en Ola 2 `CHG-0021`)
 - `SENSOR_CADENCE_POWER` (extensibilidad futura, ej. sensor CSC/CPS)
 
 ### 3.2 `DeviceSource`
@@ -86,6 +87,7 @@ Máquina de estados observable por dispositivo:
 - `ELLIPTICAL`
 - `FREE_CARDIO`
 - `STRENGTH` *(ver entidades específicas de fuerza, planes mixtos y recorridos guiados en [`DOM-0003`](./training-programs-and-strength-model.md))*
+- `HIIT` *(circuitos e intervalos cronometrados `TABATA`, `EMOM`, `AMRAP`, `CUSTOM_INTERVALS` en `DOM-0003`)*
 
 ### 4.2 Flexibilidad de fuentes y conexión en caliente (*Hot-Attach*)
 Una `WorkoutSession` **permite iniciar y progresar con cualquiera de estas combinaciones**:
@@ -354,6 +356,34 @@ Por defecto las 5 zonas se calculan por porcentaje sobre `effectiveMaxHeartRateB
 | `Z3` | Tempo / Aeróbico | `[70%, 80%)` |
 | `Z4` | Umbral | `[80%, 90%)` |
 | `Z5` | Máximo | `>= 90%` |
+
+### 8.4 Calibración FTP de Remo y Zonas de Potencia (`RowingFtpProfile`, `PowerZone`)
+```kotlin
+enum class PowerZone(val label: String) { P1("Recuperación"), P2("Base"), P3("Tempo"), P4("Umbral"), P5("Anaeróbico") }
+
+data class RowingFtpProfile(
+    val ftpWatts: Double,
+    val thresholdPaceSecPer500m: Double,
+    val testedAtUtcMillis: Long,
+    val testProtocol: String, // "TEST_2000M" | "RAMP_TEST_15M" | "MANUAL"
+)
+```
+- Las zonas `P1–P5` particionan la potencia actual respecto a `ftpWatts`: `P1 < 55%`, `P2 [55%, 75%)`, `P3 [75%, 90%)`, `P4 [90%, 105%)`, `P5 >= 105%`.
+
+### 8.5 Índice de Preparación Diaria y Recuperación Muscular (`ReadinessSnapshot`, `MuscleRecoveryStatus`)
+```kotlin
+enum class RecoveryLevel { LOW, MODERATE, OPTIMAL }
+enum class MuscleRecoveryStatus { FRESH, RECOVERING, FATIGUED }
+
+data class ReadinessSnapshot(
+    val score0To100: Int,
+    val acuteLoad7d: Double,
+    val chronicLoad28d: Double,
+    val acwr: Double, // Acute:Chronic Workload Ratio
+    val recoveryLevel: RecoveryLevel,
+)
+```
+- `MuscleRecoveryStatus` clasifica cada `MuscleGroup` según sesiones completadas en las últimas `24–48 h` y carga de series efectivas (`CHG-0022`).
 
 ---
 

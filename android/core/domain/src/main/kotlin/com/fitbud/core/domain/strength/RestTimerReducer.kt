@@ -4,6 +4,7 @@ object RestTimerReducer {
     fun start(
         exerciseId: String,
         seconds: Int,
+        restKind: RestTimerKind = RestTimerKind.BETWEEN_SETS,
     ): RestTimerState =
         if (seconds <= 0) {
             RestTimerState.Idle
@@ -12,6 +13,7 @@ object RestTimerReducer {
                 exerciseId = exerciseId,
                 totalSeconds = seconds,
                 remainingSeconds = seconds,
+                restKind = restKind,
             )
         }
 
@@ -23,7 +25,7 @@ object RestTimerReducer {
             is RestTimerState.Running -> {
                 val updated = (current.remainingSeconds - elapsedSeconds.coerceAtLeast(0)).coerceAtLeast(0)
                 if (updated == 0) {
-                    RestTimerState.Finished(current.exerciseId)
+                    RestTimerState.Finished(current.exerciseId, current.restKind)
                 } else {
                     current.copy(remainingSeconds = updated)
                 }
@@ -40,7 +42,7 @@ object RestTimerReducer {
             is RestTimerState.Running -> {
                 val updatedRemaining = (current.remainingSeconds + deltaSeconds).coerceAtLeast(0)
                 if (updatedRemaining == 0) {
-                    RestTimerState.Finished(current.exerciseId)
+                    RestTimerState.Finished(current.exerciseId, current.restKind)
                 } else {
                     val updatedTotal = maxOf(current.totalSeconds, updatedRemaining)
                     current.copy(

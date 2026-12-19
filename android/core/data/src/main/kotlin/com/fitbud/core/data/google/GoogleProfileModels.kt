@@ -22,9 +22,14 @@ data class HealthConnectDailySnapshot(
     val hasPermissions: Boolean = false,
     val restingHeartRateBpm: Int? = null,
     val latestHeartRateBpm: Int? = null,
+    val latestHeartRateAtUtcMillis: Long? = null,
     val hrvRmssdMillis: Double? = null,
     val sleepDurationMinutes: Int? = null,
     val sleepQualityLabel: String? = null,
+    val weightKg: Double? = null,
+    val heightCm: Double? = null,
+    val bodyFatPercent: Double? = null,
+    val grantedPermissionCount: Int = 0,
     val lastUpdatedUtcMillis: Long? = null,
 )
 

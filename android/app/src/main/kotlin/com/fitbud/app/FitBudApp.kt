@@ -60,7 +60,12 @@ import com.fitbud.app.runtime.LaunchedPlanModality
 import com.fitbud.app.runtime.WorkoutRecommendation
 import com.fitbud.core.data.ai.AiRowingCourseRequest
 import com.fitbud.core.data.db.WorkoutSessionEntity
+import com.fitbud.core.domain.analytics.ReadinessEngine
+import com.fitbud.core.domain.analytics.ReadinessInputs
+import com.fitbud.core.domain.analytics.ReadinessSnapshot
+import com.fitbud.core.domain.audio.StrengthRestCueEngine
 import com.fitbud.core.domain.courses.MachineCourse
+import com.fitbud.core.domain.hiit.HiitIntervalEngine
 import com.fitbud.core.domain.model.MeasurementUnitSystem
 import com.fitbud.core.domain.model.SessionState
 import com.fitbud.core.domain.model.UnitConverters
@@ -76,6 +81,7 @@ import com.fitbud.core.domain.strength.StrengthSetType
 import com.fitbud.core.ui.components.ActiveSessionMiniBanner
 import com.fitbud.core.ui.components.AutoDismissNotificationModal
 import com.fitbud.core.ui.components.ConnectivityStatusPill
+import com.fitbud.core.ui.components.ReadinessBadgeCard
 import com.fitbud.core.ui.components.VisualHeroBanner
 import com.fitbud.core.ui.components.formatDurationSeconds
 import com.fitbud.core.ui.components.formatPaceSecondsPer500m
@@ -94,6 +100,8 @@ import com.fitbud.feature.rowingworkout.RowingWorkoutUiState
 import com.fitbud.feature.strengthworkout.ExerciseCatalogFiltersHeader
 import com.fitbud.feature.strengthworkout.ExerciseCatalogItemCard
 import com.fitbud.feature.strengthworkout.ExerciseDetailDialogHost
+import com.fitbud.feature.strengthworkout.HiitTimerScreen
+import com.fitbud.feature.strengthworkout.StrengthProCallbacks
 import com.fitbud.feature.strengthworkout.StrengthWorkoutScreen
 import com.fitbud.feature.strengthworkout.StrengthWorkoutUiState
 import com.fitbud.feature.workouthistory.WorkoutHistoryScreen
@@ -102,6 +110,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import java.util.Calendar
 import java.util.UUID
 import kotlin.math.roundToInt
+
+private const val PROFILE_VITALS_REFRESH_MS = 20_000L
 
 private enum class RootTab(
     val label: String,
@@ -118,6 +128,7 @@ private enum class ActiveWorkoutOverlay {
     NONE,
     ROWING,
     STRENGTH,
+    HIIT,
 }
 
 private sealed interface ExploreAddTarget {
@@ -136,6 +147,7 @@ fun FitBudApp(
     onRequestSyncDrive: () -> Unit = {},
     onRequestSelectDriveFolder: () -> Unit = {},
     onRequestHealthConnectPermissions: () -> Unit = {},
+    onShareSession: (WorkoutSessionEntity) -> Unit = {},
 ) {
     val rowingState by runtime.rowing.uiState.collectAsState()
     val strengthState by runtime.strength.uiState.collectAsState()
@@ -144,11 +156,38 @@ fun FitBudApp(
     var currentTab by rememberSaveable { mutableStateOf(RootTab.TRAIN) }
     var activeOverlay by rememberSaveable { mutableStateOf(ActiveWorkoutOverlay.NONE) }
     var editingPlan by remember { mutableStateOf<SavedWorkoutPlan?>(null) }
+    var lastCountdownSecond by remember { mutableIntStateOf(-1) }
+    var restCueCounter by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(currentTab) {
+        if (currentTab == RootTab.PROFILE) {
+            while (true) {
+                runtime.refreshLiveVitals(userInitiated = false)
+                delay(PROFILE_VITALS_REFRESH_MS)
+            }
+        }
+    }
 
     LaunchedEffect(strengthState.restTimerState) {
-        if (strengthState.restTimerState is RestTimerState.Running) {
-            delay(1000L)
-            runtime.strength.tickRestTimer(1)
+        when (val timer = strengthState.restTimerState) {
+            is RestTimerState.Running -> {
+                if (timer.remainingSeconds != lastCountdownSecond) {
+                    lastCountdownSecond = timer.remainingSeconds
+                    StrengthRestCueEngine.cueForRunningSecond(timer.remainingSeconds, timer.restKind)?.let { cue ->
+                        runtime.emitAudioCue(cue)
+                    }
+                }
+                delay(1000L)
+                runtime.strength.tickRestTimer(1)
+            }
+            is RestTimerState.Finished -> {
+                lastCountdownSecond = -1
+                val cue = StrengthRestCueEngine.cueForRestFinished(timer.restKind, restCueCounter++)
+                runtime.emitAudioCue(cue)
+            }
+            RestTimerState.Idle -> {
+                lastCountdownSecond = -1
+            }
         }
     }
 
@@ -185,6 +224,7 @@ fun FitBudApp(
         onRequestSyncDrive = onRequestSyncDrive,
         onRequestSelectDriveFolder = onRequestSelectDriveFolder,
         onRequestHealthConnectPermissions = onRequestHealthConnectPermissions,
+        onShareSession = onShareSession,
     )
 
     actionFeedback?.let { notice ->
@@ -213,6 +253,7 @@ private fun FitBudRootContent(
     onRequestSyncDrive: () -> Unit = {},
     onRequestSelectDriveFolder: () -> Unit = {},
     onRequestHealthConnectPermissions: () -> Unit = {},
+    onShareSession: (WorkoutSessionEntity) -> Unit = {},
 ) {
     when {
         editingPlan != null ->
@@ -248,6 +289,7 @@ private fun FitBudRootContent(
                 onRequestSyncDrive = onRequestSyncDrive,
                 onRequestSelectDriveFolder = onRequestSelectDriveFolder,
                 onRequestHealthConnectPermissions = onRequestHealthConnectPermissions,
+                onShareSession = onShareSession,
             )
     }
 }
@@ -336,6 +378,21 @@ private fun RootActiveOverlayHost(
                 }
             },
         )
+    } else if (activeOverlay == ActiveWorkoutOverlay.HIIT) {
+        val activeHiit by runtime.activeHiitPlan.collectAsState()
+        HiitTimerScreen(
+            initialPlan = activeHiit ?: HiitIntervalEngine.presetTabata(),
+            onAudioCue = runtime::emitAudioCue,
+            onCompleteSession = { plan, elapsed ->
+                runtime.completeHiitSession(plan, elapsed)
+                onSetOverlay(ActiveWorkoutOverlay.NONE)
+                onTabSelected(RootTab.HISTORY)
+            },
+            onExit = {
+                onSetOverlay(ActiveWorkoutOverlay.NONE)
+                onTabSelected(RootTab.TRAIN)
+            },
+        )
     }
 }
 
@@ -355,6 +412,7 @@ private fun RootMainScaffoldHost(
     onRequestSyncDrive: () -> Unit = {},
     onRequestSelectDriveFolder: () -> Unit = {},
     onRequestHealthConnectPermissions: () -> Unit = {},
+    onShareSession: (WorkoutSessionEntity) -> Unit = {},
 ) {
     val strengthState by runtime.strength.uiState.collectAsState()
     val pendingMixedCourseId by runtime.pendingMixedRowingCourseId.collectAsState()
@@ -370,6 +428,7 @@ private fun RootMainScaffoldHost(
         onRequestSyncDrive = onRequestSyncDrive,
         onRequestSelectDriveFolder = onRequestSelectDriveFolder,
         onRequestHealthConnectPermissions = onRequestHealthConnectPermissions,
+        onShareSession = onShareSession,
         onEditPlan = onSetEditingPlan,
         minimizedRowing = minimizedRowing,
         minimizedStrength = minimizedStrength,
@@ -430,6 +489,7 @@ private fun FitBudMainScaffold(
     onRequestSyncDrive: () -> Unit = {},
     onRequestSelectDriveFolder: () -> Unit = {},
     onRequestHealthConnectPermissions: () -> Unit = {},
+    onShareSession: (WorkoutSessionEntity) -> Unit = {},
     onEditPlan: (SavedWorkoutPlan) -> Unit = {},
     minimizedRowing: Boolean = false,
     minimizedStrength: Boolean = false,
@@ -485,6 +545,7 @@ private fun FitBudMainScaffold(
             onRequestSyncDrive = onRequestSyncDrive,
             onRequestSelectDriveFolder = onRequestSelectDriveFolder,
             onRequestHealthConnectPermissions = onRequestHealthConnectPermissions,
+            onShareSession = onShareSession,
             onEditPlan = onEditPlan,
             onOpenOverlay = onResumeOverlay,
             modifier = Modifier.fillMaxSize().padding(innerPadding),
@@ -505,6 +566,7 @@ private fun FitBudTabBody(
     onRequestSyncDrive: () -> Unit = {},
     onRequestSelectDriveFolder: () -> Unit = {},
     onRequestHealthConnectPermissions: () -> Unit = {},
+    onShareSession: (WorkoutSessionEntity) -> Unit = {},
     onEditPlan: (SavedWorkoutPlan) -> Unit = {},
     onOpenOverlay: (ActiveWorkoutOverlay) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -536,10 +598,12 @@ private fun FitBudTabBody(
                     unitSystem = deviceState.profile.unitSystem,
                     onSelectFilter = runtime.history::selectFilter,
                     onSelectTimeWindow = runtime.history::selectTimeWindow,
+                    onSelectBodyMetric = runtime.history::selectBodyMetricTrend,
                     onExportJsonClick = onRequestExportJson,
                     onImportHevyClick = onRequestImportHevyCsv,
                     importStatusMessage = hevyMessage,
                     onDeleteSession = runtime::softDeleteHistorySession,
+                    onShareSession = onShareSession,
                     onHomeClick = onGoHome,
                 )
             RootTab.DEVICES ->
@@ -549,36 +613,45 @@ private fun FitBudTabBody(
                     onGoHome = onGoHome,
                 )
             RootTab.PROFILE ->
-                UserProfileScreen(
-                    state = deviceState,
-                    onSaveProfile = { updated ->
-                        runtime.updatePhysiologyProfile(
-                            updated,
-                            DeviceDiscoveryUiState.DEFAULT_REFERENCE_YEAR,
-                            notifyUser = true,
-                        )
-                    },
-                    onPreferencesChange = { unit, autoPause ->
-                        runtime.updatePreferences(unit, autoPause, deviceState.themePreference)
-                    },
-                    onToggleTheme = { theme ->
-                        runtime.updatePreferences(deviceState.weightUnit, deviceState.autoPauseEnabled, theme)
-                    },
-                    onGoogleSignIn = onRequestGoogleSignIn,
-                    onGoogleSignOut = runtime::signOutGoogle,
-                    onRequestHealthConnectPermissions = onRequestHealthConnectPermissions,
-                    onRefreshHealthConnect = { runtime.refreshHealthConnect(userInitiated = true) },
-                    onToggleDriveAutoSync = runtime::toggleDriveAutoSync,
-                    onSelectDriveFolder = onRequestSelectDriveFolder,
-                    onSyncDriveNow = onRequestSyncDrive,
-                    hevyImport =
-                        HevyProfileImportState(
-                            measurements = bodyMeasurements,
-                            statusMessage = null,
-                        ),
-                    onImportHevyCsv = onRequestImportHevyCsv,
-                    onHomeClick = onGoHome,
-                )
+                run {
+                    val audioPrefs by runtime.audioCoachPrefs.collectAsState()
+                    val plateInv by runtime.plateInventory.collectAsState()
+                    UserProfileScreen(
+                        state = deviceState,
+                        onSaveProfile = { updated ->
+                            runtime.updatePhysiologyProfile(
+                                updated,
+                                DeviceDiscoveryUiState.DEFAULT_REFERENCE_YEAR,
+                                notifyUser = true,
+                            )
+                        },
+                        onPreferencesChange = { unit, autoPause ->
+                            runtime.updatePreferences(unit, autoPause, deviceState.themePreference)
+                        },
+                        onToggleTheme = { theme ->
+                            runtime.updatePreferences(deviceState.weightUnit, deviceState.autoPauseEnabled, theme)
+                        },
+                        onGoogleSignIn = onRequestGoogleSignIn,
+                        onGoogleSignOut = runtime::signOutGoogle,
+                        onRequestHealthConnectPermissions = onRequestHealthConnectPermissions,
+                        onRefreshHealthConnect = { runtime.refreshLiveVitals(userInitiated = true) },
+                        onToggleDriveAutoSync = runtime::toggleDriveAutoSync,
+                        onSelectDriveFolder = onRequestSelectDriveFolder,
+                        onSyncDriveNow = onRequestSyncDrive,
+                        hevyImport =
+                            HevyProfileImportState(
+                                measurements = bodyMeasurements,
+                                statusMessage = null,
+                            ),
+                        onImportHevyCsv = onRequestImportHevyCsv,
+                        audioCoachPrefs = audioPrefs,
+                        plateInventory = plateInv,
+                        onUpdateAudioCoachPrefs = runtime::updateAudioCoachPreferences,
+                        onPreviewAudioCoachVoice = runtime::previewAudioCoachVoice,
+                        onUpdatePlateInventory = runtime::updatePlateInventory,
+                        onHomeClick = onGoHome,
+                    )
+                }
         }
     }
 }
@@ -595,6 +668,7 @@ private fun TrainTabContent(
     val savedPlans by runtime.savedPlans.collectAsState()
     val recommendation by runtime.recommendation.collectAsState()
     val isRefreshingRecommendation by runtime.isRefreshingRecommendation.collectAsState()
+    val readiness by runtime.readinessSnapshot.collectAsState()
 
     val userName =
         deviceState.profile.displayName.ifBlank {
@@ -613,6 +687,7 @@ private fun TrainTabContent(
                 savedPlans = savedPlans,
                 recommendation = recommendation,
                 isRefreshingRecommendation = isRefreshingRecommendation,
+                readiness = readiness,
             ),
         callbacks =
             TrainHubCallbacks(
@@ -627,6 +702,7 @@ private fun TrainTabContent(
                             when (runtime.startWorkoutFromPlan(rec.plan)) {
                                 LaunchedPlanModality.STRENGTH -> onOpenOverlay(ActiveWorkoutOverlay.STRENGTH)
                                 LaunchedPlanModality.ROWING -> onOpenOverlay(ActiveWorkoutOverlay.ROWING)
+                                LaunchedPlanModality.HIIT -> onOpenOverlay(ActiveWorkoutOverlay.HIIT)
                                 null -> Unit
                             }
                         }
@@ -637,6 +713,7 @@ private fun TrainTabContent(
                     when (runtime.startWorkoutFromPlan(plan)) {
                         LaunchedPlanModality.STRENGTH -> onOpenOverlay(ActiveWorkoutOverlay.STRENGTH)
                         LaunchedPlanModality.ROWING -> onOpenOverlay(ActiveWorkoutOverlay.ROWING)
+                        LaunchedPlanModality.HIIT -> onOpenOverlay(ActiveWorkoutOverlay.HIIT)
                         null -> Unit
                     }
                 },
@@ -647,6 +724,9 @@ private fun TrainTabContent(
                 onStartEmptyStrength = {
                     runtime.startStrengthSession(null)
                     onOpenOverlay(ActiveWorkoutOverlay.STRENGTH)
+                },
+                onStartHiitQuick = {
+                    onOpenOverlay(ActiveWorkoutOverlay.HIIT)
                 },
             ),
     )
@@ -701,6 +781,7 @@ private fun ExploreTabContent(
                     when (runtime.startWorkoutFromPlan(plan)) {
                         LaunchedPlanModality.STRENGTH -> onOpenOverlay(ActiveWorkoutOverlay.STRENGTH)
                         LaunchedPlanModality.ROWING -> onOpenOverlay(ActiveWorkoutOverlay.ROWING)
+                        LaunchedPlanModality.HIIT -> onOpenOverlay(ActiveWorkoutOverlay.HIIT)
                         null -> Unit
                     }
                 },
@@ -938,6 +1019,8 @@ private fun LiveStrengthOverlay(
     onFinished: () -> Unit = {},
 ) {
     val rowingState by runtime.rowing.uiState.collectAsState()
+    val plateInv by runtime.plateInventory.collectAsState()
+    val pinnedNotes by runtime.pinnedExerciseNotes.collectAsState()
     var showAddPicker by remember { mutableStateOf(false) }
 
     StrengthWorkoutScreen(
@@ -959,6 +1042,26 @@ private fun LiveStrengthOverlay(
         onCancelWorkout = onCancel,
         onHomeClick = onGoHome,
         onDismissRoutinePrompt = { onFinished() },
+        proCallbacks =
+            StrengthProCallbacks(
+                plateInventory = plateInv,
+                pinnedNotesByExerciseId = pinnedNotes,
+                onApplyPlateWeightKg = { entryId, setId, weightKg ->
+                    val currentReps =
+                        state.entries
+                            .find { it.entryId == entryId }
+                            ?.sets
+                            ?.find { it.setId == setId }
+                            ?.reps
+                    runtime.updateStrengthSetWeightAndReps(entryId, setId, weightKg, currentReps)
+                },
+                onGenerateWarmups = { entryId, workingKg ->
+                    runtime.strength.addWarmupSets(entryId, workingKg)
+                },
+                onSwapExercise = runtime::swapStrengthExercise,
+                onSaveExerciseNotes = runtime::saveExerciseNotes,
+                onUpdateSetRpe = runtime::updateStrengthSetRpe,
+            ),
     )
 
     if (showAddPicker) {
@@ -1224,6 +1327,8 @@ private data class TrainHubData(
     val savedPlans: List<SavedWorkoutPlan>,
     val recommendation: WorkoutRecommendation? = null,
     val isRefreshingRecommendation: Boolean = false,
+    val readiness: ReadinessSnapshot =
+        ReadinessEngine.calculate(ReadinessInputs(acuteLoad7d = 0.0, chronicLoad28d = 0.0)),
 )
 
 private data class TrainHubCallbacks(
@@ -1233,6 +1338,7 @@ private data class TrainHubCallbacks(
     val onStartPlan: (SavedWorkoutPlan) -> Unit = {},
     val onStartCourse: (MachineCourse) -> Unit = {},
     val onStartEmptyStrength: () -> Unit = {},
+    val onStartHiitQuick: () -> Unit = {},
 )
 
 @Composable
@@ -1264,6 +1370,7 @@ private fun TrainHubScreen(
             )
         }
         item { TrainConnectivityRow(hasMachine = data.hasMachine, hasWatch = data.hasWatch) }
+        item { ReadinessBadgeCard(snapshot = data.readiness) }
         item {
             MonthlyActivitySummaryCard(
                 summary = monthlySummary,
@@ -1330,10 +1437,16 @@ private fun TrainHubScreen(
                     Text(text = "+ Entreno rápido", color = MaterialTheme.colorScheme.onPrimary)
                 }
                 OutlinedButton(
+                    onClick = callbacks.onStartHiitQuick,
+                    modifier = Modifier.weight(0.75f).heightIn(min = FitBudDimens.TouchMin),
+                ) {
+                    Text(text = "HIIT")
+                }
+                OutlinedButton(
                     onClick = callbacks.onOpenExplore,
                     modifier = Modifier.weight(1f).heightIn(min = FitBudDimens.TouchMin),
                 ) {
-                    Text(text = "Ver todos los planes")
+                    Text(text = "Explorar")
                 }
             }
         }

@@ -1,12 +1,13 @@
 # [DOM-0003] Modelo de Dominio de Programas de Máquina y Entrenamiento de Fuerza
 
 - **ID:** `DOM-0003`
-- **Versión:** `1.1.0`
+- **Versión:** `1.3.0`
 - **Estado:** `Approved`
-- **Fecha:** `2026-12-07`
+- **Fecha:** `2026-12-19`
 - **Extiende:** [`DOM-0001`](./canonical-domain-model.md)
 - **Módulo derivado:** `android/core/domain`
 - **Constitución de referencia:** [`CONST-0001`](../constitution.md) (`v1.1.0`)
+- **Cambios recientes:** [`CHG-0020`](../changes/CHG-0020-wave1-hiit-audio-coach-and-strength-pro.md), [`CHG-0021`](../changes/CHG-0021-wave2-ghost-pacer-ftp-course-builder-and-hrm.md), [`CHG-0022`](../changes/CHG-0022-wave3-muscle-heatmap-readiness-body-trends-and-share-card.md), [`CHG-0025`](../changes/CHG-0025-google-health-watch-vitals-and-upbeat-voice-coach.md)
 
 ---
 
@@ -17,8 +18,8 @@ Este documento extiende el modelo canónico de [`DOM-0001`](./canonical-domain-m
 2. **Entrenamiento de fuerza estructurado** con catálogo de ejercicios, rutinas en carpetas, series tipadas, superseries, temporizador de descanso, récords personales (PRs) y detección de cambios en plantilla.
 
 ### 1.1 Extensión de `WorkoutModality`
-Se añade `STRENGTH` al enum canónico `WorkoutModality` definido en `DOM-0001`:
-- `ROWING`, `TREADMILL`, `INDOOR_CYCLING`, `ELLIPTICAL`, `FREE_CARDIO`, **`STRENGTH`**.
+Se añaden `STRENGTH` e `HIIT` al enum canónico `WorkoutModality` definido en `DOM-0001`:
+- `ROWING`, `TREADMILL`, `INDOOR_CYCLING`, `ELLIPTICAL`, `FREE_CARDIO`, **`STRENGTH`**, **`HIIT`**.
 
 ---
 
@@ -95,6 +96,26 @@ Componente puro JVM que traduce el progreso actual de la sesión y las interacci
    - Emite `UpcomingResistanceChange(nextBlockIndex, nextBaseLevel, nextEffectiveLevel, secondsRemaining)` exactamente cuando falten **`<= 5.0` segundos** para entrar en el siguiente `CourseBlock` (si `nextEffectiveLevel != currentEffectiveLevel`):
      - En `TIME_BASED`: `secondsRemaining = block.endOffset - activeElapsedSeconds`.
      - En `DISTANCE_BASED`: cuando `currentSpeedMps > 0.05`, `secondsRemaining = (block.endOffset - sessionDistanceMeters) / currentSpeedMps`. Si `currentSpeedMps <= 0.05`, no se emite cuenta atrás estimada.
+
+### 2.4 Liebre Virtual (`GhostPacerEngine`, `v1.2.0`)
+```kotlin
+enum class GhostPacerMode { OFF, PERSONAL_BEST, LAST_SESSION, TARGET_PACE_500M }
+
+data class GhostPacerConfig(
+    val mode: GhostPacerMode = GhostPacerMode.OFF,
+    val targetPaceSecPer500m: Double? = null,
+)
+
+data class GhostPacerState(
+    val ghostDistanceMeters: Double,
+    val deltaMeters: Double, // > 0 atleta por delante, < 0 atleta por detrás
+    val isAhead: Boolean,
+)
+```
+- Dado `activeElapsedSeconds`, en modo `TARGET_PACE_500M` la distancia fantasma es `(500.0 / targetPaceSecPer500m) * activeElapsedSeconds`; en modos `PERSONAL_BEST` / `LAST_SESSION` interpola linealmente la curva de distancia grabada para ese recorrido.
+
+### 2.5 Validador de Constructor de Recorridos (`CustomCourseBuilderValidator`)
+- Garantiza partición contigua `[0.0 .. totalTargetValue]`, al menos `1` `CourseBlock`, `normalizedIntensity ∈ [0.15 .. 0.95]` y `targetCadenceSpmRange` válido (`min >= 10`, `max <= 60`).
 
 ---
 
@@ -244,19 +265,26 @@ Al completar una `WorkoutSession` de modalidad `STRENGTH` iniciada desde una `St
 - Compara la lista ordenada de ejercicios, `supersetGroupId`, número de series, tipos de serie y valores de peso/repeticiones de las series completadas frente a `StrengthRoutine.exercises`.
 - Devuelve `RoutineDiffResult(hasStructuralChanges: Boolean, hasValueChanges: Boolean, shouldPromptUpdate: Boolean)` para que la UI pregunte al usuario si desea actualizar la rutina original.
 
-### 3.6 `RestTimerState`
+### 3.6 `RestTimerState` (`v1.3.0`, `CHG-0025`)
 ```kotlin
+enum class RestTimerKind { BETWEEN_SETS, BETWEEN_EXERCISES }
+
 sealed interface RestTimerState {
     data object Idle : RestTimerState
     data class Running(
         val exerciseId: String,
         val totalSeconds: Int,
-        val remainingSeconds: Int
+        val remainingSeconds: Int,
+        val restKind: RestTimerKind = RestTimerKind.BETWEEN_SETS
     ) : RestTimerState
-    data class Finished(val exerciseId: String) : RestTimerState
+    data class Finished(
+        val exerciseId: String,
+        val restKind: RestTimerKind = RestTimerKind.BETWEEN_SETS
+    ) : RestTimerState
 }
 ```
-- Acciones deterministas: `start(exerciseId, seconds)`, `adjust(deltaSeconds /* +15 o -15; mínimo 0 */)`, `skip()`.
+- Acciones deterministas: `start(exerciseId, seconds, restKind = RestTimerKind.BETWEEN_SETS)`, `adjust(deltaSeconds /* +15 o -15; mínimo 0 */)`, `skip()`.
+- Al completar la última serie pendiente de un ejercicio cuando existe al menos otro ejercicio pendiente en la sesión, se activa `RestTimerKind.BETWEEN_EXERCISES`.
 
 ### 3.7 Entrenamientos Guardados Mixtos (`SavedWorkoutPlan`, `v1.1.0`)
 Para combinar en una misma sesión ejercicios de fuerza y recorridos de máquina (remo):
@@ -289,6 +317,12 @@ sealed interface WorkoutPlanActivity {
         override val orderIndex: Int,
         val courseId: String,
     ) : WorkoutPlanActivity
+
+    data class HiitIntervalActivity(
+        override val activityId: String,
+        override val orderIndex: Int,
+        val hiitPlan: HiitIntervalPlan,
+    ) : WorkoutPlanActivity
 }
 
 data class SavedWorkoutPlan(
@@ -301,6 +335,66 @@ data class SavedWorkoutPlan(
 ```
 - **Valores rápidos por defecto (`QuickStrengthDefaults`):** `4` series × `12` reps, `90 s` de descanso entre series y `0 s` entre repeticiones/al terminar, peso inicial `null` (editable inline en cualquier momento).
 - **Invariantes para recorridos generados por IA (`AiRowingCourseGenerator`):** Todo `MachineCourse` generado por IA o motor local debe cumplir partición contigua `[0.0 .. totalTargetValue]`, `normalizedIntensity ∈ [0.15 .. 0.95]` y `targetCadenceSpmRange` válido sin huecos entre bloques.
+
+### 3.8 Herramientas Pro de Fuerza (`CHG-0020`, `CHG-0022`)
+```kotlin
+enum class ExerciseNoteScope { EXERCISE_PINNED, ROUTINE_PINNED, SESSION_ONLY }
+
+data class BarbellProfile(val barId: String, val name: String, val weightKg: Double)
+data class PlateInventory(val availablePlatesKg: List<Double>, val defaultBarId: String)
+data class PlateBreakdown(val perSidePlatesKg: List<Double>, val achievedTotalKg: Double, val remainderKg: Double)
+
+data class OverloadSuggestion(val suggestedWeightKg: Double?, val suggestedReps: Int?, val rationale: String)
+```
+- **`PlateCalculatorEngine`:** Algoritmo greedy determinista por lado que calcula `perSidePlatesKg` dado un peso objetivo, `BarbellProfile` y `PlateInventory` en `kg` o `lb`.
+- **`WarmupSetGenerator`:** Genera 3 series `WARMUP` al `50 %` (`× 8`), `70 %` (`× 5`) y `85 %` (`× 3`) del peso objetivo redondeadas al incremento mínimo del inventario.
+- **`ExerciseSwapEngine`:** Dado un `exerciseId` y el catálogo offline, ordena sustitutos por mismo `primaryMuscle` y `EquipmentType` disponible (`SESSION_ONLY` o `PERMANENT_PLAN`).
+- **`ProgressiveOverloadAdvisor`:** Si las últimas series efectivas completadas alcanzan o superan el límite superior de `targetRepRange` con `rpe == null || rpe <= 8.5`, sugiere `+2.5 kg` (o `+1/+2 reps`).
+- **`MuscleVolumeDistribution`:** Pondera series completadas (`setType != WARMUP`) con peso `1.0` en `primaryMuscle` y `0.5` en cada `secondaryMuscles`.
+
+### 3.9 Motor HIIT y Circuitos (`HiitProtocolType`, `HiitIntervalPlan`, `CHG-0020`)
+```kotlin
+enum class HiitProtocolType { TABATA, EMOM, AMRAP, CUSTOM_INTERVALS }
+
+data class HiitIntervalPlan(
+    val hiitId: String,
+    val name: String,
+    val protocol: HiitProtocolType,
+    val warmupSeconds: Int,
+    val workSeconds: Int,
+    val restSeconds: Int,
+    val rounds: Int,
+    val cycles: Int = 1,
+    val restBetweenCyclesSeconds: Int = 0,
+    val cooldownSeconds: Int = 0,
+    val roundLabels: List<String> = emptyList(),
+)
+```
+
+### 3.10 Audio Coach Manos-Libres (`AudioCueEvent`, `AudioCoachPreferences`, `CHG-0025`)
+```kotlin
+enum class AudioCueType { COUNTDOWN_3_2_1, WORK_START, REST_START, BLOCK_CHANGE_5S, REST_FINISHED, SESSION_COMPLETE }
+
+enum class AudioCoachVoicePersona { FEMALE, MALE, HUMANOID_ROBOT, GENDER_NEUTRAL }
+
+data class VoicePersonaAcousticProfile(
+    val pitch: Float,
+    val speechRate: Float,
+    val chimeBaseFrequencyHz: Double,
+    val roboticHarmonics: Boolean = false,
+)
+
+data class AudioCoachPreferences(
+    val enableBeeps: Boolean = true,
+    val enableVoiceTts: Boolean = true,
+    val enableHaptics: Boolean = true,
+    val duckMusic: Boolean = true, // AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+    val voicePersona: AudioCoachVoicePersona = AudioCoachVoicePersona.FEMALE,
+    val energeticTone: Boolean = true,
+)
+```
+- **`StrengthRestCueEngine`:** Emite `COUNTDOWN_3_2_1` (`"Tres"`, `"Dos"`, `"Uno"`) cuando `remainingSeconds ∈ {3, 2, 1}` y al finalizar el descanso emite `REST_FINISHED` con frases motivacionales cortas y animadas en español (sin `"Hit me!"`), diferenciando `BETWEEN_SETS` y `BETWEEN_EXERCISES`.
+- **Perfiles acústicos joviales (`energetic = true`):** `FEMALE` (`pitch = 1.18`, `rate = 1.12`), `MALE` (`pitch = 0.88`, `rate = 1.10`), `HUMANOID_ROBOT` (`pitch = 0.72`, `rate = 1.04`, armónicos robóticos), `GENDER_NEUTRAL` (`pitch = 1.03`, `rate = 1.12`).
 
 ---
 
