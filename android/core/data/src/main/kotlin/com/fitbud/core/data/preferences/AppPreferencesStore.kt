@@ -21,6 +21,12 @@ import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
 
+enum class HudDensityMode {
+    IMMERSIVE,
+    STANDARD,
+    PRO,
+}
+
 data class PersistedUserPrefs(
     val weightUnit: String = "KG",
     val autoPauseEnabled: Boolean = true,
@@ -31,6 +37,7 @@ data class PersistedUserPrefs(
     val audioCoach: AudioCoachPreferences = AudioCoachPreferences(),
     val plateInventory: PlateInventory = PlateInventory(PlateCalculatorEngine.DEFAULT_METRIC_PLATES),
     val pinnedExerciseNotes: Map<String, String> = emptyMap(),
+    val hudDensityMode: HudDensityMode = HudDensityMode.STANDARD,
 )
 
 @Serializable
@@ -78,7 +85,12 @@ class AppPreferencesStore
                 audioCoach = decodeAudioCoachPrefs(prefs.getString(KEY_AUDIO_COACH_JSON, null)),
                 plateInventory = decodePlateInventory(prefs.getString(KEY_PLATE_INVENTORY_JSON, null)),
                 pinnedExerciseNotes = decodePinnedNotes(prefs.getString(KEY_PINNED_NOTES_JSON, null)),
+                hudDensityMode = decodeHudDensity(prefs.getString(KEY_HUD_DENSITY_MODE, null)),
             )
+
+        fun saveHudDensityMode(mode: HudDensityMode) {
+            prefs.edit().putString(KEY_HUD_DENSITY_MODE, mode.name).apply()
+        }
 
         fun saveAudioCoachPreferences(audioCoach: AudioCoachPreferences) {
             prefs.edit().putString(KEY_AUDIO_COACH_JSON, audioCoach.encodePrefsJson()).apply()
@@ -138,67 +150,6 @@ class AppPreferencesStore
             prefs.edit().putLong(KEY_LAST_FLUSH_UTC, System.currentTimeMillis()).commit()
         }
 
-        private fun MachineCourse.toDto(): MachineCourseDto {
-            val theme = (mediaSource as? SceneryMediaSource.Procedural2D)?.theme ?: SceneryTheme.ALPINE_LAKE
-            return MachineCourseDto(
-                courseId = courseId,
-                title = title,
-                description = description,
-                progressionType = progressionType.name,
-                totalTargetValue = totalTargetValue,
-                difficulty = difficulty.name,
-                sceneryTheme = theme.name,
-                blocks =
-                    blocks.map { block ->
-                        CourseBlockDto(
-                            blockIndex = block.blockIndex,
-                            label = block.label,
-                            startOffset = block.startOffset,
-                            endOffset = block.endOffset,
-                            normalizedIntensity = block.normalizedIntensity,
-                            minCadence = block.targetCadenceSpmRange?.start,
-                            maxCadence = block.targetCadenceSpmRange?.endInclusive,
-                            cueText = block.cueText,
-                        )
-                    },
-            )
-        }
-
-        private fun MachineCourseDto.toDomainOrNull(): MachineCourse? =
-            runCatching {
-                val pType = CourseProgressionType.valueOf(progressionType)
-                val diff = CourseDifficulty.valueOf(difficulty)
-                val theme = SceneryTheme.valueOf(sceneryTheme)
-                MachineCourse(
-                    courseId = courseId,
-                    title = title,
-                    description = description,
-                    modality = WorkoutModality.ROWING,
-                    progressionType = pType,
-                    totalTargetValue = totalTargetValue,
-                    difficulty = diff,
-                    mediaSource = SceneryMediaSource.Procedural2D(theme),
-                    blocks =
-                        blocks.map { b ->
-                            val cadenceRange =
-                                if (b.minCadence != null && b.maxCadence != null) {
-                                    b.minCadence..b.maxCadence
-                                } else {
-                                    null
-                                }
-                            CourseBlock(
-                                blockIndex = b.blockIndex,
-                                label = b.label,
-                                startOffset = b.startOffset,
-                                endOffset = b.endOffset,
-                                normalizedIntensity = b.normalizedIntensity,
-                                targetCadenceSpmRange = cadenceRange,
-                                cueText = b.cueText,
-                            )
-                        },
-                )
-            }.getOrNull()
-
         companion object {
             private const val PREFS_NAME = "fitbud_user_prefs"
             private const val KEY_WEIGHT_UNIT = "weight_unit"
@@ -211,6 +162,73 @@ class AppPreferencesStore
             private const val KEY_AUDIO_COACH_JSON = "audio_coach_prefs_json"
             private const val KEY_PLATE_INVENTORY_JSON = "plate_inventory_json"
             private const val KEY_PINNED_NOTES_JSON = "pinned_exercise_notes_json"
+            private const val KEY_HUD_DENSITY_MODE = "hud_density_mode"
             private const val KEY_LAST_FLUSH_UTC = "last_flush_utc_millis"
         }
     }
+
+private fun decodeHudDensity(raw: String?): HudDensityMode =
+    raw
+        ?.let { name -> runCatching { HudDensityMode.valueOf(name) }.getOrNull() }
+        ?: HudDensityMode.STANDARD
+
+private fun MachineCourse.toDto(): MachineCourseDto {
+    val theme = (mediaSource as? SceneryMediaSource.Procedural2D)?.theme ?: SceneryTheme.ALPINE_LAKE
+    return MachineCourseDto(
+        courseId = courseId,
+        title = title,
+        description = description,
+        progressionType = progressionType.name,
+        totalTargetValue = totalTargetValue,
+        difficulty = difficulty.name,
+        sceneryTheme = theme.name,
+        blocks =
+            blocks.map { block ->
+                CourseBlockDto(
+                    blockIndex = block.blockIndex,
+                    label = block.label,
+                    startOffset = block.startOffset,
+                    endOffset = block.endOffset,
+                    normalizedIntensity = block.normalizedIntensity,
+                    minCadence = block.targetCadenceSpmRange?.start,
+                    maxCadence = block.targetCadenceSpmRange?.endInclusive,
+                    cueText = block.cueText,
+                )
+            },
+    )
+}
+
+private fun MachineCourseDto.toDomainOrNull(): MachineCourse? =
+    runCatching {
+        val pType = CourseProgressionType.valueOf(progressionType)
+        val diff = CourseDifficulty.valueOf(difficulty)
+        val theme = SceneryTheme.valueOf(sceneryTheme)
+        MachineCourse(
+            courseId = courseId,
+            title = title,
+            description = description,
+            modality = WorkoutModality.ROWING,
+            progressionType = pType,
+            totalTargetValue = totalTargetValue,
+            difficulty = diff,
+            mediaSource = SceneryMediaSource.Procedural2D(theme),
+            blocks =
+                blocks.map { b ->
+                    val cadenceRange =
+                        if (b.minCadence != null && b.maxCadence != null) {
+                            b.minCadence..b.maxCadence
+                        } else {
+                            null
+                        }
+                    CourseBlock(
+                        blockIndex = b.blockIndex,
+                        label = b.label,
+                        startOffset = b.startOffset,
+                        endOffset = b.endOffset,
+                        normalizedIntensity = b.normalizedIntensity,
+                        targetCadenceSpmRange = cadenceRange,
+                        cueText = b.cueText,
+                    )
+                },
+        )
+    }.getOrNull()

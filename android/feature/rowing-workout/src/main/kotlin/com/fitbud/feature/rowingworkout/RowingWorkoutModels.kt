@@ -7,6 +7,10 @@ import com.fitbud.core.domain.model.DeviceCategory
 import com.fitbud.core.domain.model.HeartRateZone
 import com.fitbud.core.domain.model.SegmentTrigger
 import com.fitbud.core.domain.model.SessionState
+import com.fitbud.core.domain.rowing.GhostPacerConfig
+import com.fitbud.core.domain.rowing.GhostPacerState
+import com.fitbud.core.domain.rowing.RowingFtpEngine
+import com.fitbud.core.domain.rowing.RowingPowerZone
 
 enum class RowingCourseFilter {
     ALL,
@@ -58,4 +62,8 @@ data class RowingWorkoutUiState(
     val wearableReconnecting: Boolean = false,
     val splits: List<RowingSplit> = emptyList(),
     val scenerySpeedFactor: Double = 0.0,
+    val ghostPacerConfig: GhostPacerConfig = GhostPacerConfig(),
+    val ghostPacerState: GhostPacerState? = null,
+    val ftpWatts: Double = RowingFtpEngine.DEFAULT_FTP_WATTS,
+    val powerZone: RowingPowerZone? = null,
 )

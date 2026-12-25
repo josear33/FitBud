@@ -54,6 +54,7 @@ class FilamentWorldController(
     private val horizonAndSky = HorizonAndSkyController(context, engine, scene, materialLoader)
     private val propPool = InstancedPropPool(context, engine, scene, materialLoader)
     private val aerialAndMotes = DynamicParticlesAndAerialController(engine, scene, materialLoader)
+    private val dynamicSkyMood = DynamicSkyMoodController()
 
     private val terrainEntities = IntArray(NUM_CHUNKS)
     private val terrainBuffers = arrayOfNulls<GpuMeshBuffers>(NUM_CHUNKS)
@@ -91,6 +92,9 @@ class FilamentWorldController(
         )
 
     private val matrixScratch = FloatArray(16)
+    private val ghostMatrix = FloatArray(16)
+    private var ghostEntity: Int = 0
+    private var lastGhostDeltaMeters: Float? = null
     private var lastFrameNanos: Long = 0L
     private var currentBiome: Rowing3DBiome? = null
     private var currentEnvironment: Environment? = null
@@ -118,6 +122,28 @@ class FilamentWorldController(
         deltaPitchRad: Float,
     ) {
         physics.adjustLook(deltaYawRad, deltaPitchRad)
+    }
+
+    fun setWorkoutSkyPhase(phase: WorkoutSkyPhase) {
+        dynamicSkyMood.setTargetPhase(phase)
+    }
+
+    /**
+     * Updates the virtual Ghost Pacer lane transform reusing a preallocated 16-float matrix
+     * so zero GC allocations occur per frame (`TASK-0004` / `PLAN-0002`).
+     */
+    fun updateGhostPacer(deltaMeters: Float?) {
+        lastGhostDeltaMeters = deltaMeters
+        if (ghostEntity == 0 || deltaMeters == null) return
+        val clampedZ = (deltaMeters.coerceIn(-40f, 40f))
+        val ghostZ = physics.camZ + clampedZ
+        val laneX = riverCenterX(ghostZ) + GHOST_LANE_OFFSET_X
+        fillTranslationMatrix(ghostMatrix, laneX, GHOST_WATER_OFFSET_Y, ghostZ)
+        val tm = engine.transformManager
+        val inst = tm.getInstance(ghostEntity)
+        if (inst != 0) {
+            tm.setTransform(inst, ghostMatrix)
+        }
     }
 
     fun onFrame(
@@ -152,10 +178,18 @@ class FilamentWorldController(
 
         recycleChunksAroundCamera()
         updateWaterTransform()
+        dynamicSkyMood.step(dt)
         horizonAndSky.update(physics)
+        horizonAndSky.applyDynamicSkyMood(dynamicSkyMood)
+        waterMaterial?.let { mat ->
+            if (waterCompiledMat != null) {
+                dynamicSkyMood.applyToWaterMaterial(mat)
+            }
+        }
         updateCompiledTerrainTime()
         propPool.updateBuoys(physics.elapsedSec)
         aerialAndMotes.update(physics)
+        updateGhostPacer(lastGhostDeltaMeters)
         planarReflection.renderReflection(deps.renderer, waterEntity, physics, fovDeg, aspect)
     }
 
@@ -479,5 +513,10 @@ class FilamentWorldController(
         out[12] = tx
         out[13] = ty
         out[14] = tz
+    }
+
+    private companion object {
+        const val GHOST_LANE_OFFSET_X = 3.2f
+        const val GHOST_WATER_OFFSET_Y = 0.25f
     }
 }

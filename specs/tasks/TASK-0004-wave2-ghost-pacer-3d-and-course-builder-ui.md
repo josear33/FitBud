@@ -3,7 +3,7 @@
 - **ID:** `TASK-0004`
 - **Spec origen:** [`SPEC-0002`](../features/rowing-workout/SPEC-0002-rowing-workout.md), [`UI-0004`](../ui/UI-0004-rowing-3d-hud-volt-obsidian.md), [`UI-0005`](../ui/UI-0005-filament-sceneview-3d-engine.md)
 - **Plan origen:** [`PLAN-0002`](../plans/PLAN-0002-wave2-ghost-pacer-ftp-course-builder-and-hrm.md)
-- **Estado:** `Todo`
+- **Estado:** `Done`
 
 ---
 
@@ -30,10 +30,10 @@ Renderizar el bote fantasma en carril paralelo dentro de `FilamentWorldControlle
 
 ## 3. Criterios de terminado (Definition of Done)
 
-- [ ] `Rowing3DHud` mantiene presupuesto `<= 22 %` (*portrait*) / `<= 26 %` (*landscape*) sin bloquear *drag-to-look*.
-- [ ] `FilamentWorldController` posiciona al bote fantasma reutilizando buffers preasignados (0 GC).
-- [ ] `CourseBuilder` persiste recorridos validados en `AppPreferencesStore`.
-- [ ] `Rowing3DEngineTest` y Quality Gates pasando al 100 %.
+- [x] `Rowing3DHud` mantiene presupuesto `<= 22 %` (*portrait*) / `<= 26 %` (*landscape*) sin bloquear *drag-to-look*.
+- [x] `FilamentWorldController` posiciona al bote fantasma reutilizando buffers preasignados (0 GC).
+- [x] `CourseBuilder` persiste recorridos validados en `AppPreferencesStore`.
+- [x] `Rowing3DEngineTest` y Quality Gates pasando al 100 %.
 
 ---
 

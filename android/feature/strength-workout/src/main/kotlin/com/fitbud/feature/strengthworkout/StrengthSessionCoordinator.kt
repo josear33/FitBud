@@ -557,78 +557,61 @@ class StrengthSessionCoordinator(
         mutableState.update { it.copy(restTimerState = RestTimerReducer.skip()) }
     }
 
+    fun deleteSet(
+        entryId: String,
+        setId: String,
+    ): StrengthSetLog? {
+        var removed: StrengthSetLog? = null
+        mutableState.update { current ->
+            val (entries, found) = removeSetFromEntries(current.entries, entryId, setId)
+            removed = found
+            recomputeSessionTotals(current.copy(entries = entries), bodyWeightKg)
+        }
+        return removed
+    }
+
+    fun restoreSet(
+        entryId: String,
+        set: StrengthSetLog,
+    ) = mutableState.update { current ->
+        recomputeSessionTotals(
+            current.copy(entries = restoreSetInEntries(current.entries, entryId, set)),
+            bodyWeightKg,
+        )
+    }
+
+    fun toggleSupersetWithNext(entryId: String) =
+        mutableState.update { current -> current.copy(entries = toggleSupersetLink(current.entries, entryId)) }
+
+    fun completeNextPendingSet(completedAtUtcMillis: Long = System.currentTimeMillis()): Boolean {
+        val target =
+            mutableState.value.entries
+                .asSequence()
+                .mapNotNull { e -> e.sets.firstOrNull { !it.isCompleted }?.let { e.entryId to it.setId } }
+                .firstOrNull()
+        target?.let { (entryId, setId) -> toggleSetCompleted(entryId, setId, completedAtUtcMillis) }
+        return target != null
+    }
+
     fun onWearHeartRate(
         bpm: Int?,
         maxHeartRateBpm: Int = DEFAULT_MAX_HR_BPM,
-    ) {
-        mutableState.update { current ->
-            val zone = bpm?.let { HeartRateZoneCalculator.zoneForHeartRate(it, maxHeartRateBpm) }
-            current.copy(
-                liveHeartRateBpm = bpm,
-                liveHeartRateZone = zone,
-            )
-        }
+    ) = mutableState.update { current ->
+        current.copy(
+            liveHeartRateBpm = bpm,
+            liveHeartRateZone = bpm?.let { HeartRateZoneCalculator.zoneForHeartRate(it, maxHeartRateBpm) },
+        )
     }
 
-    fun finishWorkout() {
-        mutableState.update { current ->
-            val diffPrompt =
-                current.activeRoutine?.let { routine ->
-                    RoutineDiffDetector.detectDiff(routine, current.entries).shouldPromptUpdate
-                } ?: false
-            current.copy(
-                pendingRoutineUpdatePrompt = diffPrompt,
-                sessionFinished = true,
-                restTimerState = RestTimerState.Idle,
-            )
-        }
-    }
+    fun finishWorkout() = mutableState.update(::markWorkoutFinished)
 
-    fun cancelWorkout() {
-        mutableState.update { current ->
-            current.copy(
-                sessionId = null,
-                customSessionTitle = null,
-                activeRoutine = null,
-                entries = emptyList(),
-                restBetweenRepsByEntryId = emptyMap(),
-                totalVolumeKg = 0.0,
-                completedSetCount = 0,
-                totalRepsCount = 0,
-                restTimerState = RestTimerState.Idle,
-                pendingRoutineUpdatePrompt = false,
-                sessionFinished = true,
-            )
-        }
-    }
+    fun cancelWorkout() = mutableState.update(::resetCancelledWorkout)
 
     fun computeExerciseThreeMonthStats(
         exerciseId: String,
         allSets: List<StrengthSetLogEntity>,
         nowUtcMillis: Long,
-    ): ExerciseThreeMonthStats {
-        val cutoffMillis = nowUtcMillis - THREE_MONTHS_MILLIS
-        val filtered =
-            allSets.filter { row ->
-                row.exerciseId == exerciseId &&
-                    row.deletedAtUtcMillis == null &&
-                    row.isCompleted &&
-                    (row.completedAtUtcMillis ?: row.updatedAtUtcMillis) >= cutoffMillis
-            }
-        val workingSets = filtered.filter { it.setType != StrengthSetType.WARMUP.name }
-        val totalVolume =
-            workingSets.sumOf { row -> (row.weightKg ?: 0.0) * (row.reps ?: 0).coerceAtLeast(0) }
-        val totalReps = filtered.sumOf { (it.reps ?: 0).coerceAtLeast(0) }
-        val sessionCount = filtered.map { it.sessionId }.toSet().size
-        val bestWeight = workingSets.mapNotNull { it.weightKg }.maxOrNull()
-        return ExerciseThreeMonthStats(
-            totalVolumeKg = totalVolume,
-            totalReps = totalReps,
-            completedSets = filtered.size,
-            sessionCount = sessionCount,
-            bestWeightKg = bestWeight,
-        )
-    }
+    ): ExerciseThreeMonthStats = computeThreeMonthStats(exerciseId, allSets, nowUtcMillis - THREE_MONTHS_MILLIS)
 
     companion object {
         private const val DEFAULT_MAX_HR_BPM = 190
@@ -751,4 +734,104 @@ private fun startRestForCompletedEntry(
         setRest > 0 -> RestTimerReducer.start(entry.exerciseId, setRest, RestTimerKind.BETWEEN_SETS)
         else -> current.restTimerState
     }
+}
+
+private const val SUPERSET_ID_PREFIX_LEN = 8
+
+private fun removeSetFromEntries(
+    entries: List<StrengthExerciseEntry>,
+    entryId: String,
+    setId: String,
+): Pair<List<StrengthExerciseEntry>, StrengthSetLog?> {
+    var removed: StrengthSetLog? = null
+    val updated =
+        entries.map { entry ->
+            if (entry.entryId != entryId) {
+                entry
+            } else {
+                removed = entry.sets.find { it.setId == setId }
+                val kept = entry.sets.filterNot { it.setId == setId }.mapIndexed { idx, s -> s.copy(orderIndex = idx) }
+                entry.copy(sets = kept)
+            }
+        }
+    return updated to removed
+}
+
+private fun restoreSetInEntries(
+    entries: List<StrengthExerciseEntry>,
+    entryId: String,
+    set: StrengthSetLog,
+): List<StrengthExerciseEntry> =
+    entries.map { entry ->
+        if (entry.entryId != entryId) {
+            entry
+        } else {
+            val merged = (entry.sets + set).sortedBy { it.orderIndex }.mapIndexed { idx, s -> s.copy(orderIndex = idx) }
+            entry.copy(sets = merged)
+        }
+    }
+
+private fun toggleSupersetLink(
+    entries: List<StrengthExerciseEntry>,
+    entryId: String,
+): List<StrengthExerciseEntry> {
+    val idx = entries.indexOfFirst { it.entryId == entryId }
+    if (idx < 0 || idx >= entries.lastIndex) return entries
+    val first = entries[idx]
+    val second = entries[idx + 1]
+    val linked = first.supersetGroupId != null && first.supersetGroupId == second.supersetGroupId
+    val nextGroup = if (linked) null else (first.supersetGroupId ?: "ss_${first.entryId.take(SUPERSET_ID_PREFIX_LEN)}")
+    return entries.toMutableList().apply {
+        this[idx] = first.copy(supersetGroupId = nextGroup)
+        this[idx + 1] = second.copy(supersetGroupId = nextGroup)
+    }
+}
+
+private fun markWorkoutFinished(current: StrengthWorkoutUiState): StrengthWorkoutUiState {
+    val diffPrompt =
+        current.activeRoutine?.let { routine ->
+            RoutineDiffDetector.detectDiff(routine, current.entries).shouldPromptUpdate
+        } ?: false
+    return current.copy(
+        pendingRoutineUpdatePrompt = diffPrompt,
+        sessionFinished = true,
+        restTimerState = RestTimerState.Idle,
+    )
+}
+
+private fun resetCancelledWorkout(current: StrengthWorkoutUiState): StrengthWorkoutUiState =
+    current.copy(
+        sessionId = null,
+        customSessionTitle = null,
+        activeRoutine = null,
+        entries = emptyList(),
+        restBetweenRepsByEntryId = emptyMap(),
+        totalVolumeKg = 0.0,
+        completedSetCount = 0,
+        totalRepsCount = 0,
+        restTimerState = RestTimerState.Idle,
+        pendingRoutineUpdatePrompt = false,
+        sessionFinished = true,
+    )
+
+private fun computeThreeMonthStats(
+    exerciseId: String,
+    allSets: List<StrengthSetLogEntity>,
+    cutoffMillis: Long,
+): ExerciseThreeMonthStats {
+    val filtered =
+        allSets.filter { row ->
+            row.exerciseId == exerciseId &&
+                row.deletedAtUtcMillis == null &&
+                row.isCompleted &&
+                (row.completedAtUtcMillis ?: row.updatedAtUtcMillis) >= cutoffMillis
+        }
+    val workingSets = filtered.filter { it.setType != StrengthSetType.WARMUP.name }
+    return ExerciseThreeMonthStats(
+        totalVolumeKg = workingSets.sumOf { row -> (row.weightKg ?: 0.0) * (row.reps ?: 0).coerceAtLeast(0) },
+        totalReps = filtered.sumOf { (it.reps ?: 0).coerceAtLeast(0) },
+        completedSets = filtered.size,
+        sessionCount = filtered.map { it.sessionId }.toSet().size,
+        bestWeightKg = workingSets.mapNotNull { it.weightKg }.maxOrNull(),
+    )
 }

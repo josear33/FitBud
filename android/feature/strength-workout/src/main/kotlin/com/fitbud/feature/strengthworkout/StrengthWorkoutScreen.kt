@@ -6,6 +6,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,10 +24,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -41,24 +42,33 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.fitbud.core.data.db.StrengthSetLogEntity
 import com.fitbud.core.domain.model.MeasurementUnitSystem
 import com.fitbud.core.domain.model.UnitConverters
 import com.fitbud.core.domain.programs.QuickStrengthDefaults
+import com.fitbud.core.domain.qol.SupersetEntryRef
+import com.fitbud.core.domain.qol.SupersetFocusEngine
 import com.fitbud.core.domain.strength.EquipmentType
 import com.fitbud.core.domain.strength.ExerciseDefinition
 import com.fitbud.core.domain.strength.MuscleGroup
+import com.fitbud.core.domain.strength.PlateauEvaluation
+import com.fitbud.core.domain.strength.PlateauStatus
+import com.fitbud.core.domain.strength.ProgressiveOverloadAdvisor
 import com.fitbud.core.domain.strength.RestTimerState
 import com.fitbud.core.domain.strength.StrengthExerciseEntry
 import com.fitbud.core.domain.strength.StrengthSetLog
@@ -67,15 +77,19 @@ import com.fitbud.core.ui.components.CancelWorkoutDialog
 import com.fitbud.core.ui.components.CompactKeypadCallbacks
 import com.fitbud.core.ui.components.CompactKeypadState
 import com.fitbud.core.ui.components.CompactWorkoutKeypad
+import com.fitbud.core.ui.components.FitBudHapticEvent
 import com.fitbud.core.ui.components.FitBudTopBar
 import com.fitbud.core.ui.components.HeartRateZonePill
 import com.fitbud.core.ui.components.PlateCalculatorDialog
 import com.fitbud.core.ui.components.PlateDialogInput
 import com.fitbud.core.ui.components.formatDurationSeconds
+import com.fitbud.core.ui.components.performFitBudHaptic
 import com.fitbud.core.ui.theme.FitBudColors
 import com.fitbud.core.ui.theme.FitBudDimens
 import com.fitbud.core.ui.theme.tabular
+import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlin.math.round
 import kotlin.math.roundToInt
 
 @Composable
@@ -96,6 +110,10 @@ fun StrengthWorkoutScreen(
     onDismissRoutinePrompt: (updateRoutine: Boolean) -> Unit = {},
     proCallbacks: StrengthProCallbacks = StrengthProCallbacks(),
     modifier: Modifier = Modifier,
+    onDeleteSet: (entryId: String, setId: String) -> StrengthSetLog? = { _, _ -> null },
+    onRestoreSet: (entryId: String, set: StrengthSetLog) -> Unit = { _, _ -> },
+    onToggleSuperset: (entryId: String) -> Unit = {},
+    recentSetsByExerciseId: Map<String, List<StrengthSetLogEntity>> = emptyMap(),
 ) {
     val exerciseNames = state.catalog.associate { it.exerciseId to it.name }
     val exercisesById = state.catalog.associateBy { it.exerciseId }
@@ -104,6 +122,8 @@ fun StrengthWorkoutScreen(
     var swapTarget by remember { mutableStateOf<StrengthExerciseEntry?>(null) }
     var notesTarget by remember { mutableStateOf<StrengthExerciseEntry?>(null) }
     var keypadTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var historyTargetId by remember { mutableStateOf<String?>(null) }
+    var undoDeletedSet by remember { mutableStateOf<Pair<String, StrengthSetLog>?>(null) }
 
     Box(
         modifier =
@@ -146,7 +166,32 @@ fun StrengthWorkoutScreen(
                 onOpenSwap = { entry -> swapTarget = entry },
                 onOpenNotes = { entry -> notesTarget = entry },
                 onOpenKeypad = { entryId, setId -> keypadTarget = entryId to setId },
+                onDeleteSet = { entryId, setId ->
+                    onDeleteSet(entryId, setId)?.let { removed -> undoDeletedSet = entryId to removed }
+                },
+                onToggleSuperset = onToggleSuperset,
+                onOpenQuickHistory = { exerciseId -> historyTargetId = exerciseId },
                 modifier = Modifier.weight(1f),
+            )
+        }
+
+        undoDeletedSet?.let { (entryId, removedSet) ->
+            DeletedSetUndoBanner(
+                onUndo = {
+                    onRestoreSet(entryId, removedSet)
+                    undoDeletedSet = null
+                },
+                onDismiss = { undoDeletedSet = null },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+
+        historyTargetId?.let { exId ->
+            QuickExerciseHistoryDialog(
+                exerciseName = exerciseNames[exId] ?: exId,
+                recentSets = recentSetsByExerciseId[exId].orEmpty(),
+                unitSystem = unitSystem,
+                onDismiss = { historyTargetId = null },
             )
         }
 
@@ -266,13 +311,20 @@ private fun StrengthEntriesLazyList(
     onOpenSwap: (StrengthExerciseEntry) -> Unit = {},
     onOpenNotes: (StrengthExerciseEntry) -> Unit = {},
     onOpenKeypad: (entryId: String, setId: String) -> Unit = { _, _ -> },
+    onDeleteSet: (entryId: String, setId: String) -> Unit = { _, _ -> },
+    onToggleSuperset: (entryId: String) -> Unit = {},
+    onOpenQuickHistory: (exerciseId: String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
     LazyColumn(
+        state = listState,
         modifier = modifier.padding(horizontal = FitBudDimens.SpaceLg),
         verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceMd),
     ) {
-        items(state.entries, key = { it.entryId }) { entry ->
+        itemsIndexed(state.entries, key = { _, entry -> entry.entryId }) { index, entry ->
             StrengthExerciseCard(
                 entry = entry,
                 exerciseName = exerciseNames[entry.exerciseId] ?: entry.exerciseId,
@@ -281,7 +333,28 @@ private fun StrengthEntriesLazyList(
                 previousSets = state.previousByExerciseId[entry.exerciseId].orEmpty(),
                 restBetweenRepsSec = state.restBetweenRepsByEntryId[entry.entryId] ?: 0,
                 pinnedNote = proCallbacks.pinnedNotesByExerciseId[entry.exerciseId],
-                onToggleSet = { setId -> onToggleSetCompleted(entry.entryId, setId) },
+                plateauEvaluation = state.plateauByExerciseId[entry.exerciseId],
+                canLinkSuperset = index < state.entries.lastIndex,
+                onToggleSet = { setId ->
+                    performFitBudHaptic(haptics, FitBudHapticEvent.SET_COMPLETED)
+                    onToggleSetCompleted(entry.entryId, setId)
+                    val refs =
+                        state.entries.map { e ->
+                            SupersetEntryRef(
+                                entryId = e.entryId,
+                                supersetGroupId = e.supersetGroupId,
+                                hasPendingSets = e.sets.any { !it.isCompleted && it.setId != setId },
+                            )
+                        }
+                    SupersetFocusEngine.nextPendingEntryIndex(refs, index)?.let { nextIdx ->
+                        if (entry.supersetGroupId != null && nextIdx != index) {
+                            scope.launch { listState.animateScrollToItem(nextIdx) }
+                        }
+                    }
+                },
+                onDeleteSet = { setId -> onDeleteSet(entry.entryId, setId) },
+                onToggleSuperset = { onToggleSuperset(entry.entryId) },
+                onOpenQuickHistory = { onOpenQuickHistory(entry.exerciseId) },
                 onUpdateSetWeightAndReps = { setId, wKg, reps ->
                     onUpdateSetWeightAndReps(entry.entryId, setId, wKg, reps)
                 },
@@ -303,6 +376,14 @@ private fun StrengthEntriesLazyList(
                 onOpenKeypad = {
                     val targetSet = entry.sets.firstOrNull { !it.isCompleted } ?: entry.sets.firstOrNull()
                     if (targetSet != null) onOpenKeypad(entry.entryId, targetSet.setId)
+                },
+                onOpenSetKeypad = { setId -> onOpenKeypad(entry.entryId, setId) },
+                onApplyDeload = {
+                    entry.sets.filter { !it.isCompleted }.forEach { set ->
+                        val baseKg = set.weightKg ?: return@forEach
+                        val reduced = (round((baseKg * 0.90) / 2.5) * 2.5).coerceAtLeast(2.5)
+                        onUpdateSetWeightAndReps(entry.entryId, set.setId, reduced, set.reps)
+                    }
                 },
             )
         }
@@ -434,7 +515,12 @@ private fun StrengthExerciseCard(
     previousSets: List<PreviousSetRecord> = emptyList(),
     restBetweenRepsSec: Int = 0,
     pinnedNote: String? = null,
+    plateauEvaluation: PlateauEvaluation? = null,
+    canLinkSuperset: Boolean = false,
     onToggleSet: (String) -> Unit = {},
+    onDeleteSet: (String) -> Unit = {},
+    onToggleSuperset: () -> Unit = {},
+    onOpenQuickHistory: () -> Unit = {},
     onUpdateSetWeightAndReps: (setId: String, weightKg: Double?, reps: Int?) -> Unit = { _, _, _ -> },
     onCycleSetType: (String) -> Unit = {},
     onAddSet: () -> Unit = {},
@@ -443,6 +529,8 @@ private fun StrengthExerciseCard(
     onOpenSwap: () -> Unit = {},
     onOpenNotes: () -> Unit = {},
     onOpenKeypad: () -> Unit = {},
+    onOpenSetKeypad: (String) -> Unit = {},
+    onApplyDeload: () -> Unit = {},
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -464,7 +552,22 @@ private fun StrengthExerciseCard(
                 modifier = Modifier.weight(1f).padding(FitBudDimens.SpaceMd),
                 verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
             ) {
-                ExerciseCardHeader(exerciseName, entry.restTimerSeconds, restBetweenRepsSec)
+                ExerciseCardHeader(
+                    exerciseName = exerciseName,
+                    restTimerSeconds = entry.restTimerSeconds,
+                    restBetweenRepsSec = restBetweenRepsSec,
+                    onTitleClick = onOpenQuickHistory,
+                    canLinkSuperset = canLinkSuperset,
+                    isSuperset = entry.supersetGroupId != null,
+                    onToggleSuperset = onToggleSuperset,
+                )
+                plateauEvaluation?.takeIf { it.status != PlateauStatus.PROGRESSING }?.let { eval ->
+                    PlateauStatusBadge(
+                        evaluation = eval,
+                        onSwapClick = onOpenSwap,
+                        onDeloadClick = onApplyDeload,
+                    )
+                }
                 ExerciseProActionRow(
                     exercise = exerciseDef,
                     hasPinnedOrSessionNote = !entry.notes.isNullOrBlank() || !pinnedNote.isNullOrBlank(),
@@ -492,8 +595,10 @@ private fun StrengthExerciseCard(
                         unitSystem = unitSystem,
                         previous = previousSets.getOrNull(idx),
                         onToggleCompleted = { onToggleSet(set.setId) },
+                        onDelete = { onDeleteSet(set.setId) },
                         onCycleType = { onCycleSetType(set.setId) },
                         onUpdateValues = { wKg, reps -> onUpdateSetWeightAndReps(set.setId, wKg, reps) },
+                        onOpenKeypad = { onOpenSetKeypad(set.setId) },
                     )
                 }
                 TextButton(
@@ -512,6 +617,10 @@ private fun ExerciseCardHeader(
     exerciseName: String,
     restTimerSeconds: Int?,
     restBetweenRepsSec: Int,
+    onTitleClick: () -> Unit = {},
+    canLinkSuperset: Boolean = false,
+    isSuperset: Boolean = false,
+    onToggleSuperset: () -> Unit = {},
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -522,8 +631,17 @@ private fun ExerciseCardHeader(
             text = exerciseName,
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).clickable(onClick = onTitleClick),
         )
+        if (canLinkSuperset) {
+            TextButton(onClick = onToggleSuperset) {
+                Text(
+                    text = if (isSuperset) "Quitar SS" else "Superserie",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+            }
+        }
         val restParts =
             buildList {
                 restTimerSeconds?.let { add("Serie ${it}s") }
@@ -537,6 +655,82 @@ private fun ExerciseCardHeader(
             )
         }
     }
+}
+
+@Composable
+private fun DeletedSetUndoBanner(
+    onUndo: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth().padding(FitBudDimens.SpaceMd),
+        shape = RoundedCornerShape(FitBudDimens.CornerMd),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        border = BorderStroke(1.dp, FitBudColors.WarmupAmber),
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = FitBudDimens.SpaceMd, vertical = FitBudDimens.SpaceXs),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Serie eliminada", style = MaterialTheme.typography.bodyMedium)
+            Row {
+                TextButton(onClick = onUndo) {
+                    Text("Deshacer", color = FitBudColors.PrimaryEmerald, fontWeight = FontWeight.Bold)
+                }
+                TextButton(onClick = onDismiss) { Text("OK") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickExerciseHistoryDialog(
+    exerciseName: String,
+    recentSets: List<StrengthSetLogEntity>,
+    unitSystem: MeasurementUnitSystem,
+    onDismiss: () -> Unit,
+) {
+    val sessions =
+        remember(recentSets) {
+            recentSets
+                .filter { it.isCompleted && (it.weightKg ?: 0.0) > 0.0 && (it.reps ?: 0) > 0 }
+                .groupBy { it.sessionId }
+                .values
+                .sortedByDescending { list -> list.maxOfOrNull { it.completedAtUtcMillis ?: 0L } ?: 0L }
+                .take(3)
+        }
+    val unitLabel = UnitConverters.weightUnitLabel(unitSystem)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(FitBudDimens.CornerMd),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        title = { Text("Historial: $exerciseName", color = FitBudColors.PrimaryEmerald) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs)) {
+                if (sessions.isEmpty()) {
+                    Text("Aún no hay sesiones previas para este ejercicio.")
+                } else {
+                    sessions.forEachIndexed { idx, sets ->
+                        val best = sets.maxByOrNull { (it.weightKg ?: 0.0) * (1.0 + (it.reps ?: 0) / 30.0) }
+                        val w =
+                            best?.weightKg
+                                ?.let { formatNumeric(UnitConverters.kgToDisplay(it, unitSystem)) }
+                                ?: "-"
+                        val r = best?.reps ?: 0
+                        val e1rm = best?.let { (it.weightKg ?: 0.0) * (1.0 + r / 30.0) } ?: 0.0
+                        val e1rmDisp = formatNumeric(UnitConverters.kgToDisplay(e1rm, unitSystem))
+                        Text("Sesión ${idx + 1}: mejor $w $unitLabel × $r · 1RM est. $e1rmDisp $unitLabel")
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cerrar") } },
+    )
 }
 
 @Composable
@@ -558,24 +752,59 @@ private fun SetTableHeaderRow(unitLabel: String) {
 }
 
 @Composable
+private fun PlateauStatusBadge(
+    evaluation: PlateauEvaluation,
+    onSwapClick: () -> Unit,
+    onDeloadClick: () -> Unit,
+) {
+    val isDeload = evaluation.status == PlateauStatus.DELOAD_RECOMMENDED
+    val accent = if (isDeload) FitBudColors.WarmupAmber else FitBudColors.SecondaryTeal
+    val label = if (isDeload) "Descarga sugerida · Aplicar -10%" else "Estancado (3 ses.) · Variar ejercicio"
+    Surface(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = FitBudDimens.TouchMin)
+                .clickable { if (isDeload) onDeloadClick() else onSwapClick() },
+        shape = RoundedCornerShape(FitBudDimens.CornerSm),
+        color = accent.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, accent),
+    ) {
+        Box(
+            contentAlignment = Alignment.CenterStart,
+            modifier = Modifier.padding(horizontal = FitBudDimens.SpaceMd, vertical = FitBudDimens.SpaceXs),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = accent,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
+@Composable
 private fun SetTableRow(
     set: StrengthSetLog,
     unitSystem: MeasurementUnitSystem = MeasurementUnitSystem.METRIC,
     previous: PreviousSetRecord? = null,
     onToggleCompleted: () -> Unit = {},
+    onDelete: () -> Unit = {},
     onCycleType: () -> Unit = {},
     onUpdateValues: (weightKg: Double?, reps: Int?) -> Unit = { _, _ -> },
+    onOpenKeypad: () -> Unit = {},
 ) {
+    var dragAccumulatedPx by remember(set.setId) { mutableFloatStateOf(0f) }
     val bgColor =
         if (set.isCompleted) {
             MaterialTheme.colorScheme.primaryContainer
         } else {
             MaterialTheme.colorScheme.surfaceContainerHigh
         }
-    val initialWeightText =
-        set.weightKg?.let { kg -> formatNumeric(UnitConverters.kgToDisplay(kg, unitSystem)) }.orEmpty()
-    var weightText by remember(set.setId, unitSystem) { mutableStateOf(initialWeightText) }
-    var repsText by remember(set.setId) { mutableStateOf(set.reps?.toString().orEmpty()) }
+    val weightText =
+        set.weightKg?.let { kg -> formatNumeric(UnitConverters.kgToDisplay(kg, unitSystem)) } ?: "—"
+    val repsText = set.reps?.toString() ?: "—"
     val prevText =
         previous?.let { rec ->
             val disp = rec.weightKg?.let { formatNumeric(UnitConverters.kgToDisplay(it, unitSystem)) } ?: "-"
@@ -583,59 +812,147 @@ private fun SetTableRow(
         } ?: "--"
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .pointerInput(set.setId) {
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { _, dragAmount -> dragAccumulatedPx += dragAmount },
+                        onDragCancel = { dragAccumulatedPx = 0f },
+                        onDragEnd = {
+                            if (dragAccumulatedPx >= 96f) {
+                                onToggleCompleted()
+                            } else if (dragAccumulatedPx <= -96f) {
+                                onDelete()
+                            }
+                            dragAccumulatedPx = 0f
+                        },
+                    )
+                },
         shape = RoundedCornerShape(FitBudDimens.CornerSm),
         color = bgColor,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (set.isCompleted) {
-                Box(
-                    modifier =
-                        Modifier
-                            .width(FitBudDimens.SupersetBarWidth)
-                            .fillMaxHeight()
-                            .background(MaterialTheme.colorScheme.primary),
-                )
-            }
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
-                modifier = Modifier.weight(1f).padding(horizontal = FitBudDimens.SpaceXs, vertical = 4.dp),
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
             ) {
-                SetTypeBadge(set = set, onCycleType = onCycleType)
-                Text(
-                    text = prevText,
-                    modifier = Modifier.weight(0.9f),
-                    style = MaterialTheme.typography.labelMedium.tabular(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                SetNumericInputsRow(
-                    weightText = weightText,
-                    repsText = repsText,
-                    onWeightChange = { next ->
-                        weightText = next
-                        onUpdateValues(parseDisplayWeight(next, unitSystem), repsText.toIntOrNull())
-                    },
-                    onRepsChange = { next ->
-                        val filtered = next.filter { ch -> ch.isDigit() }
-                        repsText = filtered
-                        onUpdateValues(parseDisplayWeight(weightText, unitSystem), filtered.toIntOrNull())
-                    },
-                    modifier = Modifier.weight(1.85f),
-                )
-                if (set.achievedPrTypes.isNotEmpty()) {
-                    Text(
-                        text = "PR",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold,
+                if (set.isCompleted) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .width(FitBudDimens.SupersetBarWidth)
+                                .fillMaxHeight()
+                                .background(MaterialTheme.colorScheme.primary),
                     )
                 }
-                SetCompletionButton(set = set, onToggleCompleted = onToggleCompleted)
+                Row(
+                    modifier = Modifier.weight(1f).padding(horizontal = FitBudDimens.SpaceXs, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
+                ) {
+                    SetTypeBadge(set = set, onCycleType = onCycleType)
+                    Text(
+                        text = prevText,
+                        modifier = Modifier.weight(0.9f),
+                        style = MaterialTheme.typography.labelMedium.tabular(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    SetNumericInputsRow(
+                        weightText = weightText,
+                        repsText = repsText,
+                        onOpenKeypad = onOpenKeypad,
+                        modifier = Modifier.weight(1.85f),
+                    )
+                    if (set.achievedPrTypes.isNotEmpty()) {
+                        Text(
+                            text = "PR",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    SetCompletionButton(set = set, onToggleCompleted = onToggleCompleted)
+                }
             }
+            if (previous?.weightKg != null && previous.reps != null && !set.isCompleted) {
+                OneTapPreviousSetActionsRow(
+                    previous = previous,
+                    unitSystem = unitSystem,
+                    onApply = onUpdateValues,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OneTapPreviousSetActionsRow(
+    previous: PreviousSetRecord,
+    unitSystem: MeasurementUnitSystem,
+    onApply: (weightKg: Double, reps: Int) -> Unit,
+) {
+    val prevWeightKg = previous.weightKg ?: return
+    val prevReps = previous.reps ?: return
+    val haptics = LocalHapticFeedback.current
+    val stepKg = if (unitSystem == MeasurementUnitSystem.IMPERIAL) 2.26796 else 2.5
+    val overload =
+        ProgressiveOverloadAdvisor.computeOneTapOverload(
+            targetRepRange = prevReps.coerceAtMost(8)..prevReps.coerceAtLeast(8),
+            lastWeightKg = prevWeightKg,
+            lastReps = prevReps,
+            lastRpe = null,
+            weightIncrementKg = stepKg,
+        )
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = FitBudDimens.SpaceSm, vertical = FitBudDimens.SpaceXs),
+        horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm, Alignment.End),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OneTapActionChip(
+            label = "= Igualar",
+            accent = FitBudColors.SecondaryTeal,
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onApply(prevWeightKg, prevReps)
+            },
+        )
+        OneTapActionChip(
+            label = "+ Progresar",
+            accent = FitBudColors.PrimaryEmerald,
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onApply(overload.weightKg, overload.reps)
+            },
+        )
+    }
+}
+
+@Composable
+private fun OneTapActionChip(
+    label: String,
+    accent: androidx.compose.ui.graphics.Color,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.heightIn(min = FitBudDimens.TouchMin).clickable(onClick = onClick),
+        shape = RoundedCornerShape(FitBudDimens.CornerSm),
+        color = accent.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, accent),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(horizontal = FitBudDimens.SpaceMd),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = accent,
+                fontWeight = FontWeight.Bold,
+            )
         }
     }
 }
@@ -644,8 +961,7 @@ private fun SetTableRow(
 private fun SetNumericInputsRow(
     weightText: String,
     repsText: String,
-    onWeightChange: (String) -> Unit,
-    onRepsChange: (String) -> Unit,
+    onOpenKeypad: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -653,35 +969,49 @@ private fun SetNumericInputsRow(
         horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        OutlinedTextField(
-            value = weightText,
-            onValueChange = onWeightChange,
+        TactileNumericCell(
+            text = weightText,
+            contentDescription = "Peso $weightText, abrir teclado deportivo",
+            onClick = onOpenKeypad,
             modifier = Modifier.weight(1f),
-            singleLine = true,
-            placeholder = { Text("—") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            textStyle = MaterialTheme.typography.bodyMedium.tabular(),
         )
-        OutlinedTextField(
-            value = repsText,
-            onValueChange = onRepsChange,
+        TactileNumericCell(
+            text = repsText,
+            contentDescription = "Repeticiones $repsText, abrir teclado deportivo",
+            onClick = onOpenKeypad,
             modifier = Modifier.weight(0.85f),
-            singleLine = true,
-            placeholder = { Text("—") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            textStyle = MaterialTheme.typography.bodyMedium.tabular(),
         )
     }
 }
 
-private fun parseDisplayWeight(
-    rawText: String,
-    unitSystem: MeasurementUnitSystem,
-): Double? =
-    rawText
-        .replace(',', '.')
-        .toDoubleOrNull()
-        ?.let { UnitConverters.displayToKg(it, unitSystem) }
+@Composable
+private fun TactileNumericCell(
+    text: String,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier =
+            modifier
+                .heightIn(min = FitBudDimens.TouchMin)
+                .semantics { this.contentDescription = contentDescription }
+                .clickable(onClick = onClick),
+        shape = RoundedCornerShape(FitBudDimens.CornerSm),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = FitBudDimens.SpaceXs)) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium.tabular(),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
 
 @Composable
 private fun SetTypeBadge(

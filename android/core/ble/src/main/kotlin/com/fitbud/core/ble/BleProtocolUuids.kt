@@ -23,6 +23,9 @@ object BleProtocolUuids {
     val PROFORM_SERVICE: UUID = UUID.fromString("00001533-1412-efde-1523-785feabcd123")
     val PROFORM_WRITE_CHAR: UUID = UUID.fromString("00001534-1412-efde-1523-785feabcd123")
     val PROFORM_NOTIFY_CHAR: UUID = UUID.fromString("00001535-1412-efde-1523-785feabcd123")
+
+    val HEART_RATE_SERVICE: UUID = UUID.fromString("0000180d$SIG_UUID_SUFFIX")
+    val HEART_RATE_MEASUREMENT: UUID = UUID.fromString("00002a37$SIG_UUID_SUFFIX")
 }
 
 internal class LittleEndianReader(

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -18,6 +19,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import com.fitbud.feature.rowingworkout.engine3d.FilamentWorldController
 import com.fitbud.feature.rowingworkout.engine3d.FilamentWorldDeps
+import com.fitbud.feature.rowingworkout.engine3d.WorkoutSkyPhase
 import io.github.sceneview.Scene
 import io.github.sceneview.gesture.CameraGestureDetector
 import io.github.sceneview.rememberCameraNode
@@ -39,6 +41,8 @@ fun Rowing3DViewport(
     speedFactor: Float,
     cadenceSpm: Double,
     modifier: Modifier = Modifier,
+    skyPhase: WorkoutSkyPhase = WorkoutSkyPhase.MAIN_WORK,
+    ghostDeltaMeters: Float? = null,
 ) {
     val context = LocalContext.current
     val engine = rememberEngine()
@@ -69,6 +73,9 @@ fun Rowing3DViewport(
     DisposableEffect(controller) {
         onDispose { controller.destroy() }
     }
+    LaunchedEffect(controller, skyPhase) {
+        controller.setWorkoutSkyPhase(skyPhase)
+    }
 
     RowingSceneSurface(
         deps = deps,
@@ -76,10 +83,12 @@ fun Rowing3DViewport(
         biome = biome,
         speedFactor = speedFactor,
         cadenceSpm = cadenceSpm,
+        ghostDeltaMeters = ghostDeltaMeters,
         modifier = modifier,
     )
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun RowingSceneSurface(
     deps: FilamentWorldDeps,
@@ -87,12 +96,14 @@ private fun RowingSceneSurface(
     biome: Rowing3DBiome,
     speedFactor: Float,
     cadenceSpm: Double,
+    ghostDeltaMeters: Float?,
     modifier: Modifier = Modifier,
 ) {
     val environment = remember(controller, biome) { controller.applyBiome(biome) }
     var viewportAspect by remember { mutableFloatStateOf(16f / 9f) }
     val latestSpeed by rememberUpdatedState(speedFactor)
     val latestCadence by rememberUpdatedState(cadenceSpm)
+    val latestGhostDelta by rememberUpdatedState(ghostDeltaMeters)
 
     Box(
         modifier =
@@ -127,6 +138,7 @@ private fun RowingSceneSurface(
             cameraNode = deps.cameraNode,
             cameraManipulator = null as CameraGestureDetector.CameraManipulator?,
             onFrame = { frameTimeNanos ->
+                controller.updateGhostPacer(latestGhostDelta)
                 controller.onFrame(
                     frameTimeNanos = frameTimeNanos,
                     speedFactor = latestSpeed,

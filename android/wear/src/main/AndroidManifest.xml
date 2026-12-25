@@ -42,6 +42,20 @@
                     android:host="*"
                     android:pathPrefix="/fitbud/v1"
                     android:scheme="wear" />
+                <data
+                    android:host="*"
+                    android:pathPrefix="/fitbud/v2"
+                    android:scheme="wear" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".FitBudQuickTileService"
+            android:exported="true"
+            android:label="FitBud"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
             </intent-filter>
         </service>
     </application>

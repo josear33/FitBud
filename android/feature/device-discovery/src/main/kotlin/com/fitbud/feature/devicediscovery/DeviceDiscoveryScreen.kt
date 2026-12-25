@@ -72,6 +72,8 @@ fun DeviceDiscoveryScreen(
             }
         }
 
+        item { ThreeSensorCockpitCard(state = state) }
+
         item {
             Text(
                 text = "Dispositivos Habituales",
@@ -81,21 +83,7 @@ fun DeviceDiscoveryScreen(
         }
 
         if (state.knownDevices.isEmpty()) {
-            item {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(FitBudDimens.CornerMd),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                ) {
-                    Text(
-                        text = "Aún no hay máquinas o wearables guardados. Escanea y conéctate para recordarlos aquí.",
-                        modifier = Modifier.padding(FitBudDimens.SpaceMd),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            item { EmptyKnownDevicesCard(onScanClick = onToggleScan) }
         } else {
             items(state.knownDevices, key = { "known_${it.deviceKey}" }) { known ->
                 KnownDeviceRowCard(
@@ -120,6 +108,102 @@ fun DeviceDiscoveryScreen(
                 onConnect = { onConnectDevice(device.deviceId) },
                 onDisconnect = { onDisconnectDevice(device.deviceId) },
                 onToggleFavorite = { onToggleFavorite(device.deviceId) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyKnownDevicesCard(onScanClick: () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(FitBudDimens.CornerMd),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier.padding(FitBudDimens.SpaceMd),
+            verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
+        ) {
+            Text(
+                text = "Aún no hay máquinas o wearables guardados. Escanea y conéctate para recordarlos aquí.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Button(
+                onClick = onScanClick,
+                modifier = Modifier.fillMaxWidth().heightIn(min = FitBudDimens.TouchMin),
+                shape = RoundedCornerShape(FitBudDimens.CornerFull),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+            ) {
+                Text(text = "Escanear sensores ahora", color = MaterialTheme.colorScheme.onPrimary)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThreeSensorCockpitCard(state: DeviceDiscoveryUiState) {
+    val hasMachine = state.connectedMachineId != null
+    val hasHrm =
+        state.discoveredDevices.any { d ->
+            d.category == DeviceCategory.SENSOR_HEART_RATE_STRAP &&
+                d.connectionState is DeviceConnectionState.Connected
+        }
+    val hasWatch = state.connectedWearableId != null
+    val hrPriorityLabel =
+        when {
+            hasHrm -> "FC activa: Banda HRM (Prioridad 1)"
+            hasWatch -> "FC activa: Wear OS (Prioridad 2)"
+            else -> "Sin fuente de frecuencia cardíaca"
+        }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(FitBudDimens.CornerMd),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier.padding(FitBudDimens.SpaceMd),
+            verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
+        ) {
+            Text(
+                text = "COCKPIT DE 3 SENSORES",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.secondary,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
+            ) {
+                ConnectivityStatusPill(
+                    label = if (hasMachine) "Máquina OK" else "Máquina",
+                    connected = hasMachine,
+                    modifier = Modifier.weight(1f),
+                )
+                ConnectivityStatusPill(
+                    label = if (hasHrm) "HRM OK" else "HRM 0x180D",
+                    connected = hasHrm,
+                    accentColor = MaterialTheme.colorScheme.tertiary,
+                    modifier = Modifier.weight(1f),
+                )
+                ConnectivityStatusPill(
+                    label = if (hasWatch) "Watch OK" else "Wear OS",
+                    connected = hasWatch,
+                    accentColor = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Text(
+                text = hrPriorityLabel,
+                style = MaterialTheme.typography.bodySmall,
+                color =
+                    if (hasHrm || hasWatch) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
             )
         }
     }
@@ -302,7 +386,7 @@ private fun categoryLabel(category: DeviceCategory): String =
         DeviceCategory.FITNESS_MACHINE_ELLIPTICAL -> "Elíptica"
         DeviceCategory.WEARABLE_SMARTWATCH -> "Smartwatch"
         DeviceCategory.WEARABLE_SMART_BAND -> "Smart Band"
-        DeviceCategory.SENSOR_HEART_RATE_STRAP -> "Banda FC"
+        DeviceCategory.SENSOR_HEART_RATE_STRAP -> "Banda HRM (0x180D)"
         DeviceCategory.SENSOR_CADENCE_POWER -> "Sensor cadencia/potencia"
     }
 
@@ -311,6 +395,7 @@ private fun buildDeviceSubtitle(device: DiscoveredDevice): String {
         when (device.category) {
             DeviceCategory.FITNESS_MACHINE_ROWER -> "Máquina de remo · BLE"
             DeviceCategory.WEARABLE_SMARTWATCH -> "Wear OS"
+            DeviceCategory.SENSOR_HEART_RATE_STRAP -> "Banda HRM (0x180D) · BLE"
             else -> device.category.name.lowercase()
         }
     val extra =

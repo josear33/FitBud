@@ -5,7 +5,12 @@ import com.fitbud.core.data.seed.OfflineCourseCatalog
 import com.fitbud.core.domain.courses.CourseDifficulty
 import com.fitbud.core.domain.courses.CourseProgressionType
 import com.fitbud.core.domain.courses.CourseResistanceController
+import com.fitbud.core.domain.courses.ErgZoneLockConfig
+import com.fitbud.core.domain.courses.ErgZoneLockController
+import com.fitbud.core.domain.courses.ErgZoneLockDecision
+import com.fitbud.core.domain.courses.ErgZoneLockInput
 import com.fitbud.core.domain.courses.MachineCourse
+import com.fitbud.core.domain.courses.TimedHrSample
 import com.fitbud.core.domain.fusion.SensorFusionEngine
 import com.fitbud.core.domain.model.DeviceConnectionState
 import com.fitbud.core.domain.model.DeviceId
@@ -15,6 +20,10 @@ import com.fitbud.core.domain.model.MetricType
 import com.fitbud.core.domain.model.PauseReason
 import com.fitbud.core.domain.model.SegmentTrigger
 import com.fitbud.core.domain.model.SessionState
+import com.fitbud.core.domain.rowing.GhostPacerConfig
+import com.fitbud.core.domain.rowing.GhostPacerEngine
+import com.fitbud.core.domain.rowing.RowingFtpEngine
+import com.fitbud.feature.rowingworkout.engine3d.WorkoutSkyPhase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,6 +48,16 @@ class RowingSessionCoordinator(
     private var lastSplitDurationMillis = 0L
     private var hrSampleSum = 0L
     private var hrSampleCount = 0
+    private var zoneLockConfig: ErgZoneLockConfig? = null
+    private val recentHrSamples = ArrayDeque<TimedHrSample>()
+    private var lastHrSampleSec: Long? = null
+    private var lastZoneLockChangeSec: Long = -ErgZoneLockConfig.DEFAULT_COOLDOWN_SECONDS.toLong()
+
+    private val mutableZoneLockState = MutableStateFlow<ErgZoneLockDecision?>(null)
+    val zoneLockState: StateFlow<ErgZoneLockDecision?> = mutableZoneLockState.asStateFlow()
+
+    private val mutableSkyPhase = MutableStateFlow(WorkoutSkyPhase.WARMUP)
+    val skyPhase: StateFlow<WorkoutSkyPhase> = mutableSkyPhase.asStateFlow()
 
     private val mutableState =
         MutableStateFlow(
@@ -262,6 +281,30 @@ class RowingSessionCoordinator(
         mutableState.update { it.copy(consoleManualOverrideWarning = showWarning) }
     }
 
+    fun setGhostPacerConfig(config: GhostPacerConfig) {
+        mutableState.update { it.copy(ghostPacerConfig = config) }
+    }
+
+    fun setErgZoneLockConfig(config: ErgZoneLockConfig?) {
+        zoneLockConfig = config
+        if (config == null) {
+            mutableZoneLockState.value = null
+        }
+    }
+
+    fun setFtpWatts(ftpWatts: Double) {
+        val safeFtp = ftpWatts.coerceAtLeast(MIN_FTP_WATTS)
+        mutableState.update { current ->
+            val zone =
+                if (current.powerWatts > 0.0) {
+                    RowingFtpEngine.zoneForWatts(current.powerWatts, safeFtp)
+                } else {
+                    null
+                }
+            current.copy(ftpWatts = safeFtp, powerZone = zone)
+        }
+    }
+
     private fun refreshSnapshot(
         nowMonotonicNanos: Long,
         activeDurationMillis: Long,
@@ -275,9 +318,25 @@ class RowingSessionCoordinator(
         val hrMetric = fusionEngine.resolveMetric(MetricType.HEART_RATE, nowMonotonicNanos)
         val hrBpm = hrMetric?.value?.roundToInt()
         val hrSummary = updateHeartRateStats(current, hrBpm)
+        val nowSeconds = activeDurationMillis / MILLIS_PER_SECOND.toLong()
+        recordHrSample(nowSeconds, hrBpm)
+        val zoneLockDecision = evaluateZoneLock(nowSeconds, current.manualResistanceLevel)
+        mutableZoneLockState.value = zoneLockDecision
         val updatedSplits = appendAutoSplits(current.splits, distance, activeDurationMillis, power, hrBpm)
         val resistance = evaluateCourseResistance(current.activeCourse, distance, activeDurationMillis, speed)
+        mutableSkyPhase.value =
+            deriveWorkoutSkyPhase(
+                intensity = resistance?.effectiveLevel?.toDouble()?.div(maxResistanceLevel.coerceAtLeast(1)),
+                activeDurationMillis = activeDurationMillis,
+            )
         val sceneryFactor = computeSceneryFactor(current.sessionState, speed)
+        val ghostState =
+            GhostPacerEngine.evaluate(
+                config = current.ghostPacerConfig,
+                elapsedSeconds = activeDurationMillis / 1000.0,
+                athleteDistanceMeters = distance,
+            )
+        val zone = if (power > 0.0) RowingFtpEngine.zoneForWatts(power, current.ftpWatts) else null
 
         mutableState.update {
             it.copy(
@@ -295,11 +354,52 @@ class RowingSessionCoordinator(
                 heartRateZone = hrBpm?.let { bpm -> HeartRateZoneCalculator.zoneForHeartRate(bpm, maxHeartRateBpm) },
                 heartRateSourceCategory = hrMetric?.activeSourceCategory,
                 resistanceState = resistance,
-                manualResistanceLevel = resistance?.effectiveLevel ?: it.manualResistanceLevel,
+                manualResistanceLevel =
+                    zoneLockDecision?.nextResistance
+                        ?: resistance?.effectiveLevel
+                        ?: it.manualResistanceLevel,
                 splits = updatedSplits,
                 scenerySpeedFactor = sceneryFactor,
+                ghostPacerState = ghostState,
+                powerZone = zone,
             )
         }
+    }
+
+    private fun recordHrSample(
+        nowSeconds: Long,
+        hrBpm: Int?,
+    ) {
+        if (hrBpm == null || hrBpm <= 0) return
+        lastHrSampleSec = nowSeconds
+        recentHrSamples.addLast(TimedHrSample(nowSeconds, hrBpm))
+        while (recentHrSamples.size > MAX_RECENT_HR_SAMPLES) {
+            recentHrSamples.removeFirst()
+        }
+    }
+
+    private fun evaluateZoneLock(
+        nowSeconds: Long,
+        currentResistance: Int,
+    ): ErgZoneLockDecision? {
+        val cfg = zoneLockConfig ?: return null
+        val avgHr = ErgZoneLockController.movingAverage10s(recentHrSamples, nowSeconds)
+        val ageSeconds = lastHrSampleSec?.let { (nowSeconds - it).toInt().coerceAtLeast(0) } ?: Int.MAX_VALUE
+        val sinceChange = (nowSeconds - lastZoneLockChangeSec).toInt().coerceAtLeast(0)
+        val decision =
+            ErgZoneLockController.evaluate(
+                cfg,
+                ErgZoneLockInput(
+                    currentResistance = currentResistance,
+                    secondsSinceLastChange = sinceChange,
+                    avgHrBpm10s = avgHr,
+                    hrSampleAgeSeconds = ageSeconds,
+                ),
+            )
+        if (decision.deltaSteps != 0) {
+            lastZoneLockChangeSec = nowSeconds
+        }
+        return decision
     }
 
     private fun updateHeartRateStats(
@@ -385,13 +485,30 @@ class RowingSessionCoordinator(
         const val DEFAULT_MAX_HR_BPM = 190
         internal const val MILLIS_PER_SECOND = 1000.0
         private const val SPLIT_INTERVAL_METERS = 500.0
+        private const val MIN_FTP_WATTS = 50.0
         private const val MIN_DISTANCE_FOR_PACE = 1.0
         private const val THREE_MONTHS_MILLIS = 90L * 86_400_000L
         private const val MIN_MOVING_SPEED_MPS = 0.1
         private const val REFERENCE_ROW_SPEED_MPS = 4.0
         private const val MAX_SCENERY_FACTOR = 2.5
+        private const val MAX_RECENT_HR_SAMPLES = 30
     }
 }
+
+private fun deriveWorkoutSkyPhase(
+    intensity: Double?,
+    activeDurationMillis: Long,
+): WorkoutSkyPhase =
+    when {
+        activeDurationMillis < WARMUP_MILLIS -> WorkoutSkyPhase.WARMUP
+        intensity != null && intensity >= PEAK_INTENSITY_RATIO -> WorkoutSkyPhase.PEAK_INTERVAL
+        intensity != null && intensity <= COOLDOWN_INTENSITY_RATIO -> WorkoutSkyPhase.COOLDOWN
+        else -> WorkoutSkyPhase.MAIN_WORK
+    }
+
+private const val WARMUP_MILLIS = 120_000L
+private const val PEAK_INTENSITY_RATIO = 0.78
+private const val COOLDOWN_INTENSITY_RATIO = 0.30
 
 private fun filterCourseList(
     courses: List<MachineCourse>,

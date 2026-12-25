@@ -64,6 +64,12 @@ class HorizonAndSkyController(
         }
     }
 
+    fun applyDynamicSkyMood(controller: DynamicSkyMoodController) {
+        skyMaterial?.let { mat ->
+            controller.applyToSkyMaterial(mat)
+        }
+    }
+
     fun destroy() {
         clearHorizon()
         clearSkyDome()

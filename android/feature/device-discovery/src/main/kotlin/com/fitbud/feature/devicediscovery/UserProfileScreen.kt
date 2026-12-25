@@ -33,6 +33,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,6 +76,15 @@ private class CircumferenceStates(
     val calf: MutableState<String>,
 )
 
+private enum class ProfileSubTab(
+    val label: String,
+) {
+    ACCOUNT("Cuenta"),
+    BODY("Cuerpo"),
+    COACH("Coach"),
+    BACKUPS("Backups"),
+}
+
 @Composable
 fun UserProfileScreen(
     state: DeviceDiscoveryUiState,
@@ -95,6 +105,9 @@ fun UserProfileScreen(
     onUpdateAudioCoachPrefs: (AudioCoachPreferences) -> Unit = {},
     onPreviewAudioCoachVoice: () -> Unit = {},
     onUpdatePlateInventory: (PlateInventory) -> Unit = {},
+    volumeButtonsEnabled: Boolean = false,
+    autoDaylightEnabled: Boolean = false,
+    onUpdateQolToggles: (Boolean, Boolean) -> Unit = { _, _ -> },
     onHomeClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -103,7 +116,6 @@ fun UserProfileScreen(
     val isMetric = profile.unitSystem == MeasurementUnitSystem.METRIC
     val weightUnit = if (isMetric) "kg" else "lb"
     val lenUnit = if (isMetric) "cm" else "in"
-
     var name by remember(profile) { mutableStateOf(profile.displayName) }
     var ageText by remember(profile) {
         mutableStateOf(profile.birthYear?.let { (currentYear - it).coerceAtLeast(0).toString() }.orEmpty())
@@ -115,6 +127,7 @@ fun UserProfileScreen(
         mutableStateOf(profile.bodyMeasurements.bodyFatPercent?.let { "%.1f".format(it) }.orEmpty())
     }
     val circ = rememberCircumferenceStates(profile.bodyMeasurements, isMetric)
+    var activeSubTab by rememberSaveable { mutableStateOf(ProfileSubTab.ACCOUNT) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize().padding(horizontal = FitBudDimens.SpaceLg, vertical = FitBudDimens.SpaceMd),
@@ -123,122 +136,120 @@ fun UserProfileScreen(
         item { FitBudTopBar(title = "Perfil", onHomeClick = onHomeClick) }
         item {
             VisualHeroBanner(
-                title =
-                    state.googleAccount.displayName.takeIf { state.googleAccount.isSignedIn && it.isNotBlank() }
-                        ?: name.ifBlank { "Tu Perfil Atlético" },
+                title = resolveProfileHeroTitle(state.googleAccount, name),
                 subtitle = "FC máx: ${state.effectiveMaxHeartRate.bpm} bpm · Unidades: $weightUnit / $lenUnit",
                 badgeText = if (isMetric) "SISTEMA MÉTRICO" else "SISTEMA IMPERIAL",
             )
         }
-        item {
-            GoogleAccountCard(
-                account = state.googleAccount,
-                onSignIn = onGoogleSignIn,
-                onSignOut = onGoogleSignOut,
-            )
+        item { ProfileSubTabsRow(selected = activeSubTab, onSelect = { activeSubTab = it }) }
+        when (activeSubTab) {
+            ProfileSubTab.ACCOUNT -> {
+                item {
+                    GoogleAccountCard(
+                        account = state.googleAccount,
+                        onSignIn = onGoogleSignIn,
+                        onSignOut = onGoogleSignOut,
+                    )
+                }
+                item {
+                    HealthConnectDailyCard(
+                        health = state.healthMetrics,
+                        onRequestPermissions = onRequestHealthConnectPermissions,
+                        onRefresh = onRefreshHealthConnect,
+                    )
+                }
+                item {
+                    ProfilePreferencesSection(
+                        state = state,
+                        isMetric = isMetric,
+                        onSaveProfile = onSaveProfile,
+                        onPreferencesChange = onPreferencesChange,
+                        onToggleTheme = onToggleTheme,
+                    )
+                }
+                item {
+                    QolControlsCard(
+                        autoDaylightEnabled = autoDaylightEnabled,
+                        volumeButtonsEnabled = volumeButtonsEnabled,
+                        onUpdateQolToggles = onUpdateQolToggles,
+                    )
+                }
+                item { ProfileZonesLegendCard() }
+            }
+            ProfileSubTab.BODY -> {
+                item {
+                    ProfileIdentityCard(
+                        name = name,
+                        onNameChange = { name = it },
+                        ageText = ageText,
+                        onAgeChange = { ageText = it },
+                        selectedSex = selectedSex,
+                        onSexSelected = { selectedSex = it },
+                    )
+                }
+                item {
+                    CoreBodyStatsCard(
+                        weightText = weightText,
+                        onWeightChange = { weightText = it },
+                        heightText = heightText,
+                        onHeightChange = { heightText = it },
+                        bodyFatText = bodyFatText,
+                        onBodyFatChange = { bodyFatText = it },
+                        weightUnit = weightUnit,
+                        lenUnit = lenUnit,
+                    )
+                }
+                item { CircumferencesCard(lenUnit = lenUnit, states = circ) }
+            }
+            ProfileSubTab.COACH -> {
+                item {
+                    AudioCoachAndBarbellCard(
+                        audioPrefs = audioCoachPrefs,
+                        plateInventory = plateInventory,
+                        onUpdateAudio = onUpdateAudioCoachPrefs,
+                        onPreviewVoice = onPreviewAudioCoachVoice,
+                        onUpdateInventory = onUpdatePlateInventory,
+                    )
+                }
+            }
+            ProfileSubTab.BACKUPS -> {
+                item {
+                    GoogleDriveSyncCard(
+                        account = state.googleAccount,
+                        onToggleAutoSync = onToggleDriveAutoSync,
+                        onSelectFolder = onSelectDriveFolder,
+                        onSyncNow = onSyncDriveNow,
+                    )
+                }
+                item {
+                    WeeklyBackupStatusCard(enabled = state.googleAccount.driveSyncEnabled)
+                }
+                item {
+                    HevyImportCard(
+                        hevyImport = hevyImport,
+                        isMetric = isMetric,
+                        weightUnit = weightUnit,
+                        lenUnit = lenUnit,
+                        onImportHevyCsv = onImportHevyCsv,
+                    )
+                }
+            }
         }
-        item {
-            HealthConnectDailyCard(
-                health = state.healthMetrics,
-                onRequestPermissions = onRequestHealthConnectPermissions,
-                onRefresh = onRefreshHealthConnect,
-            )
-        }
-        item {
-            GoogleDriveSyncCard(
-                account = state.googleAccount,
-                onToggleAutoSync = onToggleDriveAutoSync,
-                onSelectFolder = onSelectDriveFolder,
-                onSyncNow = onSyncDriveNow,
-            )
-        }
-        item {
-            ProfileUnitsAndAutoPauseCard(
-                isMetric = isMetric,
-                autoPauseEnabled = state.autoPauseEnabled,
-                isDarkTheme = state.themePreference != AppThemePreference.LIGHT,
-                onToggleUnit = {
-                    val nextUnit =
-                        if (isMetric) MeasurementUnitSystem.IMPERIAL else MeasurementUnitSystem.METRIC
-                    val nextWeightUnit = if (nextUnit == MeasurementUnitSystem.METRIC) WeightUnit.KG else WeightUnit.LB
-                    onSaveProfile(profile.copy(unitSystem = nextUnit))
-                    onPreferencesChange(nextWeightUnit, state.autoPauseEnabled)
-                },
-                onToggleAutoPause = { enabled ->
-                    onPreferencesChange(state.weightUnit, enabled)
-                },
-                onToggleDarkTheme = { dark ->
-                    onToggleTheme(if (dark) AppThemePreference.DARK else AppThemePreference.LIGHT)
-                },
-            )
-        }
-        item {
-            AudioCoachAndBarbellCard(
-                audioPrefs = audioCoachPrefs,
-                plateInventory = plateInventory,
-                onUpdateAudio = onUpdateAudioCoachPrefs,
-                onPreviewVoice = onPreviewAudioCoachVoice,
-                onUpdateInventory = onUpdatePlateInventory,
-            )
-        }
-        item {
-            ProfileIdentityCard(
-                name = name,
-                onNameChange = { name = it },
-                ageText = ageText,
-                onAgeChange = { ageText = it },
-                selectedSex = selectedSex,
-                onSexSelected = { selectedSex = it },
-            )
-        }
-        item {
-            CoreBodyStatsCard(
-                weightText = weightText,
-                onWeightChange = { weightText = it },
-                heightText = heightText,
-                onHeightChange = { heightText = it },
-                bodyFatText = bodyFatText,
-                onBodyFatChange = { bodyFatText = it },
-                weightUnit = weightUnit,
-                lenUnit = lenUnit,
-            )
-        }
-        item { CircumferencesCard(lenUnit = lenUnit, states = circ) }
-        item {
-            HevyImportCard(
-                hevyImport = hevyImport,
-                isMetric = isMetric,
-                weightUnit = weightUnit,
-                lenUnit = lenUnit,
-                onImportHevyCsv = onImportHevyCsv,
-            )
-        }
-        item { ProfileZonesLegendCard() }
         item {
             Button(
                 onClick = {
-                    val age = ageText.toIntOrNull()?.coerceIn(10, 110)
-                    val birthYear = age?.let { currentYear - it }
                     val updated =
-                        profile.copy(
-                            displayName = name.trim(),
-                            birthYear = birthYear ?: profile.birthYear,
-                            sex = selectedSex,
-                            weightKg = parseWeightToKg(weightText, isMetric),
-                            heightCm = parseLengthToCm(heightText, isMetric),
-                            bodyMeasurements =
-                                profile.bodyMeasurements.copy(
-                                    waistCm = parseLengthToCm(circ.waist.value, isMetric),
-                                    bodyFatPercent = bodyFatText.replace(',', '.').toDoubleOrNull(),
-                                    leftBicepCm = parseLengthToCm(circ.leftBicep.value, isMetric),
-                                    rightBicepCm = parseLengthToCm(circ.rightBicep.value, isMetric),
-                                    chestCm = parseLengthToCm(circ.chest.value, isMetric),
-                                    forearmCm = parseLengthToCm(circ.forearm.value, isMetric),
-                                    shoulderCm = parseLengthToCm(circ.shoulder.value, isMetric),
-                                    neckCm = parseLengthToCm(circ.neck.value, isMetric),
-                                    thighCm = parseLengthToCm(circ.thigh.value, isMetric),
-                                    calfCm = parseLengthToCm(circ.calf.value, isMetric),
-                                ),
+                        buildUpdatedProfile(
+                            profile = profile,
+                            name = name,
+                            ageText = ageText,
+                            currentYear = currentYear,
+                            selectedSex = selectedSex,
+                            weightText = weightText,
+                            heightText = heightText,
+                            bodyFatText = bodyFatText,
+                            isMetric = isMetric,
+                            circ = circ,
                         )
                     onSaveProfile(updated)
                 },
@@ -248,6 +259,131 @@ fun UserProfileScreen(
             ) {
                 Text("Guardar perfil", color = MaterialTheme.colorScheme.onPrimary)
             }
+        }
+    }
+}
+
+private fun resolveProfileHeroTitle(
+    account: GoogleAccountUiState,
+    localName: String,
+): String =
+    account.displayName.takeIf { account.isSignedIn && it.isNotBlank() }
+        ?: localName.ifBlank { "Tu Perfil Atlético" }
+
+@Composable
+private fun ProfilePreferencesSection(
+    state: DeviceDiscoveryUiState,
+    isMetric: Boolean,
+    onSaveProfile: (UserPhysiologyProfile) -> Unit,
+    onPreferencesChange: (WeightUnit, Boolean) -> Unit,
+    onToggleTheme: (AppThemePreference) -> Unit,
+) {
+    ProfileUnitsAndAutoPauseCard(
+        isMetric = isMetric,
+        autoPauseEnabled = state.autoPauseEnabled,
+        isDarkTheme = state.themePreference != AppThemePreference.LIGHT,
+        onToggleUnit = {
+            val nextUnit = if (isMetric) MeasurementUnitSystem.IMPERIAL else MeasurementUnitSystem.METRIC
+            val nextWeightUnit = if (nextUnit == MeasurementUnitSystem.METRIC) WeightUnit.KG else WeightUnit.LB
+            onSaveProfile(state.profile.copy(unitSystem = nextUnit))
+            onPreferencesChange(nextWeightUnit, state.autoPauseEnabled)
+        },
+        onToggleAutoPause = { enabled -> onPreferencesChange(state.weightUnit, enabled) },
+        onToggleDarkTheme = { dark ->
+            onToggleTheme(if (dark) AppThemePreference.DARK else AppThemePreference.LIGHT)
+        },
+    )
+}
+
+private fun buildUpdatedProfile(
+    profile: UserPhysiologyProfile,
+    name: String,
+    ageText: String,
+    currentYear: Int,
+    selectedSex: BiologicalSex,
+    weightText: String,
+    heightText: String,
+    bodyFatText: String,
+    isMetric: Boolean,
+    circ: CircumferenceStates,
+): UserPhysiologyProfile {
+    val age = ageText.toIntOrNull()?.coerceIn(10, 110)
+    val birthYear = age?.let { currentYear - it }
+    return profile.copy(
+        displayName = name.trim(),
+        birthYear = birthYear ?: profile.birthYear,
+        sex = selectedSex,
+        weightKg = parseWeightToKg(weightText, isMetric),
+        heightCm = parseLengthToCm(heightText, isMetric),
+        bodyMeasurements =
+            profile.bodyMeasurements.copy(
+                waistCm = parseLengthToCm(circ.waist.value, isMetric),
+                bodyFatPercent = bodyFatText.replace(',', '.').toDoubleOrNull(),
+                leftBicepCm = parseLengthToCm(circ.leftBicep.value, isMetric),
+                rightBicepCm = parseLengthToCm(circ.rightBicep.value, isMetric),
+                chestCm = parseLengthToCm(circ.chest.value, isMetric),
+                forearmCm = parseLengthToCm(circ.forearm.value, isMetric),
+                shoulderCm = parseLengthToCm(circ.shoulder.value, isMetric),
+                neckCm = parseLengthToCm(circ.neck.value, isMetric),
+                thighCm = parseLengthToCm(circ.thigh.value, isMetric),
+                calfCm = parseLengthToCm(circ.calf.value, isMetric),
+            ),
+    )
+}
+
+@Composable
+private fun ProfileSubTabsRow(
+    selected: ProfileSubTab,
+    onSelect: (ProfileSubTab) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
+    ) {
+        ProfileSubTab.entries.forEach { tab ->
+            FilterChip(
+                selected = selected == tab,
+                onClick = { onSelect(tab) },
+                modifier = Modifier.weight(1f).heightIn(min = FitBudDimens.TouchMin),
+                shape = RoundedCornerShape(FitBudDimens.CornerSm),
+                label = { Text(tab.label, maxLines = 1) },
+                colors =
+                    FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun WeeklyBackupStatusCard(enabled: Boolean) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(FitBudDimens.CornerMd),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier.padding(FitBudDimens.SpaceMd),
+            verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
+        ) {
+            Text(
+                text = "RESPALDO SEMANAL AUTOMÁTICO",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.secondary,
+            )
+            Text(
+                text =
+                    if (enabled) {
+                        "Activo (WorkManager cada 7 días con batería y espacio suficientes)."
+                    } else {
+                        "Desactivado. Activa la sincronización automática de Drive para programarlo."
+                    },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -572,6 +708,75 @@ private fun GoogleDriveSyncCard(
                 TextButton(onClick = { askFolderDialogOpen = false }) { Text("Cancelar") }
             },
         )
+    }
+}
+
+@Composable
+private fun QolControlsCard(
+    autoDaylightEnabled: Boolean,
+    volumeButtonsEnabled: Boolean,
+    onUpdateQolToggles: (Boolean, Boolean) -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(FitBudDimens.CornerMd),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier.padding(FitBudDimens.SpaceLg),
+            verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
+        ) {
+            Text(
+                text = "Comodidad y Controles Rápidos",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Tema Día automático (07–19h)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "Usa alto contraste claro durante el día",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = autoDaylightEnabled,
+                    onCheckedChange = { checked -> onUpdateQolToggles(volumeButtonsEnabled, checked) },
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Control con botones de volumen",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "Ajusta resistencia en remo o completa series",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = volumeButtonsEnabled,
+                    onCheckedChange = { checked -> onUpdateQolToggles(checked, autoDaylightEnabled) },
+                )
+            }
+        }
     }
 }
 

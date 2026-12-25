@@ -18,6 +18,7 @@ import com.fitbud.core.data.ai.AiRecommendationEngine
 import com.fitbud.core.data.ai.AiRecommendationRequest
 import com.fitbud.core.data.ai.AiRowingCourseGenerator
 import com.fitbud.core.data.ai.AiRowingCourseRequest
+import com.fitbud.core.data.backup.WeeklyAutoBackupWorker
 import com.fitbud.core.data.db.KnownDeviceDao
 import com.fitbud.core.data.db.KnownDeviceEntity
 import com.fitbud.core.data.db.StrengthSetLogEntity
@@ -33,7 +34,11 @@ import com.fitbud.core.data.google.GoogleDriveSyncManager
 import com.fitbud.core.data.google.GoogleSignInOutcome
 import com.fitbud.core.data.google.HealthConnectReader
 import com.fitbud.core.data.hevy.HevyImportSummary
+import com.fitbud.core.data.preferences.ActiveSessionDraft
 import com.fitbud.core.data.preferences.AppPreferencesStore
+import com.fitbud.core.data.preferences.ExerciseRememberedPrefs
+import com.fitbud.core.data.preferences.QolPreferencesStore
+import com.fitbud.core.data.preferences.QolUserPrefs
 import com.fitbud.core.data.repository.WorkoutPersistenceRepository
 import com.fitbud.core.domain.analytics.HealthProfileHydrator
 import com.fitbud.core.domain.analytics.HealthSnapshotFields
@@ -62,9 +67,13 @@ import com.fitbud.core.domain.model.SessionState
 import com.fitbud.core.domain.model.UserPhysiologyProfile
 import com.fitbud.core.domain.model.WorkoutModality
 import com.fitbud.core.domain.model.WorkoutSegment
+import com.fitbud.core.domain.programs.HybridBlockSnapshot
+import com.fitbud.core.domain.programs.HybridWorkoutEngine
+import com.fitbud.core.domain.programs.HybridWorkoutState
 import com.fitbud.core.domain.programs.QuickStrengthDefaults
 import com.fitbud.core.domain.programs.SavedWorkoutPlan
 import com.fitbud.core.domain.programs.WorkoutPlanActivity
+import com.fitbud.core.domain.qol.SessionRecoveryEvaluator
 import com.fitbud.core.domain.strength.ExerciseHistoricalBest
 import com.fitbud.core.domain.strength.PlateCalculatorEngine
 import com.fitbud.core.domain.strength.PlateInventory
@@ -152,6 +161,7 @@ class FitBudLiveRuntime
         private val wearBridge: WearOsDataLayerBridge,
         private val repository: WorkoutPersistenceRepository,
         private val appPreferencesStore: AppPreferencesStore,
+        private val qolPreferencesStore: QolPreferencesStore,
         private val knownDeviceDao: KnownDeviceDao,
         private val userProfileDao: UserProfileDao,
         private val googleAuthManager: GoogleAuthManager,
@@ -177,6 +187,111 @@ class FitBudLiveRuntime
 
         private val mutablePendingMixedRowingCourseId = MutableStateFlow<String?>(null)
         val pendingMixedRowingCourseId: StateFlow<String?> = mutablePendingMixedRowingCourseId.asStateFlow()
+
+        private val mutableHybridWorkoutState = MutableStateFlow<HybridWorkoutState?>(null)
+        val hybridWorkoutState: StateFlow<HybridWorkoutState?> = mutableHybridWorkoutState.asStateFlow()
+
+        private val mutableQolPrefs = MutableStateFlow(QolUserPrefs())
+        val qolPrefs: StateFlow<QolUserPrefs> = mutableQolPrefs.asStateFlow()
+
+        private val mutableRecoverableDraft = MutableStateFlow<ActiveSessionDraft?>(null)
+        val recoverableDraft: StateFlow<ActiveSessionDraft?> = mutableRecoverableDraft.asStateFlow()
+
+        private val mutableLastCompletedSummary = MutableStateFlow<WorkoutSessionEntity?>(null)
+        val lastCompletedSummarySession: StateFlow<WorkoutSessionEntity?> = mutableLastCompletedSummary.asStateFlow()
+
+        private var hybridTargetMeters: Double = 500.0
+        private var hybridRemainingBlocks: Int = 0
+
+        fun completeOnboarding(
+            goal: String,
+            unit: WeightUnit,
+        ) {
+            qolPreferencesStore.markOnboardingComplete(goal)
+            mutableQolPrefs.value = qolPreferencesStore.load()
+            updatePreferences(
+                weightUnit = unit,
+                autoPauseEnabled = deviceDiscovery.uiState.value.autoPauseEnabled,
+                themePreference = deviceDiscovery.uiState.value.themePreference,
+            )
+        }
+
+        fun updateQolToggles(
+            volumeButtonsEnabled: Boolean,
+            autoDaylightEnabled: Boolean,
+        ) {
+            qolPreferencesStore.saveQolToggles(volumeButtonsEnabled, autoDaylightEnabled)
+            mutableQolPrefs.value = qolPreferencesStore.load()
+        }
+
+        fun rememberExerciseDefaults(
+            exerciseId: String,
+            restSeconds: Int?,
+            barId: String?,
+        ) {
+            qolPreferencesStore.saveExercisePrefs(exerciseId, ExerciseRememberedPrefs(restSeconds, barId))
+            mutableQolPrefs.value = qolPreferencesStore.load()
+        }
+
+        fun dismissRecoverableDraft() {
+            qolPreferencesStore.clearSessionDraft()
+            mutableRecoverableDraft.value = null
+        }
+
+        fun dismissWorkoutSummary() {
+            mutableLastCompletedSummary.value = null
+        }
+
+        fun startHybridSession(
+            targetMeters: Double,
+            totalBlocks: Int,
+        ) {
+            hybridTargetMeters = targetMeters.coerceAtLeast(100.0)
+            hybridRemainingBlocks = totalBlocks.coerceAtLeast(1)
+            mutableHybridWorkoutState.value = HybridWorkoutState.ROWING_BLOCK
+            emitAudioCue(AudioCueEvent(AudioCueType.WORK_START, "Arranca el bloque híbrido de remo."))
+        }
+
+        fun onHybridRowingTick(
+            accumulatedMeters: Double,
+            cadenceSpm: Double,
+            zeroCadenceSeconds: Double,
+        ): HybridWorkoutState? {
+            val current = mutableHybridWorkoutState.value ?: return null
+            val result =
+                HybridWorkoutEngine.evaluate(
+                    HybridBlockSnapshot(
+                        currentState = current,
+                        targetMeters = hybridTargetMeters,
+                        accumulatedMeters = accumulatedMeters,
+                        cadenceSpm = cadenceSpm,
+                        zeroCadenceSeconds = zeroCadenceSeconds,
+                        remainingBlocks = hybridRemainingBlocks,
+                    ),
+                )
+            mutableHybridWorkoutState.value = result.nextState
+            result.audioCueText?.let { cue ->
+                emitAudioCue(AudioCueEvent(AudioCueType.WORK_START, cue))
+            }
+            return result.nextState
+        }
+
+        fun completeHybridStrengthBlock(): HybridWorkoutState? {
+            if (mutableHybridWorkoutState.value == null) return null
+            hybridRemainingBlocks = (hybridRemainingBlocks - 1).coerceAtLeast(0)
+            val result = HybridWorkoutEngine.advanceAfterStrengthBlock(hybridRemainingBlocks)
+            mutableHybridWorkoutState.value = result.nextState
+            val cueType =
+                if (result.nextState == HybridWorkoutState.COMPLETED) {
+                    AudioCueType.SESSION_COMPLETE
+                } else {
+                    AudioCueType.WORK_START
+                }
+            result.audioCueText?.let { cue ->
+                emitAudioCue(AudioCueEvent(cueType, cue))
+            }
+            return result.nextState
+        }
 
         private val mutableHasActiveWorkout = MutableStateFlow(false)
         val hasActiveWorkout: StateFlow<Boolean> = mutableHasActiveWorkout.asStateFlow()
@@ -245,6 +360,17 @@ class FitBudLiveRuntime
 
         private fun restorePersistedPreferencesAndCourses() {
             val savedPrefs = appPreferencesStore.loadPreferences()
+            val savedQol = qolPreferencesStore.load()
+            mutableQolPrefs.value = savedQol
+            val draft = savedQol.activeDraft
+            val isDraftValid =
+                draft != null &&
+                    SessionRecoveryEvaluator.isRecoverable(draft.savedAtUtcMillis, System.currentTimeMillis())
+            if (isDraftValid) {
+                mutableRecoverableDraft.value = draft
+            } else if (draft != null) {
+                qolPreferencesStore.clearSessionDraft()
+            }
             val weightUnit = runCatching { WeightUnit.valueOf(savedPrefs.weightUnit) }.getOrDefault(WeightUnit.KG)
             val theme =
                 runCatching { AppThemePreference.valueOf(savedPrefs.themePreference) }
@@ -681,6 +807,13 @@ class FitBudLiveRuntime
             lastCommandedResistanceLevel = null
             mutableHasActiveWorkout.value = true
             rowing.startSession(course)
+            qolPreferencesStore.saveSessionDraft(
+                ActiveSessionDraft(
+                    modality = WorkoutModality.ROWING.name,
+                    title = course?.title ?: "Remo Libre",
+                    savedAtUtcMillis = activeRowingStartedAtUtcMillis,
+                ),
+            )
 
             rowing.uiState.value.resistanceState?.effectiveLevel?.let { initialLevel ->
                 lastCommandedResistanceLevel = initialLevel
@@ -764,6 +897,8 @@ class FitBudLiveRuntime
 
         private fun persistRowingSnapshot(snapshot: RowingWorkoutUiState) {
             val finishedAt = System.currentTimeMillis()
+            qolPreferencesStore.clearSessionDraft()
+            mutableRecoverableDraft.value = null
             val avgHr = snapshot.averageHeartRateBpm ?: snapshot.heartRateBpm
             val entity =
                 WorkoutSessionEntity(
@@ -782,6 +917,7 @@ class FitBudLiveRuntime
                     maxHeartRateBpm = snapshot.maxHeartRateBpm ?: snapshot.heartRateBpm,
                     updatedAtUtcMillis = finishedAt,
                 )
+            mutableLastCompletedSummary.value = entity
             val segments = snapshot.splits.toSegmentEntities(activeRowingSessionId, finishedAt)
             scope.launch {
                 wearBridge.sendControlCommand(
@@ -812,6 +948,13 @@ class FitBudLiveRuntime
             mutablePendingMixedRowingCourseId.value = null
             mutableHasActiveWorkout.value = true
             notifyStrengthStarted(sessionId, routine?.name ?: "Entreno rápido")
+            qolPreferencesStore.saveSessionDraft(
+                ActiveSessionDraft(
+                    modality = WorkoutModality.STRENGTH.name,
+                    title = routine?.name ?: "Entreno rápido",
+                    savedAtUtcMillis = activeStrengthStartedAtUtcMillis,
+                ),
+            )
         }
 
         fun addStrengthExerciseToActiveSession(
@@ -960,6 +1103,8 @@ class FitBudLiveRuntime
         private fun persistStrengthCompletion(state: StrengthWorkoutUiState) {
             val sessionId = state.sessionId?.value ?: return
             val finishedAt = System.currentTimeMillis()
+            qolPreferencesStore.clearSessionDraft()
+            mutableRecoverableDraft.value = null
             val activeDuration = (finishedAt - activeStrengthStartedAtUtcMillis).coerceAtLeast(0L)
             mutableHasActiveWorkout.value = false
             WorkoutForegroundService.stop(context)
@@ -988,6 +1133,7 @@ class FitBudLiveRuntime
                     totalEnergyKcal = estimatedKcal,
                     updatedAtUtcMillis = finishedAt,
                 )
+            mutableLastCompletedSummary.value = entity
             scope.launch {
                 state.entries.forEach { entry ->
                     entry.sets.filter { it.isCompleted }.forEach { set ->
@@ -1078,6 +1224,20 @@ class FitBudLiveRuntime
                             .getOrNull()
                             ?.let { stored ->
                                 val savedPrefs = appPreferencesStore.loadPreferences()
+                                val savedQol = qolPreferencesStore.load()
+                                mutableQolPrefs.value = savedQol
+                                val draft = savedQol.activeDraft
+                                val isDraftValid =
+                                    draft != null &&
+                                        SessionRecoveryEvaluator.isRecoverable(
+                                            draft.savedAtUtcMillis,
+                                            System.currentTimeMillis(),
+                                        )
+                                if (isDraftValid) {
+                                    mutableRecoverableDraft.value = draft
+                                } else if (draft != null) {
+                                    qolPreferencesStore.clearSessionDraft()
+                                }
                                 val needsFolder =
                                     stored.driveFolderUri.isNullOrBlank() &&
                                         !savedPrefs.driveFolderUri.isNullOrBlank()
@@ -1347,6 +1507,11 @@ class FitBudLiveRuntime
         }
 
         fun toggleDriveAutoSync(enabled: Boolean) {
+            if (enabled) {
+                WeeklyAutoBackupWorker.schedule(context)
+            } else {
+                WeeklyAutoBackupWorker.cancel(context)
+            }
             scope.launch {
                 saveAndApplyGoogleAccount(currentGoogleProfile.copy(driveSyncEnabled = enabled))
             }

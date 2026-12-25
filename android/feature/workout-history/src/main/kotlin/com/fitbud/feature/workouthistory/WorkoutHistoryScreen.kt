@@ -4,6 +4,7 @@ package com.fitbud.feature.workouthistory
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,15 +20,23 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -55,6 +64,14 @@ import kotlin.math.roundToInt
 private val SESSION_DATE_FORMATTER: DateTimeFormatter =
     DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm", Locale.getDefault())
 
+private enum class HistorySubTab(
+    val label: String,
+) {
+    SUMMARY("Resumen"),
+    TRENDS("Tendencias"),
+    SESSIONS("Sesiones"),
+}
+
 @Composable
 fun WorkoutHistoryScreen(
     state: WorkoutHistoryUiState,
@@ -65,12 +82,16 @@ fun WorkoutHistoryScreen(
     onExportJsonClick: () -> Unit = {},
     onImportHevyClick: () -> Unit = {},
     importStatusMessage: String? = null,
+    onOpenAhaSummary: (() -> Unit)? = null,
+    onOpenChallenges: (() -> Unit)? = null,
     onDeleteSession: (String) -> Unit = {},
     onRepeatSession: (WorkoutSessionEntity) -> Unit = {},
     onShareSession: (WorkoutSessionEntity) -> Unit = {},
+    onExportTcxSession: (WorkoutSessionEntity) -> Unit = {},
     onHomeClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    var activeSubTab by rememberSaveable { mutableStateOf(HistorySubTab.SUMMARY) }
     Column(modifier = modifier.fillMaxSize()) {
         FitBudTopBar(
             title = "Panel de Progreso",
@@ -107,69 +128,162 @@ fun WorkoutHistoryScreen(
                         color = MaterialTheme.colorScheme.surfaceContainer,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
                     ) {
-                        Text(
-                            text = importStatusMessage,
-                            modifier = Modifier.padding(FitBudDimens.SpaceMd),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(FitBudDimens.SpaceMd),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = importStatusMessage,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            onOpenAhaSummary?.let { openSummary ->
+                                TextButton(onClick = openSummary) {
+                                    Text(text = "Ver resumen")
+                                }
+                            }
+                        }
                     }
                 }
             }
+            item { HistorySubTabsRow(selected = activeSubTab, onSelect = { activeSubTab = it }) }
             item { HistoryTimeWindowChipsRow(state.timeWindow, onSelectTimeWindow) }
             item { HistoryFilterChipsRow(state.filter, onSelectFilter) }
-            item { DashboardKpiGrid(state.visibleSessions, state.periodAnalytics, state.timeWindow, unitSystem) }
-            item { MuscleHeatmapCard(snapshot = state.muscleHeatmap) }
-            item { ModalityBreakdownBar(state.visibleSessions) }
-            item {
-                BodyMeasurementsTrendCard(
-                    selectedKind = state.selectedBodyMetric,
-                    series = state.bodyTrendSeries,
-                    unitSystem = unitSystem,
-                    onSelectKind = onSelectBodyMetric,
-                )
-            }
-            item {
-                MetricBarChart(
-                    title = "Volumen (${UnitConverters.weightUnitLabel(unitSystem)})",
-                    buckets =
-                        state.periodAnalytics.volumeBuckets.map { b ->
-                            b.copy(value = UnitConverters.kgToDisplay(b.value, unitSystem))
-                        },
-                    unitLabel = UnitConverters.weightUnitLabel(unitSystem),
-                )
-            }
-            item {
-                MetricBarChart(
-                    title = "Tiempo de entreno (min)",
-                    buckets = state.periodAnalytics.durationBuckets,
-                    unitLabel = "min",
-                )
-            }
-            if (state.visibleSessions.isNotEmpty()) {
-                item { PersonalRecordsTableCard(state.visibleSessions, unitSystem) }
-                item { RecentSessionsSummaryTable(state.visibleSessions, unitSystem) }
-            }
-            if (state.visibleSessions.isEmpty()) {
-                item { EmptyHistoryCard() }
-            } else {
-                item {
-                    Text(
-                        text = "Detalle de Sesiones",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+            when (activeSubTab) {
+                HistorySubTab.SUMMARY -> {
+                    item {
+                        DashboardKpiGrid(
+                            state.visibleSessions,
+                            state.periodAnalytics,
+                            state.timeWindow,
+                            unitSystem,
+                        )
+                    }
+                    item { MuscleHeatmapCard(snapshot = state.muscleHeatmap) }
+                    onOpenChallenges?.let { openChallenges ->
+                        item { HistoryChallengesShortcutCard(onClick = openChallenges) }
+                    }
+                    item { ModalityBreakdownBar(state.visibleSessions) }
                 }
-                items(state.visibleSessions, key = { it.sessionId }) { session ->
-                    HistorySessionCard(
-                        session = session,
-                        unitSystem = unitSystem,
-                        onRepeat = { onRepeatSession(session) },
-                        onShare = { onShareSession(session) },
-                        onDelete = { onDeleteSession(session.sessionId) },
-                    )
+                HistorySubTab.TRENDS -> {
+                    item {
+                        BodyMeasurementsTrendCard(
+                            selectedKind = state.selectedBodyMetric,
+                            series = state.bodyTrendSeries,
+                            unitSystem = unitSystem,
+                            onSelectKind = onSelectBodyMetric,
+                        )
+                    }
+                    item {
+                        MetricBarChart(
+                            title = "Volumen (${UnitConverters.weightUnitLabel(unitSystem)})",
+                            buckets =
+                                state.periodAnalytics.volumeBuckets.map { b ->
+                                    b.copy(value = UnitConverters.kgToDisplay(b.value, unitSystem))
+                                },
+                            unitLabel = UnitConverters.weightUnitLabel(unitSystem),
+                        )
+                    }
+                    item {
+                        MetricBarChart(
+                            title = "Tiempo de entreno (min)",
+                            buckets = state.periodAnalytics.durationBuckets,
+                            unitLabel = "min",
+                        )
+                    }
+                    if (state.visibleSessions.isNotEmpty()) {
+                        item { PersonalRecordsTableCard(state.visibleSessions, unitSystem) }
+                    }
+                }
+                HistorySubTab.SESSIONS -> {
+                    if (state.visibleSessions.isEmpty()) {
+                        item {
+                            EmptyHistoryCard(
+                                onImportHevyClick = onImportHevyClick,
+                                onHomeClick = onHomeClick,
+                            )
+                        }
+                    } else {
+                        item { RecentSessionsSummaryTable(state.visibleSessions, unitSystem) }
+                        item {
+                            Text(
+                                text = "Detalle de Sesiones (toca para expandir)",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        items(state.visibleSessions, key = { it.sessionId }) { session ->
+                            HistorySessionCard(
+                                session = session,
+                                unitSystem = unitSystem,
+                                onRepeat = { onRepeatSession(session) },
+                                onShare = { onShareSession(session) },
+                                onExportTcx = { onExportTcxSession(session) },
+                                onDelete = { onDeleteSession(session.sessionId) },
+                            )
+                        }
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun HistorySubTabsRow(
+    selected: HistorySubTab,
+    onSelect: (HistorySubTab) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
+    ) {
+        HistorySubTab.entries.forEach { tab ->
+            FilterChip(
+                selected = selected == tab,
+                onClick = { onSelect(tab) },
+                modifier = Modifier.weight(1f).heightIn(min = FitBudDimens.TouchMin),
+                shape = RoundedCornerShape(FitBudDimens.CornerSm),
+                label = { Text(tab.label) },
+                colors =
+                    FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun HistoryChallengesShortcutCard(onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().heightIn(min = FitBudDimens.TouchMin).clickable(onClick = onClick),
+        shape = RoundedCornerShape(FitBudDimens.CornerMd),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(FitBudDimens.SpaceMd),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Desafíos del Mes",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = "Progreso offline y tarjetas PNG compartibles",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(text = "Ver →", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -239,6 +353,7 @@ private fun HistorySessionCard(
     unitSystem: MeasurementUnitSystem = MeasurementUnitSystem.METRIC,
     onRepeat: () -> Unit = {},
     onShare: () -> Unit = {},
+    onExportTcx: () -> Unit = {},
     onDelete: () -> Unit = {},
 ) {
     val isStrength = session.modality == WorkoutModality.STRENGTH.name
@@ -249,9 +364,10 @@ private fun HistorySessionCard(
         SESSION_DATE_FORMATTER.format(
             Instant.ofEpochMilli(session.startedAtUtcMillis).atZone(ZoneId.systemDefault()),
         )
+    var expanded by remember(session.sessionId) { mutableStateOf(false) }
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded },
         shape = RoundedCornerShape(FitBudDimens.CornerMd),
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -281,11 +397,26 @@ private fun HistorySessionCard(
                 style = MaterialTheme.typography.bodyMedium.tabular(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            HeartRateStatsLine(session)
-            if (!isStrength) {
-                ZoneDistributionBar(zoneDurationsMillis = defaultVisualZones(session))
+            if (expanded) {
+                session.notes?.takeIf { it.isNotBlank() }?.let { note ->
+                    Text(
+                        text = "Notas: $note",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                HeartRateStatsLine(session)
+                if (!isStrength) {
+                    ZoneDistributionBar(zoneDurationsMillis = defaultVisualZones(session))
+                }
+                HistorySessionActions(
+                    isStrength = isStrength,
+                    onRepeat = onRepeat,
+                    onShare = onShare,
+                    onExportTcx = onExportTcx,
+                    onDelete = onDelete,
+                )
             }
-            HistorySessionActions(onRepeat = onRepeat, onShare = onShare, onDelete = onDelete)
         }
     }
 }
@@ -357,14 +488,21 @@ private fun HistorySessionTitleRow(
 
 @Composable
 private fun HistorySessionActions(
+    isStrength: Boolean,
     onRepeat: () -> Unit,
     onShare: () -> Unit,
+    onExportTcx: () -> Unit,
     onDelete: () -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.End,
     ) {
+        if (!isStrength) {
+            TextButton(onClick = onExportTcx, modifier = Modifier.heightIn(min = FitBudDimens.TouchMin)) {
+                Text(text = ".TCX", color = MaterialTheme.colorScheme.primary)
+            }
+        }
         TextButton(onClick = onShare, modifier = Modifier.heightIn(min = FitBudDimens.TouchMin)) {
             Text(text = "Compartir", color = MaterialTheme.colorScheme.secondary)
         }
@@ -483,19 +621,41 @@ private fun convertBodyMetricValue(
 }
 
 @Composable
-private fun EmptyHistoryCard() {
+private fun EmptyHistoryCard(
+    onImportHevyClick: () -> Unit,
+    onHomeClick: () -> Unit,
+) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(FitBudDimens.CornerMd),
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Text(
-            text = "Aún no tienes sesiones en esta ventana de tiempo.",
+        Column(
             modifier = Modifier.padding(FitBudDimens.SpaceLg),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+            verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
+        ) {
+            Text(
+                text = "Aún no tienes sesiones en esta ventana de tiempo.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Button(
+                onClick = onImportHevyClick,
+                modifier = Modifier.fillMaxWidth().heightIn(min = FitBudDimens.TouchMin),
+                shape = RoundedCornerShape(FitBudDimens.CornerFull),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+            ) {
+                Text(text = "Importar CSV de Hevy", color = MaterialTheme.colorScheme.onPrimary)
+            }
+            OutlinedButton(
+                onClick = onHomeClick,
+                modifier = Modifier.fillMaxWidth().heightIn(min = FitBudDimens.TouchMin),
+                shape = RoundedCornerShape(FitBudDimens.CornerFull),
+            ) {
+                Text(text = "Ir a Inicio")
+            }
+        }
     }
 }
 

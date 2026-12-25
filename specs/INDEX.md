@@ -1,6 +1,6 @@
 # Índice Maestro de Especificaciones FitBud (`Spec-as-Source`)
 
-- **Última actualización:** `2026-12-19`
+- **Última actualización:** `2026-12-20`
 - **Validador automático:** [`tools/spec-validator/validate-specs.ps1`](../tools/spec-validator/validate-specs.ps1)
 
 ---
@@ -85,7 +85,7 @@
 
 ---
 
-## 8. Planes Técnicos y Tareas Atómicas (`Olas 1–4`)
+## 8. Planes Técnicos y Tareas Atómicas (`Olas 1–5`)
 
 | ID | Tipo | Estado | Archivo |
 | --- | --- | --- | --- |
@@ -93,19 +93,35 @@
 | `PLAN-0002` | Plan Ola 2 (Ghost Pacer 3D, FTP, Editor Remo, HRM `0x180D`) | `Approved` | [`PLAN-0002-wave2-ghost-pacer-ftp-course-builder-and-hrm.md`](./plans/PLAN-0002-wave2-ghost-pacer-ftp-course-builder-and-hrm.md) |
 | `PLAN-0003` | Plan Ola 3 (Mapa Muscular, Readiness, Tendencias, Share PNG) | `Approved` | [`PLAN-0003-wave3-muscle-heatmap-readiness-and-share-card.md`](./plans/PLAN-0003-wave3-muscle-heatmap-readiness-and-share-card.md) |
 | `PLAN-0004` | Plan Ola 4 (Wear OS Interactivo `v2`, Backup Semanal, `.tcx`/`.fit`) | `Approved` | [`PLAN-0004-wave4-interactive-wearos-v2-and-portability.md`](./plans/PLAN-0004-wave4-interactive-wearos-v2-and-portability.md) |
+| `PLAN-0005` | Plan Ola 5A (Coach Diario, Densidad HUD 3D, 1-Tap Overload, Hevy Aha!, Plateau) | `Approved` | [`PLAN-0005-wave5a-ux-cohesion-daily-coach-and-strength-flow.md`](./plans/PLAN-0005-wave5a-ux-cohesion-daily-coach-and-strength-flow.md) |
+| `PLAN-0006` | Plan Ola 5B (Híbridos Guiados, ERG Zone Lock, Ciclo Solar 3D, Desafíos Offline) | `Approved` | [`PLAN-0006-wave5b-hybrid-erg-zone-lock-dynamic-sky-and-challenges.md`](./plans/PLAN-0006-wave5b-hybrid-erg-zone-lock-dynamic-sky-and-challenges.md) |
+| `PLAN-0007` | Plan Ola 6 (Plan A — Cohesión UX, Última Milla, Ergonomía Fuerza e IA) | `Completed` | [`PLAN-0007-wave6-plan-a-ux-cohesion-and-ergonomics.md`](./plans/PLAN-0007-wave6-plan-a-ux-cohesion-and-ergonomics.md) |
+| `PLAN-0008` | Plan Ola 7 (Plan B — Calidad de Vida QoL, Hápticos y Fricción Cero) | `Completed` | [`PLAN-0008-wave7-plan-b-qol-and-ux-delight.md`](./plans/PLAN-0008-wave7-plan-b-qol-and-ux-delight.md) |
 | `TASK-0001` | Tarea Ola 1 — Motores puros Fuerza Pro / HIIT + Datos | `Done` | [`TASK-0001-wave1-domain-plate-swap-overload-hiit.md`](./tasks/TASK-0001-wave1-domain-plate-swap-overload-hiit.md) |
 | `TASK-0002` | Tarea Ola 1 — Audio Coach, HIIT Fullscreen y UI Fuerza Pro | `Done` | [`TASK-0002-wave1-audio-coach-and-strength-pro-ui.md`](./tasks/TASK-0002-wave1-audio-coach-and-strength-pro-ui.md) |
-| `TASK-0003` | Tarea Ola 2 — BLE HRM `0x180D` y Dominio Ghost/FTP/Builder | `Todo` | [`TASK-0003-wave2-ble-hrm-0x180d-and-ftp-ghost-domain.md`](./tasks/TASK-0003-wave2-ble-hrm-0x180d-and-ftp-ghost-domain.md) |
-| `TASK-0004` | Tarea Ola 2 — Ghost Pacer 3D, CourseBuilder y FTP UI | `Todo` | [`TASK-0004-wave2-ghost-pacer-3d-and-course-builder-ui.md`](./tasks/TASK-0004-wave2-ghost-pacer-3d-and-course-builder-ui.md) |
+| `TASK-0003` | Tarea Ola 2 — BLE HRM `0x180D` y Dominio Ghost/FTP/Builder | `Done` | [`TASK-0003-wave2-ble-hrm-0x180d-and-ftp-ghost-domain.md`](./tasks/TASK-0003-wave2-ble-hrm-0x180d-and-ftp-ghost-domain.md) |
+| `TASK-0004` | Tarea Ola 2 — Ghost Pacer 3D, CourseBuilder y FTP UI | `Done` | [`TASK-0004-wave2-ghost-pacer-3d-and-course-builder-ui.md`](./tasks/TASK-0004-wave2-ghost-pacer-3d-and-course-builder-ui.md) |
 | `TASK-0005` | Tarea Ola 3 — Mapa Muscular, Readiness, Tendencias y Share Card | `Done` | [`TASK-0005-wave3-muscle-heatmap-readiness-and-share-card.md`](./tasks/TASK-0005-wave3-muscle-heatmap-readiness-and-share-card.md) |
-| `TASK-0006` | Tarea Ola 4 — Wear OS Interactivo `v2`, Backup Semanal y `.tcx`/`.fit` | `Todo` | [`TASK-0006-wave4-interactive-wearos-v2-autobackup-fit.md`](./tasks/TASK-0006-wave4-interactive-wearos-v2-autobackup-fit.md) |
+| `TASK-0006` | Tarea Ola 4 — Wear OS Interactivo `v2`, Backup Semanal y `.tcx`/`.fit` | `Done` | [`TASK-0006-wave4-interactive-wearos-v2-autobackup-fit.md`](./tasks/TASK-0006-wave4-interactive-wearos-v2-autobackup-fit.md) |
 | `TASK-0007` | Tarea Extra — Google Auth, Health Connect, Vitales en Vivo y Audio Coach 4 Voces | `Done` | [`TASK-0007-google-health-watch-vitals-and-voice-coach.md`](./tasks/TASK-0007-google-health-watch-vitals-and-voice-coach.md) |
+| `TASK-0008` | Tarea Ola 5A — Motores Puros Coach Diario, Plateau/Deload y 1-Tap Overload | `Done` | [`TASK-0008-wave5a-daily-coach-plateau-and-1tap-overload-domain.md`](./tasks/TASK-0008-wave5a-daily-coach-plateau-and-1tap-overload-domain.md) |
+| `TASK-0009` | Tarea Ola 5A — UI Home Coach Diario, Densidad HUD 3D, Fuerza 1-Tap y Hevy Aha! | `Done` | [`TASK-0009-wave5a-home-coach-hud-density-and-hevy-aha-ui.md`](./tasks/TASK-0009-wave5a-home-coach-hud-density-and-hevy-aha-ui.md) |
+| `TASK-0010` | Tarea Ola 5B — Motores Puros Híbrido, ERG Zone Lock y Desafíos Offline | `Done` | [`TASK-0010-wave5b-hybrid-engine-erg-zone-lock-and-challenges-domain.md`](./tasks/TASK-0010-wave5b-hybrid-engine-erg-zone-lock-and-challenges-domain.md) |
+| `TASK-0011` | Tarea Ola 5B — Orquestación Híbrida, Ciclo Solar 3D y Pantalla de Desafíos | `Done` | [`TASK-0011-wave5b-hybrid-ui-dynamic-sky-3d-and-challenge-cards.md`](./tasks/TASK-0011-wave5b-hybrid-ui-dynamic-sky-3d-and-challenge-cards.md) |
+| `TASK-0012` | Tarea Ola 6 (A1) — Inicio Unificado, Desafíos, `.tcx` SAF y Backup Semanal | `Done` | [`TASK-0012-wave6-a1-unified-home-challenges-tcx-and-autobackup.md`](./tasks/TASK-0012-wave6-a1-unified-home-challenges-tcx-and-autobackup.md) |
+| `TASK-0013` | Tarea Ola 6 (A2) — Launch Sheet Remo 3D, CourseBuilder, `HR_SIGNAL_LOST`, Ciclo Solar e Híbridos | `Done` | [`TASK-0013-wave6-a2-rowing-launch-sheet-course-builder-3d-mood-and-hybrid.md`](./tasks/TASK-0013-wave6-a2-rowing-launch-sheet-course-builder-3d-mood-and-hybrid.md) |
+| `TASK-0014` | Tarea Ola 6 (A3) — Ergonomía Fuerza Pro, Keypad Táctil, 1-Tap Háptico y Badges Plateau | `Done` | [`TASK-0014-wave6-a3-strength-ergonomics-keypad-1tap-and-plateau-badges.md`](./tasks/TASK-0014-wave6-a3-strength-ergonomics-keypad-1tap-and-plateau-badges.md) |
+| `TASK-0015` | Tarea Ola 6 (A4) — Sub-tabs en Historial/Perfil y Cockpit de 3 Sensores en Dispositivos | `Done` | [`TASK-0015-wave6-a4-history-profile-tabs-and-sensor-cockpit.md`](./tasks/TASK-0015-wave6-a4-history-profile-tabs-and-sensor-cockpit.md) |
+| `TASK-0016` | Tarea Ola 7 — Motores Puros QoL, `QolPreferencesStore` y `FitBudHaptics` | `Done` | [`TASK-0016-wave7-qol-domain-engines-prefs-store-and-haptics.md`](./tasks/TASK-0016-wave7-qol-domain-engines-prefs-store-and-haptics.md) |
+| `TASK-0017` | Tarea Ola 7 (B1) — Onboarding 60 s, Resumen Post-Entreno, Recuperación y Sweat Lock 3D | `Done` | [`TASK-0017-wave7-b1-onboarding-post-workout-summary-recovery-and-sweat-lock.md`](./tasks/TASK-0017-wave7-b1-onboarding-post-workout-summary-recovery-and-sweat-lock.md) |
+| `TASK-0018` | Tarea Ola 7 (B2) — Swipe + Undo, Superseries, Historial Inline, Volumen y Hápticos Wear | `Done` | [`TASK-0018-wave7-b2-swipe-supersets-inline-history-volume-keys-and-wear-haptics.md`](./tasks/TASK-0018-wave7-b2-swipe-supersets-inline-history-volume-keys-and-wear-haptics.md) |
+| `TASK-0019` | Tarea Ola 7 (B3) — Auto-Tema Día, Toggles QoL en Perfil y Estados Vacíos Accionables | `Done` | [`TASK-0019-wave7-b3-auto-daylight-theme-qol-toggles-and-actionable-empty-states.md`](./tasks/TASK-0019-wave7-b3-auto-daylight-theme-qol-toggles-and-actionable-empty-states.md) |
 
 ---
 
 ## 9. Registro de Cambios Activos e Históricos (`Superseded`)
 
-- **Cambios activos (`Approved`):** `CHG-0001`, `CHG-0002`, `CHG-0006`, `CHG-0007`, `CHG-0009`, `CHG-0012`, `CHG-0014`, `CHG-0015`, `CHG-0016`, `CHG-0019`, `CHG-0020`, `CHG-0021`, `CHG-0022`, `CHG-0023`, `CHG-0024`, `CHG-0025` bajo [`specs/changes/`](./changes/).
+- **Cambios activos (`Approved`):** `CHG-0001`, `CHG-0002`, `CHG-0006`, `CHG-0007`, `CHG-0009`, `CHG-0012`, `CHG-0014`, `CHG-0015`, `CHG-0016`, `CHG-0019`, `CHG-0020`, `CHG-0021`, `CHG-0022`, `CHG-0023`, `CHG-0024`, `CHG-0025`, `CHG-0026`, `CHG-0027`, `CHG-0028`, `CHG-0029` bajo [`specs/changes/`](./changes/).
 - **Documentos sustituidos (`Superseded` — solo referencia histórica):**
   - [`SPEC-BLE-IFIT-RES-001`](./protocols/ble-ftms/SPEC-BLE-IFIT-RES-001-proform-ifit-resistance.md) → sustituido por [`PROTO-0002`](./protocols/ble-ftms/PROTO-0002-proform-sport-rl.md)
   - [`UI-0003`](./ui/UI-0003-3d-procedural-rowing-engine-gles20.md) → sustituido por [`UI-0005`](./ui/UI-0005-filament-sceneview-3d-engine.md)

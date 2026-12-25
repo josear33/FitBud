@@ -382,4 +382,55 @@ class Rowing3DEngineTest {
             assertTrue(waterSrc.contains("getNormalizedViewportCoord"), "water_pbr.mat must project screen UV")
         }
     }
+
+    @Test
+    fun `rowing coordinator updates ghost pacer delta and ftp power zone`() {
+        val coordinator = RowingSessionCoordinator()
+        coordinator.startSession(null)
+        coordinator.setFtpWatts(220.0)
+        coordinator.setGhostPacerConfig(
+            com.fitbud.core.domain.rowing.GhostPacerConfig(
+                mode = com.fitbud.core.domain.rowing.GhostPacerMode.TARGET_PACE_500M,
+                targetPaceSecPer500m = 120.0,
+            ),
+        )
+        coordinator.onTelemetrySample(
+            rowingSample("p-1", com.fitbud.core.domain.model.MetricType.POWER, 215.0, 120_000L),
+            120_000_000_000L,
+            120_000L,
+        )
+        coordinator.onTelemetrySample(
+            rowingSample("d-0", com.fitbud.core.domain.model.MetricType.DISTANCE, 0.0, 1_000L),
+            1_000_000_000L,
+            0L,
+        )
+        coordinator.onTelemetrySample(
+            rowingSample("d-1", com.fitbud.core.domain.model.MetricType.DISTANCE, 600.0, 120_000L),
+            120_000_000_000L,
+            120_000L,
+        )
+        assertEquals(com.fitbud.core.domain.rowing.RowingPowerZone.P4, coordinator.uiState.value.powerZone)
+        assertEquals(100.0, coordinator.uiState.value.ghostPacerState?.deltaMeters ?: 0.0, 1e-6)
+        assertTrue(coordinator.uiState.value.ghostPacerState?.isAhead == true)
+    }
+
+    private fun rowingSample(
+        id: String,
+        type: com.fitbud.core.domain.model.MetricType,
+        value: Double,
+        millis: Long,
+    ): com.fitbud.core.domain.model.MetricSample =
+        com.fitbud.core.domain.model.MetricSample(
+            sampleId = com.fitbud.core.domain.model.SampleId(id),
+            sessionId = com.fitbud.core.domain.model.SessionId("r-1"),
+            sourceDeviceId = com.fitbud.core.domain.model.DeviceId("rower"),
+            sourceCategory = com.fitbud.core.domain.model.DeviceCategory.FITNESS_MACHINE_ROWER,
+            metricType = type,
+            numericValue = value,
+            timestamp =
+                com.fitbud.core.domain.model.SampleTimestamp(
+                    monotonicNanos = millis * 1_000_000L,
+                    wallClockUtcEpochMillis = 1_750_000_000_000L + millis,
+                ),
+        )
 }

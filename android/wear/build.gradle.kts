@@ -23,6 +23,7 @@ dependencies {
     implementation(project(":core:wearable"))
     implementation(libs.androidx.wear.compose.material)
     implementation(libs.androidx.wear.compose.foundation)
+    implementation(libs.androidx.wear.tiles)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.health.services.client)
     implementation("com.google.guava:guava:31.1-android")

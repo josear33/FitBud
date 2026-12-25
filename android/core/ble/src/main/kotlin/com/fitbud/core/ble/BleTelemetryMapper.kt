@@ -15,6 +15,7 @@ import java.security.MessageDigest
 enum class BleMachineProtocol {
     PROFORM_SPORT_RL,
     FTMS,
+    HEART_RATE_STRAP_180D,
 }
 
 /**

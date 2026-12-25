@@ -1,0 +1,233 @@
+{
+  "schemaVersion": 1,
+  "dailyCoachCases": [
+    {
+      "id": "COACH-COLD-START-01",
+      "hasHistory": false,
+      "readinessScore": null,
+      "fatiguedMuscles": [],
+      "expectedAction": "ONBOARDING_OR_IMPORT_HEVY"
+    },
+    {
+      "id": "COACH-FATIGUED-LEGS-02",
+      "hasHistory": true,
+      "readinessScore": 68,
+      "fatiguedMuscles": [
+        "QUADRICEPS",
+        "HAMSTRINGS"
+      ],
+      "expectedAction": "UPPER_BODY_OR_ZONE2_ROW"
+    },
+    {
+      "id": "COACH-LOW-READINESS-03",
+      "hasHistory": true,
+      "readinessScore": 38,
+      "fatiguedMuscles": [
+        "CHEST",
+        "BACK",
+        "QUADRICEPS"
+      ],
+      "expectedAction": "ACTIVE_RECOVERY"
+    },
+    {
+      "id": "COACH-OPTIMAL-FRESH-04",
+      "hasHistory": true,
+      "readinessScore": 88,
+      "fatiguedMuscles": [],
+      "expectedAction": "PROGRESSIVE_STRENGTH_OR_INTERVAL_ROW"
+    }
+  ],
+  "oneTapOverloadCases": [
+    {
+      "id": "ONETAP-PROGRESS-01",
+      "targetRepMin": 6,
+      "targetRepMax": 8,
+      "lastWeightKg": 80.0,
+      "lastReps": 8,
+      "lastRpe": 7.5,
+      "incrementKg": 2.5,
+      "expectedWeightKg": 82.5,
+      "expectedReps": 6,
+      "expectedProgress": true
+    },
+    {
+      "id": "ONETAP-CONSOLIDATE-HIGH-RPE-02",
+      "targetRepMin": 6,
+      "targetRepMax": 8,
+      "lastWeightKg": 80.0,
+      "lastReps": 8,
+      "lastRpe": 9.5,
+      "incrementKg": 2.5,
+      "expectedWeightKg": 80.0,
+      "expectedReps": 8,
+      "expectedProgress": false
+    },
+    {
+      "id": "ONETAP-CONSOLIDATE-REPS-03",
+      "targetRepMin": 8,
+      "targetRepMax": 12,
+      "lastWeightKg": 60.0,
+      "lastReps": 9,
+      "lastRpe": 8.0,
+      "incrementKg": 2.5,
+      "expectedWeightKg": 60.0,
+      "expectedReps": 9,
+      "expectedProgress": false
+    }
+  ],
+  "plateauDeloadCases": [
+    {
+      "id": "PLATEAU-3-FLAT-01",
+      "recentEstimated1RmKg": [
+        100.0,
+        100.0,
+        99.5
+      ],
+      "recentReadinessScores": [
+        72,
+        70,
+        68
+      ],
+      "expectedStatus": "PLATEAU_DETECTED"
+    },
+    {
+      "id": "PROGRESSING-02",
+      "recentEstimated1RmKg": [
+        100.0,
+        102.5,
+        105.0
+      ],
+      "recentReadinessScores": [
+        75,
+        78,
+        80
+      ],
+      "expectedStatus": "PROGRESSING"
+    },
+    {
+      "id": "DELOAD-FATIGUE-03",
+      "recentEstimated1RmKg": [
+        102.5,
+        102.5,
+        100.0
+      ],
+      "recentReadinessScores": [
+        48,
+        44,
+        41
+      ],
+      "expectedStatus": "DELOAD_RECOMMENDED"
+    }
+  ],
+  "ergZoneLockCases": [
+    {
+      "id": "ZLOCK-STEP-DOWN-01",
+      "minBpm": 135,
+      "maxBpm": 145,
+      "hysteresisBpm": 3,
+      "cooldownSeconds": 15,
+      "currentResistance": 8,
+      "minLevel": 1,
+      "maxLevel": 24,
+      "secondsSinceLastChange": 20,
+      "avgHrBpm10s": 149.0,
+      "hrSampleAgeSeconds": 1,
+      "expectedResistance": 7,
+      "expectedDelta": -1,
+      "expectedState": "LOCKED"
+    },
+    {
+      "id": "ZLOCK-COOLDOWN-HOLD-02",
+      "minBpm": 135,
+      "maxBpm": 145,
+      "hysteresisBpm": 3,
+      "cooldownSeconds": 15,
+      "currentResistance": 8,
+      "minLevel": 1,
+      "maxLevel": 24,
+      "secondsSinceLastChange": 8,
+      "avgHrBpm10s": 151.0,
+      "hrSampleAgeSeconds": 1,
+      "expectedResistance": 8,
+      "expectedDelta": 0,
+      "expectedState": "COOLDOWN"
+    },
+    {
+      "id": "ZLOCK-IN-BAND-03",
+      "minBpm": 135,
+      "maxBpm": 145,
+      "hysteresisBpm": 3,
+      "cooldownSeconds": 15,
+      "currentResistance": 8,
+      "minLevel": 1,
+      "maxLevel": 24,
+      "secondsSinceLastChange": 25,
+      "avgHrBpm10s": 147.0,
+      "hrSampleAgeSeconds": 1,
+      "expectedResistance": 8,
+      "expectedDelta": 0,
+      "expectedState": "LOCKED"
+    },
+    {
+      "id": "ZLOCK-SIGNAL-LOST-04",
+      "minBpm": 135,
+      "maxBpm": 145,
+      "hysteresisBpm": 3,
+      "cooldownSeconds": 15,
+      "currentResistance": 8,
+      "minLevel": 1,
+      "maxLevel": 24,
+      "secondsSinceLastChange": 30,
+      "avgHrBpm10s": 140.0,
+      "hrSampleAgeSeconds": 12,
+      "expectedResistance": 8,
+      "expectedDelta": 0,
+      "expectedState": "HR_SIGNAL_LOST"
+    }
+  ],
+  "hybridWorkoutCases": [
+    {
+      "id": "HYBRID-ADVANCE-01",
+      "currentState": "ROWING_BLOCK",
+      "targetMeters": 500.0,
+      "accumulatedMeters": 502.0,
+      "cadenceSpm": 0.0,
+      "zeroCadenceSeconds": 5.0,
+      "expectedNextState": "STRENGTH_BLOCK"
+    },
+    {
+      "id": "HYBRID-HOLD-WATER-BREAK-02",
+      "currentState": "ROWING_BLOCK",
+      "targetMeters": 500.0,
+      "accumulatedMeters": 200.0,
+      "cadenceSpm": 0.0,
+      "zeroCadenceSeconds": 6.0,
+      "expectedNextState": "ROWING_BLOCK"
+    },
+    {
+      "id": "HYBRID-RESUME-ROW-03",
+      "currentState": "TRANSITION_READY",
+      "targetMeters": 500.0,
+      "accumulatedMeters": 0.0,
+      "cadenceSpm": 14.0,
+      "zeroCadenceSeconds": 0.0,
+      "expectedNextState": "ROWING_BLOCK"
+    }
+  ],
+  "seasonChallengeCases": [
+    {
+      "id": "CHALLENGE-COMPLETED-01",
+      "targetMeters": 50000.0,
+      "monthlyRowMeters": 51200.0,
+      "expectedStatus": "COMPLETED",
+      "expectedProgressRatio": 1.0
+    },
+    {
+      "id": "CHALLENGE-PROGRESS-02",
+      "targetMeters": 50000.0,
+      "monthlyRowMeters": 32000.0,
+      "expectedStatus": "IN_PROGRESS",
+      "expectedProgressRatio": 0.64
+    }
+  ]
+}

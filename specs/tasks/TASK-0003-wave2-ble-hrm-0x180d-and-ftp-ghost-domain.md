@@ -3,7 +3,7 @@
 - **ID:** `TASK-0003`
 - **Spec origen:** [`SPEC-0001`](../features/device-discovery/SPEC-0001-device-discovery.md), [`SPEC-0002`](../features/rowing-workout/SPEC-0002-rowing-workout.md), [`DOM-0002`](../domain/sensor-fusion-and-accumulators.md), [`DOM-0003`](../domain/training-programs-and-strength-model.md)
 - **Plan origen:** [`PLAN-0002`](../plans/PLAN-0002-wave2-ghost-pacer-ftp-course-builder-and-hrm.md)
-- **Estado:** `Todo`
+- **Estado:** `Done`
 
 ---
 
@@ -30,10 +30,10 @@ Activar el escaneo y conexión concurrente de bandas pectorales BLE `0x180D` (`P
 
 ## 3. Criterios de terminado (Definition of Done)
 
-- [ ] Parser binario `0x180D` independiente de `BluetoothGatt` con tests JVM (`ftms-vectors.json`).
-- [ ] `GhostPacerEngine`, `RowingFtpEngine` y `CustomCourseBuilderValidator` 100 % puros en `core/domain`.
-- [ ] Cero direcciones MAC en logs de producción (`CONST-0001`).
-- [ ] Fixtures `ghost-pacer-and-ftp-vectors.json` verificados por tests unitarios.
+- [x] Parser binario `0x180D` independiente de `BluetoothGatt` con tests JVM (`ftms-vectors.json`).
+- [x] `GhostPacerEngine`, `RowingFtpEngine` y `CustomCourseBuilderValidator` 100 % puros en `core/domain`.
+- [x] Cero direcciones MAC en logs de producción (`CONST-0001`).
+- [x] Fixtures `ghost-pacer-and-ftp-vectors.json` verificados por tests unitarios.
 
 ---
 

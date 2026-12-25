@@ -6,6 +6,7 @@ import com.fitbud.core.domain.strength.EquipmentType
 import com.fitbud.core.domain.strength.ExerciseDefinition
 import com.fitbud.core.domain.strength.ExerciseHistoricalBest
 import com.fitbud.core.domain.strength.MuscleGroup
+import com.fitbud.core.domain.strength.PlateauEvaluation
 import com.fitbud.core.domain.strength.RestTimerState
 import com.fitbud.core.domain.strength.StrengthExerciseEntry
 import com.fitbud.core.domain.strength.StrengthRoutine
@@ -46,4 +47,5 @@ data class StrengthWorkoutUiState(
     val liveHeartRateZone: HeartRateZone? = null,
     val pendingRoutineUpdatePrompt: Boolean = false,
     val sessionFinished: Boolean = false,
+    val plateauByExerciseId: Map<String, PlateauEvaluation> = emptyMap(),
 )

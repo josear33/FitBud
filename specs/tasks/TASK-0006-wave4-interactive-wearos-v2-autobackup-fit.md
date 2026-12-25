@@ -3,7 +3,7 @@
 - **ID:** `TASK-0006`
 - **Spec origen:** [`PROTO-0003`](../protocols/wearables/PROTO-0003-wearos-pixel-watch.md), [`PROTO-0004`](../protocols/health-platforms/PROTO-0004-google-auth-health-connect-drive.md), [`SPEC-0004`](../features/workout-history/SPEC-0004-unified-history-and-analytics.md), [`CONT-WEAR-002`](../contracts/wearos-telemetry-v2.schema.json)
 - **Plan origen:** [`PLAN-0004`](../plans/PLAN-0004-wave4-interactive-wearos-v2-and-portability.md)
-- **Estado:** `Todo`
+- **Estado:** `Done`
 
 ---
 
@@ -31,10 +31,10 @@ Implementar los contratos interactivos Wear OS `v2` (`/fitbud/v2/*`), `FitBudQui
 
 ## 3. Criterios de terminado (Definition of Done)
 
-- [ ] Retrocompatibilidad completa con paquetes `v1` (`wearos-telemetry-v1.schema.json`).
-- [ ] Payloads `v2` validados contra `wearos-v2-interactive-vectors.json` (`< 100 KB`).
-- [ ] Exportación `.tcx`/`.fit` y backup semanal respetando `WindowInsets`, SAF y privacidad `CONST-0001`.
-- [ ] Build exitoso de `:app:assembleDebug` y `:wear:assembleDebug`.
+- [x] Retrocompatibilidad completa con paquetes `v1` (`wearos-telemetry-v1.schema.json`).
+- [x] Payloads `v2` validados contra `wearos-v2-interactive-vectors.json` (`< 100 KB`).
+- [x] Exportación `.tcx`/`.fit` y backup semanal respetando `WindowInsets`, SAF y privacidad `CONST-0001`.
+- [x] Build exitoso de `:app:assembleDebug` y `:wear:assembleDebug`.
 
 ---
 

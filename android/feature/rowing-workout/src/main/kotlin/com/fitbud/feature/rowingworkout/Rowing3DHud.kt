@@ -6,8 +6,10 @@ import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -50,13 +52,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.fitbud.core.data.preferences.AppPreferencesStore
+import com.fitbud.core.data.preferences.HudDensityMode
+import com.fitbud.core.domain.courses.ErgZoneLockDecision
+import com.fitbud.core.domain.courses.ErgZoneLockState
 import com.fitbud.core.domain.model.SessionState
+import com.fitbud.core.domain.programs.HybridWorkoutState
 import com.fitbud.core.ui.components.formatPaceSecondsPer500m
 import com.fitbud.core.ui.icons.FitBudIcons
 import com.fitbud.core.ui.theme.FitBudColors
@@ -71,6 +79,8 @@ data class RowingHudOverlayState(
     val workoutState: RowingWorkoutUiState,
     val selectedBiome: Rowing3DBiome,
     val effectiveCadenceSpm: Double,
+    val zoneLockDecision: ErgZoneLockDecision? = null,
+    val hybridState: HybridWorkoutState? = null,
 )
 
 data class RowingHudActions(
@@ -104,12 +114,9 @@ fun Rowing3DHudOverlay(
                 fontScale = currentDensity.fontScale.coerceAtMost(1.15f),
             )
         }
-    val glassBg =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            FitBudColors.HudGlassObsidian
-        } else {
-            FitBudColors.HudGlassFallback
-        }
+    val glassBg = resolveHudGlassColor()
+    val (densityMode, cycleDensity) = rememberHudDensityControl()
+    var sweatLocked by remember { mutableStateOf(false) }
     var controlsOpen by remember { mutableStateOf(false) }
 
     CompositionLocalProvider(LocalDensity provides cappedDensity) {
@@ -129,14 +136,17 @@ fun Rowing3DHudOverlay(
 
             HudTopStrip(
                 hudState = hudState,
+                densityState = HudDensityControlState(densityMode, cycleDensity),
                 glassBg = glassBg,
                 onHomeClick = actions.onHomeClick,
                 onOpenControls = { controlsOpen = true },
+                onLockSweat = { sweatLocked = true },
                 modifier = Modifier.align(Alignment.TopCenter),
             )
 
             HudBottomDock(
                 hudState = hudState,
+                densityMode = densityMode,
                 breakpoint = breakpoint,
                 glassBg = glassBg,
                 actions = actions,
@@ -144,7 +154,9 @@ fun Rowing3DHudOverlay(
             )
         }
 
-        if (controlsOpen) {
+        if (sweatLocked) {
+            SweatLockOverlay(onUnlock = { sweatLocked = false })
+        } else if (controlsOpen) {
             HudSessionControlsDialog(
                 hudState = hudState,
                 actions = actions,
@@ -154,16 +166,71 @@ fun Rowing3DHudOverlay(
     }
 }
 
+private fun resolveHudGlassColor(): Color =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        FitBudColors.HudGlassObsidian
+    } else {
+        FitBudColors.HudGlassFallback
+    }
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SweatLockOverlay(onUnlock: () -> Unit) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(FitBudColors.ScrimDark.copy(alpha = 0.55f))
+                .combinedClickable(onClick = {}, onLongClick = onUnlock),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = FitBudColors.HudGlassFallback,
+            border = BorderStroke(1.dp, FitBudColors.PrimaryEmerald),
+        ) {
+            Text(
+                text = "Bloqueo anti-sudor · Mantén pulsado para desbloquear",
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                style = MaterialTheme.typography.labelLarge,
+                color = FitBudColors.PrimaryEmerald,
+            )
+        }
+    }
+}
+
+private data class HudDensityControlState(
+    val mode: HudDensityMode,
+    val onCycle: () -> Unit,
+)
+
+@Composable
+private fun rememberHudDensityControl(): Pair<HudDensityMode, () -> Unit> {
+    val context = LocalContext.current
+    val prefsStore = remember(context) { AppPreferencesStore(context) }
+    var mode by remember { mutableStateOf(prefsStore.loadPreferences().hudDensityMode) }
+    val onCycle = {
+        val next = nextHudDensityMode(mode)
+        mode = next
+        prefsStore.saveHudDensityMode(next)
+    }
+    return mode to onCycle
+}
+
+@Suppress("LongParameterList")
 @Composable
 private fun HudTopStrip(
     hudState: RowingHudOverlayState,
+    densityState: HudDensityControlState,
     glassBg: Color,
     onHomeClick: () -> Unit,
     onOpenControls: () -> Unit,
+    onLockSweat: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val state = hudState.workoutState
     val level = state.resistanceState?.effectiveLevel ?: state.manualResistanceLevel
+    val isImmersive = densityState.mode == HudDensityMode.IMMERSIVE
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -175,17 +242,183 @@ private fun HudTopStrip(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             HudCompactIconButton(glassBg = glassBg, onClick = onHomeClick)
-            HudTimerHeartRateCapsule(
-                durationMillis = state.activeDurationMillis,
-                heartRateBpm = state.heartRateBpm,
-                isPaused = state.sessionState is SessionState.Paused,
-                glassBg = glassBg,
-                onClick = onOpenControls,
-            )
-            HudResistancePill(level = level, glassBg = glassBg, onClick = onOpenControls)
+            if (!isImmersive) {
+                HudTimerHeartRateCapsule(
+                    durationMillis = state.activeDurationMillis,
+                    heartRateBpm = state.heartRateBpm,
+                    isPaused = state.sessionState is SessionState.Paused,
+                    glassBg = glassBg,
+                    onClick = onOpenControls,
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                HudSweatLockButton(glassBg = glassBg, onLongPressLock = onLockSweat)
+                HudDensityChip(mode = densityState.mode, glassBg = glassBg, onClick = densityState.onCycle)
+                if (!isImmersive) {
+                    HudResistancePill(level = level, glassBg = glassBg, onClick = onOpenControls)
+                }
+            }
         }
-        state.resistanceState?.upcomingChange?.let { upcoming ->
-            CountdownPill(upcoming.nextEffectiveLevel, upcoming.secondsRemaining.roundToInt())
+        if (!isImmersive) {
+            state.resistanceState?.upcomingChange?.let { upcoming ->
+                CountdownPill(upcoming.nextEffectiveLevel, upcoming.secondsRemaining.roundToInt())
+            }
+            if (hudState.zoneLockDecision?.state == ErgZoneLockState.HR_SIGNAL_LOST) {
+                HudStatusBannerPill(
+                    text = "FC perdida · Resistencia fijada",
+                    accent = FitBudColors.WarmupAmber,
+                    glassBg = glassBg,
+                )
+            }
+            hudState.hybridState?.let { hState ->
+                HudStatusBannerPill(
+                    text = "HÍBRIDO · ${hState.name}",
+                    accent = FitBudColors.SecondaryTeal,
+                    glassBg = glassBg,
+                )
+            }
+            if (state.ghostPacerState != null || state.powerZone != null) {
+                GhostAndPowerZoneRow(state = state, glassBg = glassBg)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HudStatusBannerPill(
+    text: String,
+    accent: Color,
+    glassBg: Color,
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = glassBg,
+        border = BorderStroke(1.dp, accent),
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            style = FitBudMicroLabelStyle,
+            color = accent,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HudSweatLockButton(
+    glassBg: Color,
+    onLongPressLock: () -> Unit,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier =
+            Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .combinedClickable(onClick = {}, onLongClick = onLongPressLock),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = glassBg,
+            border = BorderStroke(1.dp, FitBudColors.BorderDark),
+            modifier = Modifier.height(34.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                Text(
+                    text = "🔒",
+                    style = FitBudMicroLabelStyle,
+                    color = FitBudColors.TextSecondaryDark,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HudDensityChip(
+    mode: HudDensityMode,
+    glassBg: Color,
+    onClick: () -> Unit,
+) {
+    val label =
+        when (mode) {
+            HudDensityMode.IMMERSIVE -> "INM"
+            HudDensityMode.STANDARD -> "STD"
+            HudDensityMode.PRO -> "PRO"
+        }
+    val accent =
+        if (mode == HudDensityMode.STANDARD) FitBudColors.TextSecondaryDark else FitBudColors.PrimaryEmerald
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).clickable(onClick = onClick),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = glassBg,
+            border = BorderStroke(1.dp, accent),
+            modifier = Modifier.height(34.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                Text(
+                    text = label,
+                    style = FitBudMicroLabelStyle,
+                    color = accent,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+    }
+}
+
+private fun nextHudDensityMode(current: HudDensityMode): HudDensityMode =
+    when (current) {
+        HudDensityMode.IMMERSIVE -> HudDensityMode.STANDARD
+        HudDensityMode.STANDARD -> HudDensityMode.PRO
+        HudDensityMode.PRO -> HudDensityMode.IMMERSIVE
+    }
+
+@Composable
+private fun GhostAndPowerZoneRow(
+    state: RowingWorkoutUiState,
+    glassBg: Color,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        state.powerZone?.let { zone ->
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = glassBg,
+                border = BorderStroke(1.dp, FitBudColors.SecondaryTeal),
+            ) {
+                Text(
+                    text = zone.name,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    style = FitBudMicroLabelStyle,
+                    color = FitBudColors.SecondaryTeal,
+                )
+            }
+        }
+        state.ghostPacerState?.let { ghost ->
+            val sign = if (ghost.isAhead) "+" else ""
+            val label = "GHOST $sign${ghost.deltaMeters.roundToInt()}m"
+            val accent = if (ghost.isAhead) FitBudColors.PrimaryEmerald else FitBudColors.AlertDark
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = glassBg,
+                border = BorderStroke(1.dp, accent),
+            ) {
+                Text(
+                    text = label,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    style = FitBudMicroLabelStyle.tabular(),
+                    color = accent,
+                )
+            }
         }
     }
 }
@@ -195,19 +428,24 @@ private fun HudCompactIconButton(
     glassBg: Color,
     onClick: () -> Unit,
 ) {
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = glassBg,
-        border = BorderStroke(1.dp, FitBudColors.BorderDark),
-        modifier = Modifier.size(34.dp).clickable(onClick = onClick),
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).clickable(onClick = onClick),
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = FitBudIcons.Home,
-                contentDescription = "Inicio",
-                tint = FitBudColors.TextPrimaryDark,
-                modifier = Modifier.size(16.dp),
-            )
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = glassBg,
+            border = BorderStroke(1.dp, FitBudColors.BorderDark),
+            modifier = Modifier.size(34.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = FitBudIcons.Home,
+                    contentDescription = "Inicio",
+                    tint = FitBudColors.TextPrimaryDark,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
     }
 }
@@ -294,6 +532,7 @@ private fun HudResistancePill(
 @Composable
 private fun HudBottomDock(
     hudState: RowingHudOverlayState,
+    densityMode: HudDensityMode,
     breakpoint: HudBreakpoint,
     glassBg: Color,
     actions: RowingHudActions,
@@ -318,7 +557,7 @@ private fun HudBottomDock(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = vertPad),
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            if (breakpoint != HudBreakpoint.COMPACT_LANDSCAPE) {
+            if (breakpoint != HudBreakpoint.COMPACT_LANDSCAPE || densityMode == HudDensityMode.IMMERSIVE) {
                 hudState.workoutState.activeCourse?.let { course ->
                     CourseBlockIntensityBar(
                         course = course,
@@ -327,15 +566,65 @@ private fun HudBottomDock(
                     )
                 }
             }
-            if (breakpoint == HudBreakpoint.COMPACT_LANDSCAPE) {
+            if (densityMode == HudDensityMode.IMMERSIVE) {
+                HudImmersivePaceRow(paceSec = hudState.workoutState.paceSecondsPer500m)
+            } else if (breakpoint == HudBreakpoint.COMPACT_LANDSCAPE) {
                 HudLandscapeTelemetryRow(hudState, phaseProgress, actions)
             } else {
                 HudStandardTelemetryRow(hudState, phaseProgress, compact = breakpoint == HudBreakpoint.COMPACT_PORTRAIT)
+                if (densityMode == HudDensityMode.PRO) {
+                    HudProTelemetryStrip(hudState)
+                }
                 if (breakpoint == HudBreakpoint.TABLET) {
                     HudInlineControlRow(hudState.workoutState, actions)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun HudImmersivePaceRow(paceSec: Double?) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HudPaceZone(paceSec = paceSec, compact = false)
+    }
+}
+
+@Composable
+private fun HudProTelemetryStrip(hudState: RowingHudOverlayState) {
+    val state = hudState.workoutState
+    val level = state.resistanceState?.effectiveLevel ?: state.manualResistanceLevel
+    val hrLabel = state.heartRateBpm?.let { "$it BPM" } ?: "-- BPM"
+    val zoneLabel = state.powerZone?.name ?: "Z-"
+    val ghostLabel =
+        state.ghostPacerState?.let { g ->
+            val sign = if (g.isAhead) "+" else ""
+            "$sign${g.deltaMeters.roundToInt()}m"
+        } ?: "--"
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "${state.powerWatts.roundToInt()}W · $zoneLabel",
+            style = FitBudMicroLabelStyle.tabular(),
+            color = FitBudColors.SecondaryTeal,
+        )
+        Text(
+            text = "${hudState.effectiveCadenceSpm.roundToInt()} SPM · $hrLabel",
+            style = FitBudMicroLabelStyle.tabular(),
+            color = FitBudColors.Zone5Coral,
+        )
+        Text(
+            text = "R$level · GHOST $ghostLabel",
+            style = FitBudMicroLabelStyle.tabular(),
+            color = FitBudColors.PrimaryEmerald,
+        )
     }
 }
 

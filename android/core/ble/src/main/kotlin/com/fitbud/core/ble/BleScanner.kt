@@ -112,6 +112,7 @@ class BleScanner
                 recordName.startsWith(BleProtocolUuids.PROFORM_NAME_PREFIX, ignoreCase = true) ||
                     ParcelUuid(BleProtocolUuids.PROFORM_SERVICE) in uuids
             val isFtms = ParcelUuid(BleProtocolUuids.FTMS_SERVICE) in uuids
+            val isHrmStrap = ParcelUuid(BleProtocolUuids.HEART_RATE_SERVICE) in uuids
 
             return when {
                 isProForm ->
@@ -130,6 +131,16 @@ class BleScanner
                         displayName = recordName.ifBlank { "FTMS Rower" },
                         category = DeviceCategory.FITNESS_MACHINE_ROWER,
                         protocol = BleMachineProtocol.FTMS,
+                        rssiDbm = result.rssi,
+                        bluetoothDevice = device,
+                    )
+
+                isHrmStrap ->
+                    BleScanEvent(
+                        deviceId = BleDeviceIdHasher.hashAddress(device.address),
+                        displayName = recordName.ifBlank { "HRM Strap (0x180D)" },
+                        category = DeviceCategory.SENSOR_HEART_RATE_STRAP,
+                        protocol = BleMachineProtocol.HEART_RATE_STRAP_180D,
                         rssiDbm = result.rssi,
                         bluetoothDevice = device,
                     )

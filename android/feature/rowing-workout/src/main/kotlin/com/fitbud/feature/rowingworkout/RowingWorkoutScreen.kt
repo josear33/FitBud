@@ -40,13 +40,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.fitbud.core.data.ai.AiRowingCourseRequest
 import com.fitbud.core.data.db.WorkoutSessionEntity
+import com.fitbud.core.domain.courses.ErgZoneLockDecision
 import com.fitbud.core.domain.courses.MachineCourse
 import com.fitbud.core.domain.courses.SceneryMediaSource
+import com.fitbud.core.domain.programs.HybridWorkoutState
 import com.fitbud.core.ui.components.CancelWorkoutDialog
 import com.fitbud.core.ui.components.formatPaceSecondsPer500m
 import com.fitbud.core.ui.theme.FitBudColors
 import com.fitbud.core.ui.theme.FitBudDimens
 import com.fitbud.core.ui.theme.tabular
+import com.fitbud.feature.rowingworkout.engine3d.WorkoutSkyPhase
 import kotlin.math.roundToInt
 
 @Composable
@@ -60,6 +63,10 @@ fun RowingWorkoutScreen(
     onCancelWorkout: (saveToHistory: Boolean) -> Unit = {},
     onHomeClick: () -> Unit = {},
     modifier: Modifier = Modifier,
+    skyPhase: WorkoutSkyPhase = WorkoutSkyPhase.MAIN_WORK,
+    zoneLockDecision: ErgZoneLockDecision? = null,
+    hybridState: HybridWorkoutState? = null,
+    initialBiome: Rowing3DBiome? = null,
 ) {
     var showCancelDialog by rememberSaveable { mutableStateOf(false) }
     val callbacks =
@@ -74,7 +81,11 @@ fun RowingWorkoutScreen(
         )
 
     Box(modifier = modifier.fillMaxSize()) {
-        RowingWorkoutSceneAndHud(state = state, callbacks = callbacks)
+        RowingWorkoutSceneAndHud(
+            state = state,
+            callbacks = callbacks,
+            extras = RowingSceneExtras(skyPhase, zoneLockDecision, hybridState, initialBiome),
+        )
         if (showCancelDialog) {
             CancelWorkoutDialog(
                 onSaveAndCancel = {
@@ -101,13 +112,23 @@ private data class RowingWorkoutCallbacks(
     val onHomeClick: () -> Unit,
 )
 
+private data class RowingSceneExtras(
+    val skyPhase: WorkoutSkyPhase,
+    val zoneLockDecision: ErgZoneLockDecision?,
+    val hybridState: HybridWorkoutState?,
+    val initialBiome: Rowing3DBiome?,
+)
+
 @Composable
 private fun RowingWorkoutSceneAndHud(
     state: RowingWorkoutUiState,
     callbacks: RowingWorkoutCallbacks,
+    extras: RowingSceneExtras,
 ) {
     val theme = (state.activeCourse?.mediaSource as? SceneryMediaSource.Procedural2D)?.theme
-    var selectedBiome by rememberSaveable(theme) { mutableStateOf(theme.toDefault3DBiome()) }
+    var selectedBiome by rememberSaveable(theme, extras.initialBiome) {
+        mutableStateOf(extras.initialBiome ?: theme.toDefault3DBiome())
+    }
     val effectiveCadence = if (state.cadenceSpm > 0.5) state.cadenceSpm else 22.0
     val effectiveSpeed = if (state.cadenceSpm > 0.5) state.scenerySpeedFactor.toFloat() else 0.75f
 
@@ -116,6 +137,8 @@ private fun RowingWorkoutSceneAndHud(
             biome = selectedBiome,
             speedFactor = effectiveSpeed,
             cadenceSpm = effectiveCadence,
+            skyPhase = extras.skyPhase,
+            ghostDeltaMeters = state.ghostPacerState?.deltaMeters?.toFloat(),
             modifier = Modifier.fillMaxSize(),
         )
         Rowing3DHudOverlay(
@@ -124,6 +147,8 @@ private fun RowingWorkoutSceneAndHud(
                     workoutState = state,
                     selectedBiome = selectedBiome,
                     effectiveCadenceSpm = effectiveCadence,
+                    zoneLockDecision = extras.zoneLockDecision,
+                    hybridState = extras.hybridState,
                 ),
             actions =
                 RowingHudActions(
@@ -234,6 +259,7 @@ fun RowingCourseCatalogSection(
     onStartCourse: (MachineCourse) -> Unit = {},
     onAddCourseToPlan: (MachineCourse) -> Unit = {},
     onStartFreeRow: () -> Unit = {},
+    onCreateCourseClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     var inspectedCourse by remember { mutableStateOf<MachineCourse?>(null) }
@@ -244,24 +270,12 @@ fun RowingCourseCatalogSection(
         verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceMd),
     ) {
         CourseFilterChipsRow(selectedFilter = state.selectedFilter, onSelectFilter = onSelectFilter)
-        Button(
-            onClick = { showAiDialog = true },
-            enabled = !isGeneratingAiCourse,
-            shape = RoundedCornerShape(FitBudDimens.CornerFull),
-            modifier = Modifier.fillMaxWidth().heightIn(min = FitBudDimens.TouchMin),
-            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-        ) {
-            Text(
-                text = if (isGeneratingAiCourse) "Generando recorrido IA..." else "Generar recorrido con IA",
-                color = MaterialTheme.colorScheme.onPrimary,
-            )
-        }
-        OutlinedButton(
-            onClick = onStartFreeRow,
-            modifier = Modifier.fillMaxWidth().heightIn(min = FitBudDimens.TouchMin),
-        ) {
-            Text(text = "Iniciar Remo Libre")
-        }
+        CourseCatalogActionButtons(
+            isGeneratingAiCourse = isGeneratingAiCourse,
+            onOpenAiDialog = { showAiDialog = true },
+            onCreateCourseClick = onCreateCourseClick,
+            onStartFreeRow = onStartFreeRow,
+        )
         state.filteredCourses.forEach { course ->
             CourseCatalogItemCard(
                 course = course,
@@ -329,6 +343,42 @@ private fun RowingCatalogModalsHost(
             onAddToPlan = { onAddCourseToPlan(course) },
             onDismiss = onDismissInspect,
         )
+    }
+}
+
+@Composable
+private fun CourseCatalogActionButtons(
+    isGeneratingAiCourse: Boolean,
+    onOpenAiDialog: () -> Unit,
+    onCreateCourseClick: (() -> Unit)?,
+    onStartFreeRow: () -> Unit,
+) {
+    Button(
+        onClick = onOpenAiDialog,
+        enabled = !isGeneratingAiCourse,
+        shape = RoundedCornerShape(FitBudDimens.CornerFull),
+        modifier = Modifier.fillMaxWidth().heightIn(min = FitBudDimens.TouchMin),
+        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+    ) {
+        Text(
+            text = if (isGeneratingAiCourse) "Generando recorrido IA..." else "Generar recorrido con IA",
+            color = MaterialTheme.colorScheme.onPrimary,
+        )
+    }
+    onCreateCourseClick?.let { openBuilder ->
+        OutlinedButton(
+            onClick = openBuilder,
+            shape = RoundedCornerShape(FitBudDimens.CornerFull),
+            modifier = Modifier.fillMaxWidth().heightIn(min = FitBudDimens.TouchMin),
+        ) {
+            Text(text = "+ Crear recorrido personalizado")
+        }
+    }
+    OutlinedButton(
+        onClick = onStartFreeRow,
+        modifier = Modifier.fillMaxWidth().heightIn(min = FitBudDimens.TouchMin),
+    ) {
+        Text(text = "Iniciar Remo Libre")
     }
 }
 

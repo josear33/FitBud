@@ -14,6 +14,13 @@ data class OverloadSuggestion(
     val rationale: String,
 )
 
+data class OneTapOverloadResult(
+    val weightKg: Double,
+    val reps: Int,
+    val shouldProgress: Boolean,
+    val rationale: String,
+)
+
 object WarmupSetGenerator {
     private const val PCT_FIRST = 0.50
     private const val PCT_SECOND = 0.70
@@ -117,5 +124,30 @@ object ProgressiveOverloadAdvisor {
                 rationale = "Consolida peso actual antes de subir carga.",
             )
         }
+    }
+
+    fun computeOneTapOverload(
+        targetRepRange: IntRange,
+        lastWeightKg: Double,
+        lastReps: Int,
+        lastRpe: Double?,
+        weightIncrementKg: Double = DEFAULT_WEIGHT_INCREMENT_KG,
+    ): OneTapOverloadResult {
+        val suggestion =
+            suggestNextTarget(
+                targetRepRange = targetRepRange,
+                lastWorkingWeightKg = lastWeightKg,
+                lastCompletedReps = lastReps,
+                lastRpe = lastRpe,
+                weightIncrementKg = weightIncrementKg,
+            )
+        val nextWeight = suggestion?.suggestedWeightKg ?: lastWeightKg
+        val nextReps = suggestion?.suggestedReps ?: lastReps
+        return OneTapOverloadResult(
+            weightKg = nextWeight,
+            reps = nextReps,
+            shouldProgress = nextWeight > lastWeightKg,
+            rationale = suggestion?.rationale.orEmpty(),
+        )
     }
 }

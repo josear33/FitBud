@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.DocumentsContract
+import android.view.KeyEvent
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -18,6 +19,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -26,6 +28,8 @@ import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.lifecycleScope
 import com.fitbud.app.runtime.FitBudLiveRuntime
 import com.fitbud.core.data.db.WorkoutSessionEntity
+import com.fitbud.core.data.export.TcxWorkoutExporter
+import com.fitbud.core.domain.qol.DaylightThemeResolver
 import com.fitbud.core.ui.theme.FitBudTheme
 import com.fitbud.feature.devicediscovery.AppThemePreference
 import com.fitbud.feature.workouthistory.ShareCardBitmapRenderer
@@ -34,6 +38,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.util.Calendar
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -48,6 +53,21 @@ class MainActivity : ComponentActivity() {
                     !granted && !shouldShowRequestPermissionRationale(perm)
                 }
             liveRuntime.refreshPermissionsAndAdapter(permanentlyDenied = permanentlyDenied)
+        }
+
+    private var pendingTcxSession: WorkoutSessionEntity? = null
+
+    private val exportTcxLauncher =
+        registerForActivityResult(
+            ActivityResultContracts.CreateDocument("application/vnd.garmin.tcx+xml"),
+        ) { uri: Uri? ->
+            val session = pendingTcxSession
+            pendingTcxSession = null
+            if (uri != null && session != null) {
+                lifecycleScope.launch {
+                    writeTcxExportToUri(this@MainActivity, uri, session)
+                }
+            }
         }
 
     private val exportJsonLauncher =
@@ -117,12 +137,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             val keepScreenOn by liveRuntime.hasActiveWorkout.collectAsState()
             val deviceState by liveRuntime.deviceDiscovery.uiState.collectAsState()
+            val qolPrefs by liveRuntime.qolPrefs.collectAsState()
             val isDark =
-                when (deviceState.themePreference) {
-                    AppThemePreference.DARK -> true
-                    AppThemePreference.LIGHT -> false
-                    AppThemePreference.SYSTEM -> isSystemInDarkTheme()
-                }
+                resolveIsDarkTheme(
+                    preference = deviceState.themePreference,
+                    autoDaylightEnabled = qolPrefs.autoDaylightThemeEnabled,
+                )
             LaunchedEffect(keepScreenOn) {
                 if (keepScreenOn) {
                     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -138,7 +158,7 @@ class MainActivity : ComponentActivity() {
                         onRequestExportJson = {
                             exportJsonLauncher.launch("fitbud_historial_${System.currentTimeMillis()}.json")
                         },
-                        onRequestImportHevyCsv = ::launchHevyCsvPicker,
+                        onRequestImportHevyCsv = { launchHevyCsvPicker(importHevyCsvLauncher) },
                         onRequestGoogleSignIn = ::launchGoogleSignIn,
                         onRequestSyncDrive = {
                             liveRuntime.syncHistoryToDrive(
@@ -158,9 +178,28 @@ class MainActivity : ComponentActivity() {
                         },
                         onRequestHealthConnectPermissions = ::requestHealthConnectPermissions,
                         onShareSession = ::shareWorkoutSession,
+                        onExportTcxSession = { session ->
+                            pendingTcxSession = session
+                            exportTcxLauncher.launch("fitbud_${session.sessionId.take(TCX_ID_PREFIX_LEN)}.tcx")
+                        },
+                        onShareBadgeUri = { uri -> shareImageUri(this@MainActivity, uri) },
                     )
                 }
             }
+        }
+    }
+
+    override fun onKeyDown(
+        keyCode: Int,
+        event: KeyEvent?,
+    ): Boolean {
+        val enabled = liveRuntime.qolPrefs.value.volumeButtonsControlEnabled && liveRuntime.hasActiveWorkout.value
+        val isVolKey = keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
+        return if (enabled && isVolKey) {
+            handleWorkoutVolumeKey(liveRuntime, isVolumeUp = keyCode == KeyEvent.KEYCODE_VOLUME_UP)
+            true
+        } else {
+            super.onKeyDown(keyCode, event)
         }
     }
 
@@ -178,17 +217,7 @@ class MainActivity : ComponentActivity() {
     private fun writeHistoryExportToUri(uri: Uri) {
         lifecycleScope.launch {
             val json = liveRuntime.exportHistoryJson()
-            val saved =
-                withContext(Dispatchers.IO) {
-                    try {
-                        contentResolver.openOutputStream(uri)?.use { stream ->
-                            stream.write(json.toByteArray(Charsets.UTF_8))
-                            true
-                        } ?: false
-                    } catch (_: IOException) {
-                        false
-                    }
-                }
+            val saved = writeUtf8ToUri(contentResolver, uri, json)
             val message = if (saved) "Historial exportado en JSON" else "Error al exportar el historial"
             Toast.makeText(this@MainActivity, message, Toast.LENGTH_SHORT).show()
         }
@@ -208,18 +237,6 @@ class MainActivity : ComponentActivity() {
                 liveRuntime.importHevyCsv(csvText)
             }
         }
-    }
-
-    private fun launchHevyCsvPicker() {
-        importHevyCsvLauncher.launch(
-            arrayOf(
-                "text/*",
-                "application/csv",
-                "application/vnd.ms-excel",
-                "application/octet-stream",
-                "*/*",
-            ),
-        )
     }
 
     private fun launchGoogleSignIn() {
@@ -250,13 +267,7 @@ class MainActivity : ComponentActivity() {
             if (shareUri == null) {
                 Toast.makeText(this@MainActivity, "No se pudo generar la tarjeta", Toast.LENGTH_SHORT).show()
             } else {
-                val shareIntent =
-                    Intent(Intent.ACTION_SEND).apply {
-                        type = "image/png"
-                        putExtra(Intent.EXTRA_STREAM, shareUri)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                startActivity(Intent.createChooser(shareIntent, "Compartir entreno"))
+                shareImageUri(this@MainActivity, shareUri)
             }
         }
     }
@@ -285,6 +296,94 @@ class MainActivity : ComponentActivity() {
             }
         permissionLauncher.launch(permissions.toTypedArray())
     }
+}
+
+private const val TCX_ID_PREFIX_LEN = 12
+
+@Composable
+private fun resolveIsDarkTheme(
+    preference: AppThemePreference,
+    autoDaylightEnabled: Boolean,
+): Boolean {
+    val autoDay =
+        DaylightThemeResolver.shouldUseDayTheme(
+            Calendar.getInstance().get(Calendar.HOUR_OF_DAY),
+            autoDaylightEnabled,
+        )
+    return if (autoDay) {
+        false
+    } else {
+        when (preference) {
+            AppThemePreference.DARK -> true
+            AppThemePreference.LIGHT -> false
+            AppThemePreference.SYSTEM -> isSystemInDarkTheme()
+        }
+    }
+}
+
+private fun launchHevyCsvPicker(launcher: androidx.activity.result.ActivityResultLauncher<Array<String>>) {
+    launcher.launch(
+        arrayOf(
+            "text/*",
+            "application/csv",
+            "application/vnd.ms-excel",
+            "application/octet-stream",
+            "*/*",
+        ),
+    )
+}
+
+private fun handleWorkoutVolumeKey(
+    runtime: FitBudLiveRuntime,
+    isVolumeUp: Boolean,
+) {
+    val rowingActive =
+        runtime.rowing.uiState.value.sessionState is com.fitbud.core.domain.model.SessionState.Active
+    if (rowingActive) {
+        runtime.adjustRowingResistance(if (isVolumeUp) 1 else -1)
+    } else {
+        runtime.strength.completeNextPendingSet()
+    }
+}
+
+private suspend fun writeUtf8ToUri(
+    contentResolver: ContentResolver,
+    uri: Uri,
+    payload: String,
+): Boolean =
+    withContext(Dispatchers.IO) {
+        try {
+            contentResolver.openOutputStream(uri)?.use { stream ->
+                stream.write(payload.toByteArray(Charsets.UTF_8))
+                true
+            } ?: false
+        } catch (_: IOException) {
+            false
+        }
+    }
+
+private suspend fun writeTcxExportToUri(
+    activity: ComponentActivity,
+    uri: Uri,
+    session: WorkoutSessionEntity,
+) {
+    val xml = TcxWorkoutExporter.exportToXml(session)
+    val saved = writeUtf8ToUri(activity.contentResolver, uri, xml)
+    val message = if (saved) "Sesión exportada en TCX" else "Error al exportar TCX"
+    Toast.makeText(activity, message, Toast.LENGTH_SHORT).show()
+}
+
+private fun shareImageUri(
+    activity: ComponentActivity,
+    shareUri: Uri,
+) {
+    val shareIntent =
+        Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, shareUri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    activity.startActivity(Intent.createChooser(shareIntent, "Compartir"))
 }
 
 private fun resolveTreeDisplayName(
