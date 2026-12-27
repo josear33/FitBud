@@ -1,15 +1,15 @@
 package com.fitbud.app
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -18,20 +18,23 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.fitbud.core.domain.analytics.DailyCoachAction
 import com.fitbud.core.domain.analytics.DailyCoachRecommendation
 import com.fitbud.core.domain.analytics.ReadinessSnapshot
+import com.fitbud.core.ui.components.KineticGlassCard
 import com.fitbud.core.ui.icons.FitBudIcons
-import com.fitbud.core.ui.theme.FitBudColors
 import com.fitbud.core.ui.theme.FitBudDimens
+import com.fitbud.core.ui.theme.FitBudThemeTokens
 import com.fitbud.core.ui.theme.tabular
 
 /**
- * Unified Hero Daily Coach card (`CHG-0026` / `CHG-0028` / `TASK-0012`).
- * Merges readiness score, deterministic daily recommendation, and suggestion switcher in one card.
+ * Kinetic Ribbon AI Bio-Coach card (`UI-0006` / `CHG-0030`).
  */
 @Composable
 fun HomeDailyCoachCard(
@@ -43,71 +46,72 @@ fun HomeDailyCoachCard(
     onRefreshSuggestion: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    val accent = coachAccentColor(recommendation.action)
+    val ext = FitBudThemeTokens.extended
+    val violetWash = ext.violetSecondary.copy(alpha = 0.10f)
     val badgeScore = recommendation.readinessScore ?: readiness?.score
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(FitBudDimens.CornerLg),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.7f)),
+
+    KineticGlassCard(
+        modifier = modifier,
+        backgroundColor = violetWash,
+        borderColor = ext.violetSecondary.copy(alpha = 0.34f),
     ) {
-        Column(
-            modifier = Modifier.padding(FitBudDimens.SpaceLg),
-            verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
-        ) {
-            CoachHeaderRow(readinessScore = badgeScore, accent = accent)
-            Text(
-                text = suggestionTitle ?: recommendation.title,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = recommendation.rationale,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            readiness?.summaryText?.takeIf { it.isNotBlank() }?.let { summary ->
-                Text(
-                    text = summary,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = accent,
-                )
-            }
-            CoachActionsRow(
-                ctaLabel = recommendation.ctaLabel,
-                accent = accent,
-                isRefreshing = isRefreshingSuggestion,
-                onPrimaryClick = { onActionClick(recommendation.action) },
-                onRefreshClick = onRefreshSuggestion,
-            )
-        }
+        CoachHeaderRow(readinessScore = badgeScore, accent = ext.violetSecondary)
+        Text(
+            text = suggestionTitle ?: recommendation.title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = ext.inkPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = recommendation.rationale,
+            style = MaterialTheme.typography.bodySmall,
+            color = ext.inkSecondary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        CoachActionsRow(
+            ctaLabel = recommendation.ctaLabel,
+            isRefreshing = isRefreshingSuggestion,
+            onPrimaryClick = { onActionClick(recommendation.action) },
+            onRefreshClick = onRefreshSuggestion,
+        )
     }
 }
 
 @Composable
 private fun CoachActionsRow(
     ctaLabel: String,
-    accent: Color,
     isRefreshing: Boolean,
     onPrimaryClick: () -> Unit,
     onRefreshClick: (() -> Unit)?,
 ) {
+    val ext = FitBudThemeTokens.extended
+    val pillBrush = Brush.horizontalGradient(listOf(ext.violetSecondary, ext.violetSecondary.copy(alpha = 0.78f)))
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Button(
-            onClick = onPrimaryClick,
-            modifier = Modifier.weight(1f).heightIn(min = FitBudDimens.TouchMin),
-            shape = RoundedCornerShape(FitBudDimens.CornerFull),
-            colors = ButtonDefaults.buttonColors(containerColor = accent),
+        Box(
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = FitBudDimens.TouchMin)
+                    .clip(RoundedCornerShape(FitBudDimens.CornerFull))
+                    .background(pillBrush)
+                    .clickable(onClick = onPrimaryClick),
+            contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = ctaLabel,
+                style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
-                color = FitBudColors.BackgroundDark,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = FitBudDimens.SpaceMd),
             )
         }
         onRefreshClick?.let { refresh ->
@@ -116,8 +120,9 @@ private fun CoachActionsRow(
                 enabled = !isRefreshing,
                 modifier = Modifier.heightIn(min = FitBudDimens.TouchMin),
                 shape = RoundedCornerShape(FitBudDimens.CornerFull),
+                border = BorderStroke(1.dp, ext.borderHighlight),
             ) {
-                Text(text = if (isRefreshing) "..." else "Cambiar")
+                Text(text = if (isRefreshing) "..." else "Cambiar", color = ext.inkPrimary)
             }
         }
     }
@@ -128,6 +133,7 @@ private fun CoachHeaderRow(
     readinessScore: Int?,
     accent: Color,
 ) {
+    val ext = FitBudThemeTokens.extended
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -138,13 +144,13 @@ private fun CoachHeaderRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                imageVector = FitBudIcons.Train,
+                imageVector = FitBudIcons.AiSparkle,
                 contentDescription = null,
                 tint = accent,
             )
             Text(
-                text = "COACH DIARIO",
-                style = MaterialTheme.typography.labelLarge,
+                text = "AI BIO-COACH",
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = accent,
             )
@@ -152,29 +158,21 @@ private fun CoachHeaderRow(
         readinessScore?.let { score ->
             Surface(
                 shape = RoundedCornerShape(FitBudDimens.CornerFull),
-                color = accent.copy(alpha = 0.16f),
-                border = BorderStroke(1.dp, accent),
+                color = ext.mintPrimary.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, ext.mintPrimary.copy(alpha = 0.45f)),
             ) {
                 Text(
-                    text = "Readiness $score",
+                    text = "Readiness $score%",
                     modifier =
                         Modifier.padding(
                             horizontal = FitBudDimens.SpaceSm,
                             vertical = FitBudDimens.SpaceXs,
                         ),
-                    style = MaterialTheme.typography.labelMedium.tabular(),
+                    style = MaterialTheme.typography.labelSmall.tabular(),
                     fontWeight = FontWeight.Bold,
-                    color = accent,
+                    color = ext.mintPrimary,
                 )
             }
         }
     }
 }
-
-private fun coachAccentColor(action: DailyCoachAction): Color =
-    when (action) {
-        DailyCoachAction.ONBOARDING_OR_IMPORT_HEVY -> FitBudColors.SecondaryTeal
-        DailyCoachAction.ACTIVE_RECOVERY -> FitBudColors.WarmupAmber
-        DailyCoachAction.UPPER_BODY_OR_ZONE2_ROW -> FitBudColors.Zone2Emerald
-        DailyCoachAction.PROGRESSIVE_STRENGTH_OR_INTERVAL_ROW -> FitBudColors.PrimaryEmerald
-    }

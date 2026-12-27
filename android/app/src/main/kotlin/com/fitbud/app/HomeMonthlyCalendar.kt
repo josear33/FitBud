@@ -33,7 +33,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.fitbud.core.data.db.WorkoutSessionEntity
 import com.fitbud.core.domain.model.WorkoutModality
+import com.fitbud.core.ui.components.KineticGlassCard
 import com.fitbud.core.ui.theme.FitBudDimens
+import com.fitbud.core.ui.theme.FitBudThemeTokens
 import com.fitbud.core.ui.theme.tabular
 import java.time.Instant
 import java.time.LocalDate
@@ -102,54 +104,46 @@ fun CurrentMonthCalendarCard(
     val model = remember(sessions) { buildMonthlyCalendarModel(sessions) }
     var selectedDay by remember(model) { mutableStateOf<CalendarDayCell?>(null) }
 
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(FitBudDimens.CornerMd),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Column(
-            modifier = Modifier.padding(FitBudDimens.SpaceLg),
-            verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
+    val ext = FitBudThemeTokens.extended
+
+    KineticGlassCard(modifier = modifier) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
+            Text(
+                text = model.monthLabel.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                color = ext.mintPrimary,
+            )
+            Text(
+                text = "${model.workoutDaysCount} días activos",
+                style = MaterialTheme.typography.labelMedium.tabular(),
+                color = ext.inkSecondary,
+            )
+        }
+        CalendarWeekdayHeader()
+        CalendarWeeksGrid(
+            model = model,
+            selectedDay = selectedDay,
+            onSelectDay = { cell ->
+                selectedDay = if (selectedDay?.dayOfMonth == cell.dayOfMonth) null else cell
+            },
+        )
+        selectedDay?.takeIf { it.sessionCount > 0 }?.let { day ->
+            Surface(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                shape = RoundedCornerShape(FitBudDimens.CornerSm),
+                color = ext.surfaceGlassRail,
+                border = BorderStroke(1.dp, ext.mintPrimary.copy(alpha = 0.45f)),
             ) {
                 Text(
-                    text = model.monthLabel.uppercase(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.secondary,
+                    text = "Día ${day.dayOfMonth}: ${day.sessionTitles.distinct().joinToString(" · ")}",
+                    modifier = Modifier.padding(horizontal = FitBudDimens.SpaceMd, vertical = FitBudDimens.SpaceSm),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ext.inkPrimary,
                 )
-                Text(
-                    text = "${model.workoutDaysCount} días con entrenamiento",
-                    style = MaterialTheme.typography.labelMedium.tabular(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            CalendarWeekdayHeader()
-            CalendarWeeksGrid(
-                model = model,
-                selectedDay = selectedDay,
-                onSelectDay = { cell ->
-                    selectedDay = if (selectedDay?.dayOfMonth == cell.dayOfMonth) null else cell
-                },
-            )
-            selectedDay?.takeIf { it.sessionCount > 0 }?.let { day ->
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(FitBudDimens.CornerSm),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
-                ) {
-                    Text(
-                        text = "Día ${day.dayOfMonth}: ${day.sessionTitles.distinct().joinToString(" · ")}",
-                        modifier = Modifier.padding(horizontal = FitBudDimens.SpaceMd, vertical = FitBudDimens.SpaceSm),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
             }
         }
     }
@@ -208,39 +202,44 @@ private fun CalendarDayBadge(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val ext = FitBudThemeTokens.extended
     val hasWorkout = cell.sessionCount > 0
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(9.dp)
     val bgColor =
-        if (hasWorkout) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
+        when {
+            cell.hasStrength && !cell.hasRowing -> ext.coralEffort.copy(alpha = 0.20f)
+            hasWorkout -> ext.mintPrimary.copy(alpha = 0.18f)
+            else -> ext.surfaceGlassRail.copy(alpha = 0.45f)
+        }
     val textColor = dayTextColor(hasWorkout = hasWorkout, isToday = cell.isToday)
     val borderColor = dayBorderColor(isToday = cell.isToday, isSelected = isSelected)
     val borderMod = borderColor?.let { Modifier.border(1.5.dp, it, shape) } ?: Modifier
-    val hasMultiBadge = cell.sessionCount > 1 || (cell.hasRowing && cell.hasStrength)
     Box(
         modifier =
             modifier
                 .aspectRatio(1f)
                 .clip(shape)
-                .background(bgColor.copy(alpha = if (hasWorkout) 1f else 0.5f))
+                .background(bgColor)
                 .then(borderMod)
                 .clickable(enabled = hasWorkout, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = cell.dayOfMonth.toString(),
                 style = MaterialTheme.typography.labelMedium.tabular(),
                 fontWeight = if (hasWorkout || cell.isToday) FontWeight.Bold else FontWeight.Normal,
                 color = textColor,
             )
-            if (hasMultiBadge) {
-                Box(
-                    modifier =
-                        Modifier
-                            .size(4.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.onPrimary),
-                )
+            if (hasWorkout) {
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    if (cell.hasRowing) {
+                        Box(modifier = Modifier.size(4.dp).clip(CircleShape).background(ext.mintPrimary))
+                    }
+                    if (cell.hasStrength) {
+                        Box(modifier = Modifier.size(4.dp).clip(CircleShape).background(ext.coralEffort))
+                    }
+                }
             }
         }
     }
@@ -251,9 +250,9 @@ private fun dayTextColor(
     hasWorkout: Boolean,
     isToday: Boolean,
 ) = when {
-    hasWorkout -> MaterialTheme.colorScheme.onPrimary
-    isToday -> MaterialTheme.colorScheme.secondary
-    else -> MaterialTheme.colorScheme.onSurfaceVariant
+    hasWorkout -> FitBudThemeTokens.extended.inkPrimary
+    isToday -> FitBudThemeTokens.extended.violetSecondary
+    else -> FitBudThemeTokens.extended.inkSecondary
 }
 
 @Composable
@@ -261,7 +260,7 @@ private fun dayBorderColor(
     isToday: Boolean,
     isSelected: Boolean,
 ) = when {
-    isToday -> MaterialTheme.colorScheme.secondary
-    isSelected -> MaterialTheme.colorScheme.primary
+    isToday -> FitBudThemeTokens.extended.violetSecondary
+    isSelected -> FitBudThemeTokens.extended.mintPrimary
     else -> null
 }

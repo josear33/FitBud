@@ -4,6 +4,7 @@ package com.fitbud.feature.workouthistory
 
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -37,6 +39,7 @@ import com.fitbud.core.domain.model.WorkoutModality
 import com.fitbud.core.ui.components.FitBudTopBar
 import com.fitbud.core.ui.theme.FitBudColors
 import com.fitbud.core.ui.theme.FitBudDimens
+import com.fitbud.core.ui.theme.FitBudThemeTokens
 import com.fitbud.core.ui.theme.tabular
 import kotlin.math.roundToInt
 
@@ -52,7 +55,9 @@ fun SeasonChallengesScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    Column(modifier = modifier.fillMaxSize().safeDrawingPadding()) {
+    val ext = FitBudThemeTokens.extended
+    val canvasBrush = Brush.verticalGradient(listOf(ext.canvasTop, ext.canvasBottom))
+    Column(modifier = modifier.fillMaxSize().background(canvasBrush).safeDrawingPadding()) {
         FitBudTopBar(title = "Desafíos del Mes", onHomeClick = onHomeClick)
         LazyColumn(
             modifier =

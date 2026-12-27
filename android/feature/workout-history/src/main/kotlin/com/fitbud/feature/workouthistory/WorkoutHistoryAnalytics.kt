@@ -3,6 +3,10 @@ package com.fitbud.feature.workouthistory
 import com.fitbud.core.data.db.WorkoutSessionEntity
 import com.fitbud.core.domain.model.BodyMeasurementEntry
 import com.fitbud.core.ui.components.ChartBarBucket
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.roundToInt
 
 private const val PERCENT_SCALE = 100.0
@@ -61,9 +65,11 @@ internal fun computeBodyTrendSeries(
         BodyMeasurementTrendSeries(kind = kind)
     } else {
         val recent = points.takeLast(WorkoutHistoryCoordinator.CHART_BUCKETS_COUNT)
+        val dateFmt = DateTimeFormatter.ofPattern("dd/MM", Locale("es", "ES"))
         val buckets =
-            recent.mapIndexed { idx, (_, value) ->
-                ChartBarBucket(label = "M${idx + 1}", value = value)
+            recent.map { (ts, value) ->
+                val label = Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).format(dateFmt)
+                ChartBarBucket(label = label, value = value)
             }
         val latest = points.last().second
         val delta = if (points.size >= 2) latest - points.first().second else null

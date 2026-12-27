@@ -30,6 +30,7 @@ import com.fitbud.core.domain.model.UnitConverters
 import com.fitbud.core.ui.components.MuscleHeatmapCard
 import com.fitbud.core.ui.theme.FitBudColors
 import com.fitbud.core.ui.theme.FitBudDimens
+import com.fitbud.core.ui.theme.FitBudThemeTokens
 import com.fitbud.core.ui.theme.tabular
 import kotlin.math.roundToInt
 
@@ -68,12 +69,12 @@ fun HevyImportAhaModal(
                 onClick = onDismiss,
                 modifier = Modifier.heightIn(min = FitBudDimens.TouchMin),
                 shape = RoundedCornerShape(FitBudDimens.CornerFull),
-                colors = ButtonDefaults.buttonColors(containerColor = FitBudColors.PrimaryEmerald),
+                colors = ButtonDefaults.buttonColors(containerColor = FitBudThemeTokens.extended.coralEffort),
             ) {
                 Text(
                     text = "Ver mi progreso",
                     fontWeight = FontWeight.Bold,
-                    color = FitBudColors.BackgroundDark,
+                    color = androidx.compose.ui.graphics.Color.White,
                 )
             }
         },

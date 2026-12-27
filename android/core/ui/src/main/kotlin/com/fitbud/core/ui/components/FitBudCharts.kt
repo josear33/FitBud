@@ -3,7 +3,6 @@
 package com.fitbud.core.ui.components
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -50,11 +49,16 @@ fun FitBudTopBar(
     title: String,
     onHomeClick: () -> Unit = {},
     modifier: Modifier = Modifier,
+    showBackButton: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    Column(modifier = modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+    Column(modifier = modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = FitBudDimens.SpaceLg, vertical = 12.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .kineticRailTopSafePadding()
+                    .padding(horizontal = FitBudDimens.SpaceLg, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -63,52 +67,31 @@ fun FitBudTopBar(
                 horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
                 modifier = Modifier.weight(1f),
             ) {
-                Surface(
-                    shape = RoundedCornerShape(FitBudDimens.CornerSm),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier =
-                        Modifier
-                            .size(FitBudDimens.IconButtonSize)
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp)),
-                ) {
-                    IconButton(onClick = onHomeClick) {
-                        Icon(
-                            imageVector = FitBudIcons.Home,
-                            contentDescription = "Volver a Inicio",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                        )
+                if (showBackButton) {
+                    Surface(
+                        shape = RoundedCornerShape(FitBudDimens.CornerSm),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier =
+                            Modifier
+                                .size(FitBudDimens.IconButtonSize)
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(9.dp)),
+                    ) {
+                        IconButton(onClick = onHomeClick) {
+                            Icon(
+                                imageVector = FitBudIcons.BackChevron,
+                                contentDescription = "Volver",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
                     }
                 }
-                Surface(
-                    shape = RoundedCornerShape(FitBudDimens.CornerXs),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                ) {
-                    Text(
-                        text = "FITBUD",
-                        modifier = Modifier.padding(horizontal = FitBudDimens.SpaceSm, vertical = 2.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier =
-                        Modifier.border(
-                            1.dp,
-                            MaterialTheme.colorScheme.outlineVariant,
-                            RoundedCornerShape(6.dp),
-                        ),
-                ) {
-                    Text(
-                        text = title.uppercase(),
-                        modifier = Modifier.padding(horizontal = FitBudDimens.SpaceSm, vertical = FitBudDimens.SpaceXs),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Text(
+                    text = title.uppercase(),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -169,7 +152,8 @@ fun MetricBarChart(
     unitLabel: String,
     modifier: Modifier = Modifier,
 ) {
-    val maxVal = buckets.maxOfOrNull { it.value }?.coerceAtLeast(1.0) ?: 1.0
+    val rawMax = buckets.maxOfOrNull { it.value } ?: 0.0
+    val scaleMax = rawMax.coerceAtLeast(1.0)
     val nonZeroAvg = buckets.filter { it.value > 0.0 }.map { it.value }.average().takeIf { !it.isNaN() } ?: 0.0
     val chartShape = RoundedCornerShape(FitBudDimens.CornerMd)
     val barActive = MaterialTheme.colorScheme.primary
@@ -195,16 +179,22 @@ fun MetricBarChart(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                val maxColor =
+                    if (rawMax > 0.0) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
                 Text(
-                    text = "MÁX ${maxVal.roundToInt()} $unitLabel",
+                    text = "MÁX ${rawMax.roundToInt()} $unitLabel",
                     style = MaterialTheme.typography.labelMedium.tabular(),
-                    color = MaterialTheme.colorScheme.primary,
+                    color = maxColor,
                 )
             }
             Canvas(modifier = Modifier.fillMaxWidth().height(92.dp)) {
                 if (buckets.isEmpty()) return@Canvas
                 if (nonZeroAvg > 0.0) {
-                    val avgY = size.height * (1f - (nonZeroAvg / maxVal).toFloat().coerceIn(0.06f, 0.95f))
+                    val avgY = size.height * (1f - (nonZeroAvg / scaleMax).toFloat().coerceIn(0.06f, 0.95f))
                     drawLine(
                         color = targetLineColor,
                         start = Offset(0f, avgY),
@@ -217,7 +207,8 @@ fun MetricBarChart(
                 val maxBarPx = 30.dp.toPx()
                 val barWidth = (slotWidth * 0.56f).coerceIn(8f, maxBarPx)
                 buckets.forEachIndexed { index, bucket ->
-                    val fraction = (bucket.value / maxVal).toFloat().coerceIn(0.06f, 1f)
+                    val fraction =
+                        if (bucket.value <= 0.0) 0.04f else (bucket.value / scaleMax).toFloat().coerceIn(0.08f, 1f)
                     val barHeight = size.height * fraction
                     val left = index * slotWidth + (slotWidth - barWidth) * 0.5f
                     val top = size.height - barHeight

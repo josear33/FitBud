@@ -4,126 +4,199 @@ package com.fitbud.core.ui.icons
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
 
 /**
- * Custom lightweight Material-style 24dp vector icons for FitBud tabs and actions.
+ * Unified Kinetic Ribbon geometric stroke icon set (`24dp`, `1.85dp` stroke, rounded caps/joins).
+ * Legacy icon names are preserved for backward compatibility across modules.
  */
 object FitBudIcons {
-    val Train: ImageVector by lazy {
-        buildIcon(
-            "FitBudTrain",
-            "M13 2L4 14h6l-1 8 9-12h-6l1-8z",
+    // Primary Thumb Rail & Navigation Icons
+    val RailHome: ImageVector by lazy {
+        buildStrokeIcon(
+            "FitBudRailHome",
+            "M4 11.2L12 4.5l8 6.7V19a1.5 1.5 0 0 1-1.5 1.5H14.5v-5.5h-5v5.5H5.5A1.5 1.5 0 0 1 4 19v-7.8z",
         )
     }
+    val RailTrain: ImageVector by lazy {
+        buildStrokeIcon(
+            "FitBudRailTrain",
+            "M3 10.5v3M6 8v8M18 8v8M21 10.5v3M6 12h12",
+        )
+    }
+    val RailRowing: ImageVector by lazy {
+        buildStrokeIcon(
+            "FitBudRailRowing",
+            "M4 18c2-1.4 4-1.4 6 0s4 1.4 6 0 3.2-1.1 4-.4M7.5 13l5-6.5M11.5 13.5l6.5-5M15.5 6.5l2.5 2",
+        )
+    }
+    val RailStrength: ImageVector by lazy { RailTrain }
+    val RailHealth: ImageVector by lazy {
+        buildStrokeIcon(
+            "FitBudRailHealth",
+            "M3.5 12h3.5l2.2-5 3.6 10 2.2-5h5.5",
+        )
+    }
+    val RailSettings: ImageVector by lazy {
+        buildStrokeIcon(
+            "FitBudRailSettings",
+            "M12 8.8a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4z" +
+                "M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2" +
+                "M6 6l1.6 1.6M16.4 16.4L18 18M18 6l-1.6 1.6M7.6 16.4L6 18",
+        )
+    }
+    val BackChevron: ImageVector by lazy {
+        buildStrokeIcon("FitBudBackChevron", "M15 5l-7 7 7 7")
+    }
+
+    // Contextual Rail Action Icons
+    val ActionAdd: ImageVector by lazy {
+        buildStrokeIcon("FitBudActionAdd", "M12 5v14M5 12h14")
+    }
+    val ActionNotes: ImageVector by lazy {
+        buildStrokeIcon(
+            "FitBudActionNotes",
+            "M6 4.5h9l3.5 3.5V19a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 19V6A1.5 1.5 0 0 1 6 4.5z" +
+                "M8.5 11h7M8.5 15h4.5",
+        )
+    }
+    val ActionDone: ImageVector by lazy {
+        buildStrokeIcon("FitBudActionDone", "M5 12.5l4.5 4.5L19 7.5")
+    }
+
+    // Exercise Thread Icons
+    val ExBench: ImageVector by lazy {
+        buildStrokeIcon("FitBudExBench", "M4 13h16M7 9v8M17 9v8M9.5 16.5h5")
+    }
+    val ExRow: ImageVector by lazy {
+        buildStrokeIcon("FitBudExRow", "M4.5 14l5-6M9.5 16l6.5-7M4 19c2.5-1.2 5.5-1.2 8 0s5.5 1.2 8 0")
+    }
+    val ExSquat: ImageVector by lazy {
+        buildStrokeIcon("FitBudExSquat", "M12 5.5a1.5 1.5 0 1 0 0 .01M6.5 8.5h11M8 19l2-5.5 2 2 2-2 2 5.5")
+    }
+    val ExCore: ImageVector by lazy {
+        buildStrokeIcon("FitBudExCore", "M12 4.5l7 7.5-7 7.5-7-7.5zM12 9v6M9 12h6")
+    }
+    val ExOverhead: ImageVector by lazy {
+        buildStrokeIcon("FitBudExOverhead", "M12 19V6M7 10.5l5-4.5 5 4.5M5 6h14")
+    }
+    val ExDeadlift: ImageVector by lazy {
+        buildStrokeIcon("FitBudExDeadlift", "M4 17.5h16M6 14v7M18 14v7M9.5 17.5l2.5-9 2.5 9")
+    }
+    val ExPullup: ImageVector by lazy {
+        buildStrokeIcon("FitBudExPullup", "M4 6h16M12 10.5a1.5 1.5 0 1 0 0 .01M8 14l4-3 4 3M10 19l2-5 2 5")
+    }
+
+    // Telemetry & Wellness Icons
+    val SleepMoon: ImageVector by lazy {
+        buildStrokeIcon("FitBudSleepMoon", "M18.5 14.5A7 7 0 0 1 9.5 5.5a7.5 7.5 0 1 0 9 9z")
+    }
+    val HrvWave: ImageVector by lazy {
+        buildStrokeIcon("FitBudHrvWave", "M3 13h3.2l1.8-4.5 3.2 8 2.4-6 1.8 2.5H21")
+    }
+    val HeartRhr: ImageVector by lazy {
+        buildStrokeIcon(
+            "FitBudHeartRhr",
+            "M12 19.5s-7-4.4-7-9.6a4 4 0 0 1 7-2.6 4 4 0 0 1 7 2.6c0 5.2-7 9.6-7 9.6z",
+        )
+    }
+    val FlameKcal: ImageVector by lazy {
+        buildStrokeIcon(
+            "FitBudFlameKcal",
+            "M12 3.8c1.5 2.5 4.8 4.4 4.8 9a4.8 4.8 0 0 1-9.6 0" +
+                "c0-2.5 1.4-4.7 2.8-6 .2 1.7 1.1 2.5 2 2.5.4-1.8.4-3.7 0-5.5z",
+        )
+    }
+    val DistanceWave: ImageVector by lazy {
+        buildStrokeIcon(
+            "FitBudDistanceWave",
+            "M3.5 9c2.5-2 5.5-2 8.5 0s6 2 8.5 0M3.5 15c2.5-2 5.5-2 8.5 0s6 2 8.5 0",
+        )
+    }
+    val TimerClock: ImageVector by lazy {
+        buildStrokeIcon("FitBudTimerClock", "M12 4.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15zM12 8v4l2.8 1.8")
+    }
+    val BleFtms: ImageVector by lazy {
+        buildStrokeIcon("FitBudBleFtms", "M7.5 7.5l9 9-4.5 4v-17l4.5 4-9 9")
+    }
+    val WearOsWatch: ImageVector by lazy {
+        buildStrokeIcon(
+            "FitBudWearOsWatch",
+            "M8 8.5a4 4 0 0 1 8 0v7a4 4 0 0 1-8 0zM9.5 4.5h5M9.5 19.5h5",
+        )
+    }
+    val AiSparkle: ImageVector by lazy {
+        buildStrokeIcon(
+            "FitBudAiSparkle",
+            "M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9L12 18.5l-1.9-5.6-5.6-1.9 5.6-1.9z",
+        )
+    }
+    val TrophyPr: ImageVector by lazy {
+        buildStrokeIcon(
+            "FitBudTrophyPr",
+            "M7.5 5h9v4.5a4.5 4.5 0 0 1-9 0V5zM7.5 6.5H5v2a3 3 0 0 0 2.8 3" +
+                "M16.5 6.5H19v2a3 3 0 0 1-2.8 3M12 14v4M9 19h6",
+        )
+    }
+
+    // Legacy Aliases (Unified Kinetic Stroke Style)
+    val Train: ImageVector by lazy { RailTrain }
     val Explore: ImageVector by lazy {
-        buildIcon(
+        buildStrokeIcon(
             "FitBudExplore",
-            "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm3.8 6.2l-2.3 5.3-5.3 2.3 2.3-5.3 5.3-2.3z",
+            "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM14.8 9.2l-1.8 4.4-4.4 1.8 1.8-4.4z",
         )
     }
     val History: ImageVector by lazy {
-        buildIcon(
-            "FitBudHistory",
-            "M5 19h3v-7H5v7zm5.5 0h3V5h-3v14zm5.5 0h3v-4h-3v4z",
-        )
+        buildStrokeIcon("FitBudHistory", "M5.5 19v-5.5M12 19V5.5M18.5 19v-8.5")
     }
-    val Devices: ImageVector by lazy {
-        buildIcon(
-            "FitBudDevices",
-            "M17.71 7.71L12 2h-1v7.59L6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 11 14.41V22h1l5.71-5.71" +
-                "-4.3-4.29 4.3-4.29zM13 5.83l1.88 1.88L13 9.59V5.83zm1.88 10.46L13 18.17v-3.76l1.88 1.88z",
-        )
-    }
+    val Devices: ImageVector by lazy { BleFtms }
     val Profile: ImageVector by lazy {
-        buildIcon(
+        buildStrokeIcon(
             "FitBudProfile",
-            "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-4.4 0-8 2-8 4.5V21h16v-2.5c0-2.5-3.6-4.5-8-4.5z",
+            "M12 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM5.5 19.5c0-3.2 2.9-5.5 6.5-5.5s6.5 2.3 6.5 5.5",
         )
     }
-    val Home: ImageVector by lazy {
-        buildIcon(
-            "FitBudHome",
-            "M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3l9-8z",
-        )
-    }
-    val Add: ImageVector by lazy {
-        buildIcon(
-            "FitBudAdd",
-            "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z",
-        )
-    }
+    val Home: ImageVector by lazy { RailHome }
+    val Add: ImageVector by lazy { ActionAdd }
     val Edit: ImageVector by lazy {
-        buildIcon(
-            "FitBudEdit",
-            "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zm17.71-10.21a1 1 0 0 0 0-1.41l-2.34-2.34" +
-                "a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z",
-        )
+        buildStrokeIcon("FitBudEdit", "M4.5 19.5h4l10-10-4-4-10 10v4zM13 7l4 4")
     }
     val Delete: ImageVector by lazy {
-        buildIcon(
-            "FitBudDelete",
-            "M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z",
-        )
+        buildStrokeIcon("FitBudDelete", "M5.5 7h13M9.5 7V4.5h5V7M7.5 7l.8 12h7.4l.8-12")
     }
     val Export: ImageVector by lazy {
-        buildIcon(
-            "FitBudExport",
-            "M5 20h14v-2H5v2zm7-16l-5 5h3v5h4V9h3l-5-5z",
-        )
+        buildStrokeIcon("FitBudExport", "M12 15V4.5M8 8.5l4-4 4 4M5 18.5h14")
     }
-
     val Import: ImageVector by lazy {
-        buildIcon(
-            "FitBudImport",
-            "M5 20h14v-2H5v2zm14-9h-4V3H9v6H5l7 7 7-7z",
-        )
+        buildStrokeIcon("FitBudImport", "M12 4.5V15M8 11l4 4 4-4M5 18.5h14")
     }
-
-    val Timer: ImageVector by lazy {
-        buildIcon(
-            "FitBudTimer",
-            "M15 1H9v2h6V1zm-4 13h2V8h-2v6zm8.03-6.61l1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42 1.42" +
-                "C16.07 4.74 14.12 4 12 4c-4.97 0-9 4.03-9 9s4.02 9 9 9 9-4.03 9-9c0-2.12-.74-4.07-1.97-5.61z" +
-                "M12 20c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z",
-        )
-    }
-
+    val Timer: ImageVector by lazy { TimerClock }
     val Visibility: ImageVector by lazy {
-        buildIcon(
+        buildStrokeIcon(
             "FitBudVisibility",
-            "M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5z" +
-                "M12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z" +
-                "m0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z",
+            "M2.8 12s3.5-6 9.2-6 9.2 6 9.2 6-3.5 6-9.2 6-9.2-6-9.2-6zM12 9.5a2.5 2.5 0 1 0 0 5",
         )
     }
-
     val VisibilityOff: ImageVector by lazy {
-        buildIcon(
+        buildStrokeIcon(
             "FitBudVisibilityOff",
-            "M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92" +
-                "c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16" +
-                "C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10.02 1 12" +
-                "c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27z" +
-                "M7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55" +
-                "c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2z" +
-                "m4.31-.78l3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z",
+            "M4 4l16 16M9.9 6.3A9.6 9.6 0 0 1 12 6c5.7 0 9.2 6 9.2 6a14 14 0 0 1-2.5 3.2" +
+                "M6.5 8.2A14 14 0 0 0 2.8 12s3.5 6 9.2 6c1.5 0 2.9-.4 4.1-1",
         )
     }
-
     val Tune: ImageVector by lazy {
-        buildIcon(
-            "FitBudTune",
-            "M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2z" +
-                "M7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z",
-        )
+        buildStrokeIcon("FitBudTune", "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4")
     }
 
-    private fun buildIcon(
+    private fun buildStrokeIcon(
         name: String,
         svgPathData: String,
+        strokeWidth: Float = 1.85f,
     ): ImageVector =
         ImageVector
             .Builder(
@@ -135,7 +208,10 @@ object FitBudIcons {
             ).apply {
                 addPath(
                     pathData = PathParser().parsePathString(svgPathData).toNodes(),
-                    fill = SolidColor(Color.Black),
+                    stroke = SolidColor(Color.Black),
+                    strokeLineWidth = strokeWidth,
+                    strokeLineCap = StrokeCap.Round,
+                    strokeLineJoin = StrokeJoin.Round,
                 )
             }.build()
 }

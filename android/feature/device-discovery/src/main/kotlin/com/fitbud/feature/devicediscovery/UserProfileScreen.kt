@@ -52,6 +52,7 @@ import com.fitbud.core.domain.model.UserPhysiologyProfile
 import com.fitbud.core.domain.strength.PlateCalculatorEngine
 import com.fitbud.core.domain.strength.PlateInventory
 import com.fitbud.core.ui.components.FitBudTopBar
+import com.fitbud.core.ui.components.MetricReadoutCard
 import com.fitbud.core.ui.components.VisualHeroBanner
 import com.fitbud.core.ui.theme.FitBudDimens
 import com.fitbud.core.ui.theme.colorForHeartRateZone
@@ -108,7 +109,11 @@ fun UserProfileScreen(
     volumeButtonsEnabled: Boolean = false,
     autoDaylightEnabled: Boolean = false,
     onUpdateQolToggles: (Boolean, Boolean) -> Unit = { _, _ -> },
+    isRailOnLeft: Boolean = false,
+    onToggleRailSide: (Boolean) -> Unit = {},
     onHomeClick: () -> Unit = {},
+    showTopBar: Boolean = true,
+    openBodyTabInitially: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val profile = state.profile
@@ -127,13 +132,17 @@ fun UserProfileScreen(
         mutableStateOf(profile.bodyMeasurements.bodyFatPercent?.let { "%.1f".format(it) }.orEmpty())
     }
     val circ = rememberCircumferenceStates(profile.bodyMeasurements, isMetric)
-    var activeSubTab by rememberSaveable { mutableStateOf(ProfileSubTab.ACCOUNT) }
+    var activeSubTab by rememberSaveable(openBodyTabInitially) {
+        mutableStateOf(if (openBodyTabInitially) ProfileSubTab.BODY else ProfileSubTab.ACCOUNT)
+    }
 
     LazyColumn(
-        modifier = modifier.fillMaxSize().padding(horizontal = FitBudDimens.SpaceLg, vertical = FitBudDimens.SpaceMd),
+        modifier = modifier.fillMaxSize().padding(horizontal = FitBudDimens.SpaceLg, vertical = FitBudDimens.SpaceSm),
         verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceMd),
     ) {
-        item { FitBudTopBar(title = "Perfil", onHomeClick = onHomeClick) }
+        if (showTopBar) {
+            item { FitBudTopBar(title = "Perfil", onHomeClick = onHomeClick) }
+        }
         item {
             VisualHeroBanner(
                 title = resolveProfileHeroTitle(state.googleAccount, name),
@@ -172,6 +181,8 @@ fun UserProfileScreen(
                         autoDaylightEnabled = autoDaylightEnabled,
                         volumeButtonsEnabled = volumeButtonsEnabled,
                         onUpdateQolToggles = onUpdateQolToggles,
+                        isRailOnLeft = isRailOnLeft,
+                        onToggleRailSide = onToggleRailSide,
                     )
                 }
                 item { ProfileZonesLegendCard() }
@@ -200,6 +211,31 @@ fun UserProfileScreen(
                     )
                 }
                 item { CircumferencesCard(lenUnit = lenUnit, states = circ) }
+                item {
+                    Button(
+                        onClick = {
+                            val updated =
+                                buildUpdatedProfile(
+                                    profile = profile,
+                                    name = name,
+                                    ageText = ageText,
+                                    currentYear = currentYear,
+                                    selectedSex = selectedSex,
+                                    weightText = weightText,
+                                    heightText = heightText,
+                                    bodyFatText = bodyFatText,
+                                    isMetric = isMetric,
+                                    circ = circ,
+                                )
+                            onSaveProfile(updated)
+                        },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = FitBudDimens.TouchWorkout),
+                        shape = RoundedCornerShape(FitBudDimens.CornerFull),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    ) {
+                        Text("Guardar datos corporales", color = MaterialTheme.colorScheme.onPrimary)
+                    }
+                }
             }
             ProfileSubTab.COACH -> {
                 item {
@@ -233,31 +269,6 @@ fun UserProfileScreen(
                         onImportHevyCsv = onImportHevyCsv,
                     )
                 }
-            }
-        }
-        item {
-            Button(
-                onClick = {
-                    val updated =
-                        buildUpdatedProfile(
-                            profile = profile,
-                            name = name,
-                            ageText = ageText,
-                            currentYear = currentYear,
-                            selectedSex = selectedSex,
-                            weightText = weightText,
-                            heightText = heightText,
-                            bodyFatText = bodyFatText,
-                            isMetric = isMetric,
-                            circ = circ,
-                        )
-                    onSaveProfile(updated)
-                },
-                modifier = Modifier.fillMaxWidth().heightIn(min = FitBudDimens.TouchWorkout),
-                shape = RoundedCornerShape(FitBudDimens.CornerFull),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-            ) {
-                Text("Guardar perfil", color = MaterialTheme.colorScheme.onPrimary)
             }
         }
     }
@@ -520,22 +531,9 @@ private fun HealthConnectDailyCard(
             }
             health.connectedWatchName?.let { watchName ->
                 Text(
-                    text = "Reloj detectado: $watchName",
+                    text = "Reloj conectado: $watchName",
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-            if (effectiveHr.bpm != null) {
-                val sourceLabel = if (effectiveHr.isLiveFromWatch) "En vivo · Reloj" else "Health Connect"
-                Text(
-                    text = "Pulso actual: ${effectiveHr.bpm} bpm ($sourceLabel)",
-                    style = MaterialTheme.typography.titleMedium.tabular(),
-                    color =
-                        if (effectiveHr.isLiveFromWatch) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.secondary
-                        },
+                    color = MaterialTheme.colorScheme.secondary,
                 )
             }
             if (!health.isAvailable) {
@@ -557,29 +555,41 @@ private fun HealthConnectDailyCard(
                     Text("Conectar Health Connect")
                 }
             } else {
-                HealthConnectGrantedSummary(health)
+                HealthConnectGrantedSummary(health, effectiveHr.bpm, effectiveHr.isLiveFromWatch)
             }
         }
     }
 }
 
 @Composable
-private fun HealthConnectGrantedSummary(health: HealthDailyMetricsUiState) {
-    val sleepText =
-        health.sleepDurationMinutes?.let { mins ->
-            "${mins / 60}h ${mins % 60}m (${health.sleepQualityLabel ?: "Registrado"})"
-        } ?: "Sin registro reciente"
-    val hrvText = health.hrvRmssdMillis?.let { "%.1f ms".format(it) } ?: "--"
-    Text(
-        text = "FC reposo: ${health.restingHeartRateBpm ?: "--"} bpm · HRV: $hrvText",
-        style = MaterialTheme.typography.bodyMedium.tabular(),
-        color = MaterialTheme.colorScheme.onSurface,
-    )
-    Text(
-        text = "Sueño: $sleepText",
-        style = MaterialTheme.typography.bodyMedium.tabular(),
-        color = MaterialTheme.colorScheme.secondary,
-    )
+private fun HealthConnectGrantedSummary(
+    health: HealthDailyMetricsUiState,
+    effectiveBpm: Int? = null,
+    isLiveWatch: Boolean = false,
+) {
+    val sleepVal = health.sleepDurationMinutes?.let { "${it / 60}h ${it % 60}m" } ?: "--"
+    val hrvVal = health.hrvRmssdMillis?.let { "${"%.0f".format(it)}" } ?: "--"
+    val pulseVal = effectiveBpm?.toString() ?: "--"
+    val pulseUnit = if (isLiveWatch) "bpm*" else "bpm"
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
+    ) {
+        MetricReadoutCard("Pulso actual", pulseVal, pulseUnit, modifier = Modifier.weight(1f))
+        MetricReadoutCard(
+            "FC reposo",
+            health.restingHeartRateBpm?.toString() ?: "--",
+            "bpm",
+            modifier = Modifier.weight(1f),
+        )
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
+    ) {
+        MetricReadoutCard("HRV", hrvVal, "ms", modifier = Modifier.weight(1f))
+        MetricReadoutCard("Sueño", sleepVal, "", modifier = Modifier.weight(1f))
+    }
     val bodyParts =
         listOfNotNull(
             health.weightKg?.let { "Peso: ${"%.1f".format(it)} kg" },
@@ -716,6 +726,8 @@ private fun QolControlsCard(
     autoDaylightEnabled: Boolean,
     volumeButtonsEnabled: Boolean,
     onUpdateQolToggles: (Boolean, Boolean) -> Unit,
+    isRailOnLeft: Boolean = false,
+    onToggleRailSide: (Boolean) -> Unit = {},
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -776,6 +788,28 @@ private fun QolControlsCard(
                     onCheckedChange = { checked -> onUpdateQolToggles(checked, autoDaylightEnabled) },
                 )
             }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Cinta rápida de Remo 3D a la izquierda",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "Aplica al HUD 3D durante sesiones de remo",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = isRailOnLeft,
+                    onCheckedChange = onToggleRailSide,
+                )
+            }
         }
     }
 }
@@ -826,12 +860,32 @@ private fun ProfileUnitsAndAutoPauseCard(
                     onCheckedChange = onToggleDarkTheme,
                 )
             }
-            OutlinedButton(
-                onClick = onToggleUnit,
-                shape = RoundedCornerShape(FitBudDimens.CornerFull),
-                modifier = Modifier.fillMaxWidth().heightIn(min = FitBudDimens.TouchMin),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
             ) {
-                Text(if (isMetric) "Cambiar unidades a Imperial (lb / in)" else "Cambiar unidades a Métrico (kg / cm)")
+                FilterChip(
+                    selected = isMetric,
+                    onClick = { if (!isMetric) onToggleUnit() },
+                    modifier = Modifier.weight(1f).heightIn(min = 42.dp),
+                    label = { Text("Métrico (kg/cm)", maxLines = 1) },
+                    colors =
+                        FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
+                )
+                FilterChip(
+                    selected = !isMetric,
+                    onClick = { if (isMetric) onToggleUnit() },
+                    modifier = Modifier.weight(1f).heightIn(min = 42.dp),
+                    label = { Text("Imperial (lb/in)", maxLines = 1) },
+                    colors =
+                        FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
+                )
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1175,7 +1229,7 @@ private fun HevyImportCard(
             )
             Text(
                 text =
-                    "Importa tus archivos workout_data.csv o measurement_data.csv sin duplicados. " +
+                    "Importa tus exportaciones de entrenamientos o medidas corporales de Hevy sin duplicados. " +
                         "Las últimas medidas se aplican automáticamente a tu perfil.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

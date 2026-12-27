@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,7 +34,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -41,14 +42,19 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -65,6 +71,7 @@ import com.fitbud.core.domain.qol.SupersetEntryRef
 import com.fitbud.core.domain.qol.SupersetFocusEngine
 import com.fitbud.core.domain.strength.EquipmentType
 import com.fitbud.core.domain.strength.ExerciseDefinition
+import com.fitbud.core.domain.strength.ExerciseTrackingType
 import com.fitbud.core.domain.strength.MuscleGroup
 import com.fitbud.core.domain.strength.PlateauEvaluation
 import com.fitbud.core.domain.strength.PlateauStatus
@@ -80,13 +87,19 @@ import com.fitbud.core.ui.components.CompactWorkoutKeypad
 import com.fitbud.core.ui.components.FitBudHapticEvent
 import com.fitbud.core.ui.components.FitBudTopBar
 import com.fitbud.core.ui.components.HeartRateZonePill
+import com.fitbud.core.ui.components.KineticRailSide
 import com.fitbud.core.ui.components.PlateCalculatorDialog
 import com.fitbud.core.ui.components.PlateDialogInput
+import com.fitbud.core.ui.components.equipmentLabelEs
 import com.fitbud.core.ui.components.formatDurationSeconds
+import com.fitbud.core.ui.components.muscleLabelEs
 import com.fitbud.core.ui.components.performFitBudHaptic
+import com.fitbud.core.ui.icons.FitBudIcons
 import com.fitbud.core.ui.theme.FitBudColors
 import com.fitbud.core.ui.theme.FitBudDimens
+import com.fitbud.core.ui.theme.FitBudThemeTokens
 import com.fitbud.core.ui.theme.tabular
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.round
@@ -100,6 +113,7 @@ fun StrengthWorkoutScreen(
     onUpdateSetWeightAndReps: (entryId: String, setId: String, weightKg: Double?, reps: Int?) -> Unit =
         { _, _, _, _ -> },
     onCycleSetType: (entryId: String, setId: String) -> Unit = { _, _ -> },
+    onSelectSetType: (entryId: String, setId: String, setType: StrengthSetType) -> Unit = { _, _, _ -> },
     onAddSet: (entryId: String) -> Unit = {},
     onAdjustRestTimer: (Int) -> Unit = {},
     onSkipRestTimer: () -> Unit = {},
@@ -114,9 +128,25 @@ fun StrengthWorkoutScreen(
     onRestoreSet: (entryId: String, set: StrengthSetLog) -> Unit = { _, _ -> },
     onToggleSuperset: (entryId: String) -> Unit = {},
     recentSetsByExerciseId: Map<String, List<StrengthSetLogEntity>> = emptyMap(),
+    railSide: KineticRailSide = KineticRailSide.RIGHT,
 ) {
+    val ext = FitBudThemeTokens.extended
     val exerciseNames = state.catalog.associate { it.exerciseId to it.name }
     val exercisesById = state.catalog.associateBy { it.exerciseId }
+    val liveIntensities =
+        remember(state.entries, exercisesById) {
+            computeLiveMuscleIntensities(state.entries, exercisesById)
+        }
+    val dominantSummary =
+        remember(state.entries, exercisesById) {
+            computeDominantMuscleSets(state.entries, exercisesById)?.let { (muscle, sets) ->
+                "${muscleLabelEs(muscle)} · $sets ser."
+            }
+        }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var activeEntryIndex by remember { mutableStateOf(0) }
+    var stageExpanded by remember { mutableStateOf(false) }
     var showCancelDialog by remember { mutableStateOf(false) }
     var plateTarget by remember { mutableStateOf<Pair<String, StrengthSetLog>?>(null) }
     var swapTarget by remember { mutableStateOf<StrengthExerciseEntry?>(null) }
@@ -124,34 +154,86 @@ fun StrengthWorkoutScreen(
     var keypadTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var historyTargetId by remember { mutableStateOf<String?>(null) }
     var undoDeletedSet by remember { mutableStateOf<Pair<String, StrengthSetLog>?>(null) }
+    val canvasBrush = Brush.verticalGradient(listOf(ext.canvasTop, ext.canvasBottom))
+
+    LaunchedEffect(listState, state.entries.size) {
+        snapshotFlow { listState.firstVisibleItemIndex }
+            .distinctUntilChanged()
+            .collect { firstIdx ->
+                if (state.entries.isNotEmpty() && firstIdx in state.entries.indices) {
+                    activeEntryIndex = firstIdx
+                }
+            }
+    }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 80 }
+            .distinctUntilChanged()
+            .collect { scrolled ->
+                if (scrolled) stageExpanded = false
+            }
+    }
+    LaunchedEffect(keypadTarget) {
+        if (keypadTarget != null) stageExpanded = false
+    }
 
     Box(
         modifier =
             modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surface)
+                .background(canvasBrush)
                 .statusBarsPadding()
                 .navigationBarsPadding(),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             FitBudTopBar(
-                title = state.customSessionTitle ?: state.activeRoutine?.name ?: "Entreno de fuerza",
+                title = state.customSessionTitle ?: state.activeRoutine?.name ?: "Fuerza",
                 onHomeClick = onHomeClick,
                 actions = {
                     TextButton(onClick = { showCancelDialog = true }) {
-                        Text("Cancelar", color = MaterialTheme.colorScheme.error)
+                        Text("Cancelar", color = ext.danger)
                     }
                     Button(
                         onClick = onFinishWorkout,
                         shape = RoundedCornerShape(FitBudDimens.CornerFull),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                        colors =
+                            ButtonDefaults.buttonColors(
+                                containerColor = ext.mintPrimary,
+                                contentColor = ext.onMintPrimary,
+                            ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        modifier = Modifier.heightIn(min = 38.dp),
                     ) {
-                        Text("Finalizar", color = MaterialTheme.colorScheme.onPrimary)
+                        Text("Finalizar", fontWeight = FontWeight.Bold)
                     }
                 },
             )
-            StrengthLiveSummaryBar(state = state, unitSystem = unitSystem)
+            StrengthLiveSummaryBar(
+                state = state,
+                unitSystem = unitSystem,
+                compactRestTimer = if (keypadTarget != null) state.restTimerState as? RestTimerState.Running else null,
+                onSkipRest = onSkipRestTimer,
+            )
+            if (state.entries.isNotEmpty()) {
+                ExerciseThreadRow(
+                    entries = state.entries,
+                    exercisesById = exercisesById,
+                    activeIndex = activeEntryIndex,
+                    onSelectIndex = { idx ->
+                        activeEntryIndex = idx
+                        scope.launch { listState.animateScrollToItem(idx) }
+                    },
+                    modifier = Modifier.padding(horizontal = FitBudDimens.SpaceLg, vertical = FitBudDimens.SpaceXs),
+                )
+            }
+            SplitHorizonStageCard(
+                liveIntensities = liveIntensities,
+                dominantSummary = dominantSummary,
+                expanded = stageExpanded,
+                onToggleExpanded = { stageExpanded = !stageExpanded },
+                modifier = Modifier.padding(horizontal = FitBudDimens.SpaceLg, vertical = FitBudDimens.SpaceXs),
+            )
             StrengthEntriesLazyList(
+                listState = listState,
                 state = state,
                 unitSystem = unitSystem,
                 exerciseNames = exerciseNames,
@@ -203,6 +285,10 @@ fun StrengthWorkoutScreen(
             }
         if (activeKeypad != null) {
             val (kEntry, kSet, kTitle) = activeKeypad
+            val kDef = exercisesById[kEntry.exerciseId]
+            val kIsBodyweight =
+                kDef?.equipment == EquipmentType.BODYWEIGHT ||
+                    kDef?.trackingType == ExerciseTrackingType.BODYWEIGHT_REPS
             CompactWorkoutKeypad(
                 state =
                     CompactKeypadState(
@@ -213,6 +299,7 @@ fun StrengthWorkoutScreen(
                         rpe = kSet.rpe,
                         setType = kSet.setType,
                         unitSystem = unitSystem,
+                        isBodyweight = kIsBodyweight,
                     ),
                 callbacks =
                     CompactKeypadCallbacks(
@@ -225,18 +312,29 @@ fun StrengthWorkoutScreen(
                             onUpdateSetWeightAndReps(kEntry.entryId, kSet.setId, kSet.weightKg, nextReps)
                         },
                         onSelectRpe = { rpe -> proCallbacks.onUpdateSetRpe(kEntry.entryId, kSet.setId, rpe) },
-                        onSelectSetType = { _ -> onCycleSetType(kEntry.entryId, kSet.setId) },
+                        onSelectSetType = { type -> onSelectSetType(kEntry.entryId, kSet.setId, type) },
                         onDone = { keypadTarget = null },
+                        onSetWeightKg = { weightKg ->
+                            onUpdateSetWeightAndReps(kEntry.entryId, kSet.setId, weightKg, kSet.reps)
+                        },
+                        onSetReps = { reps ->
+                            onUpdateSetWeightAndReps(kEntry.entryId, kSet.setId, kSet.weightKg, reps)
+                        },
+                        onDeleteSet = {
+                            onDeleteSet(kEntry.entryId, kSet.setId)?.let { removed ->
+                                undoDeletedSet = kEntry.entryId to removed
+                            }
+                            keypadTarget = null
+                        },
                     ),
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         } else if (state.restTimerState is RestTimerState.Running) {
-            val timer = state.restTimerState
-            RestTimerFloatingBar(
-                timer = timer,
-                onAdjust = onAdjustRestTimer,
-                onSkip = onSkipRestTimer,
-                modifier = Modifier.align(Alignment.BottomCenter),
+            StrengthRestFloatingPill(
+                restTimerState = state.restTimerState,
+                onAdjustRest = onAdjustRestTimer,
+                onSkipRest = onSkipRestTimer,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp),
             )
         }
 
@@ -265,6 +363,9 @@ fun StrengthWorkoutScreen(
                 onDismissRoutinePrompt = onDismissRoutinePrompt,
             )
         }
+        // Keep railSide referenced gracefully for caller compatibility while Option A dock removes rail occlusion.
+        @Suppress("UNUSED_EXPRESSION")
+        railSide
     }
 }
 
@@ -296,6 +397,7 @@ private fun StrengthWorkoutDialogs(
 
 @Composable
 private fun StrengthEntriesLazyList(
+    listState: androidx.compose.foundation.lazy.LazyListState,
     state: StrengthWorkoutUiState,
     unitSystem: MeasurementUnitSystem = MeasurementUnitSystem.METRIC,
     exerciseNames: Map<String, String> = emptyMap(),
@@ -316,7 +418,6 @@ private fun StrengthEntriesLazyList(
     onOpenQuickHistory: (exerciseId: String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     LazyColumn(
@@ -327,7 +428,7 @@ private fun StrengthEntriesLazyList(
         itemsIndexed(state.entries, key = { _, entry -> entry.entryId }) { index, entry ->
             StrengthExerciseCard(
                 entry = entry,
-                exerciseName = exerciseNames[entry.exerciseId] ?: entry.exerciseId,
+                exerciseName = "${index + 1}. ${exerciseNames[entry.exerciseId] ?: entry.exerciseId}",
                 exerciseDef = exercisesById[entry.exerciseId],
                 unitSystem = unitSystem,
                 previousSets = state.previousByExerciseId[entry.exerciseId].orEmpty(),
@@ -395,6 +496,9 @@ private fun StrengthEntriesLazyList(
                 Text(text = "+ Añadir ejercicio")
             }
         }
+        item {
+            Box(modifier = Modifier.fillMaxWidth().height(120.dp))
+        }
     }
 }
 
@@ -421,7 +525,10 @@ private fun RoutineDiffDialog(onDismissRoutinePrompt: (Boolean) -> Unit) {
 private fun StrengthLiveSummaryBar(
     state: StrengthWorkoutUiState,
     unitSystem: MeasurementUnitSystem,
+    compactRestTimer: RestTimerState.Running? = null,
+    onSkipRest: () -> Unit = {},
 ) {
+    val ext = FitBudThemeTokens.extended
     val displayVolume = UnitConverters.kgToDisplay(state.totalVolumeKg, unitSystem).roundToInt()
     val unitLabel = UnitConverters.weightUnitLabel(unitSystem)
     Row(
@@ -437,7 +544,22 @@ private fun StrengthLiveSummaryBar(
             style = MaterialTheme.typography.bodyMedium.tabular(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (state.liveHeartRateBpm != null) {
+        if (compactRestTimer != null) {
+            Surface(
+                shape = RoundedCornerShape(FitBudDimens.CornerFull),
+                color = ext.mintPrimary.copy(alpha = 0.16f),
+                border = BorderStroke(1.dp, ext.mintPrimary.copy(alpha = 0.55f)),
+                modifier = Modifier.clickable(onClick = onSkipRest),
+            ) {
+                Text(
+                    text = "Descanso ${formatDurationSeconds(compactRestTimer.remainingSeconds.toLong())}",
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.labelSmall.tabular(),
+                    fontWeight = FontWeight.Bold,
+                    color = ext.mintPrimary,
+                )
+            }
+        } else if (state.liveHeartRateBpm != null) {
             HeartRateZonePill(
                 bpm = state.liveHeartRateBpm,
                 zone = state.liveHeartRateZone,
@@ -532,11 +654,12 @@ private fun StrengthExerciseCard(
     onOpenSetKeypad: (String) -> Unit = {},
     onApplyDeload: () -> Unit = {},
 ) {
+    val ext = FitBudThemeTokens.extended
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(FitBudDimens.CornerMd),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = RoundedCornerShape(22.dp),
+        color = Color(0xFF111A2A),
+        border = BorderStroke(1.dp, ext.borderSubtle),
     ) {
         Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
             if (entry.supersetGroupId != null) {
@@ -552,14 +675,15 @@ private fun StrengthExerciseCard(
                 modifier = Modifier.weight(1f).padding(FitBudDimens.SpaceMd),
                 verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
             ) {
+                val isBodyweight =
+                    exerciseDef?.equipment == EquipmentType.BODYWEIGHT ||
+                        exerciseDef?.trackingType == ExerciseTrackingType.BODYWEIGHT_REPS
+                val nextIncompleteIndex = entry.sets.indexOfFirst { !it.isCompleted }
                 ExerciseCardHeader(
                     exerciseName = exerciseName,
                     restTimerSeconds = entry.restTimerSeconds,
                     restBetweenRepsSec = restBetweenRepsSec,
                     onTitleClick = onOpenQuickHistory,
-                    canLinkSuperset = canLinkSuperset,
-                    isSuperset = entry.supersetGroupId != null,
-                    onToggleSuperset = onToggleSuperset,
                 )
                 plateauEvaluation?.takeIf { it.status != PlateauStatus.PROGRESSING }?.let { eval ->
                     PlateauStatusBadge(
@@ -578,6 +702,10 @@ private fun StrengthExerciseCard(
                             onOpenSwap = onOpenSwap,
                             onOpenNotes = onOpenNotes,
                             onOpenKeypad = onOpenKeypad,
+                            onOpenHistory = onOpenQuickHistory,
+                            onToggleSuperset = onToggleSuperset,
+                            canLinkSuperset = canLinkSuperset,
+                            isSuperset = entry.supersetGroupId != null,
                         ),
                 )
                 if (!pinnedNote.isNullOrBlank()) {
@@ -587,12 +715,23 @@ private fun StrengthExerciseCard(
                         color = MaterialTheme.colorScheme.secondary,
                     )
                 }
-                OverloadSuggestionBanner(previousSets = previousSets, unitSystem = unitSystem)
-                SetTableHeaderRow(unitLabel = UnitConverters.weightUnitLabel(unitSystem))
+                OverloadSuggestionBanner(
+                    previousSets = previousSets,
+                    unitSystem = unitSystem,
+                    onApplyTarget =
+                        if (nextIncompleteIndex >= 0 && !isBodyweight) {
+                            val nextSet = entry.sets[nextIncompleteIndex]
+                            { wKg, reps -> onUpdateSetWeightAndReps(nextSet.setId, wKg, reps) }
+                        } else {
+                            null
+                        },
+                )
                 entry.sets.forEachIndexed { idx, set ->
                     SetTableRow(
                         set = set,
                         unitSystem = unitSystem,
+                        isBodyweight = isBodyweight,
+                        showQuickHints = idx == nextIncompleteIndex,
                         previous = previousSets.getOrNull(idx),
                         onToggleCompleted = { onToggleSet(set.setId) },
                         onDelete = { onDeleteSet(set.setId) },
@@ -603,7 +742,7 @@ private fun StrengthExerciseCard(
                 }
                 TextButton(
                     onClick = onAddSet,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = FitBudDimens.TouchMin),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 42.dp),
                 ) {
                     Text(text = "+ Añadir serie")
                 }
@@ -618,9 +757,6 @@ private fun ExerciseCardHeader(
     restTimerSeconds: Int?,
     restBetweenRepsSec: Int,
     onTitleClick: () -> Unit = {},
-    canLinkSuperset: Boolean = false,
-    isSuperset: Boolean = false,
-    onToggleSuperset: () -> Unit = {},
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -630,27 +766,19 @@ private fun ExerciseCardHeader(
         Text(
             text = exerciseName,
             style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.weight(1f).clickable(onClick = onTitleClick),
         )
-        if (canLinkSuperset) {
-            TextButton(onClick = onToggleSuperset) {
-                Text(
-                    text = if (isSuperset) "Quitar SS" else "Superserie",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.secondary,
-                )
-            }
-        }
         val restParts =
             buildList {
-                restTimerSeconds?.let { add("Serie ${it}s") }
-                if (restBetweenRepsSec > 0) add("Rep ${restBetweenRepsSec}s")
+                restTimerSeconds?.let { add("${it}s") }
+                if (restBetweenRepsSec > 0) add("rep ${restBetweenRepsSec}s")
             }
         if (restParts.isNotEmpty()) {
             Text(
                 text = restParts.joinToString(" · "),
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.tabular(),
                 color = MaterialTheme.colorScheme.secondary,
             )
         }
@@ -734,24 +862,6 @@ private fun QuickExerciseHistoryDialog(
 }
 
 @Composable
-private fun SetTableHeaderRow(unitLabel: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text("Tipo", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(
-            "Anterior",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(unitLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("Reps", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("✓", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
 private fun PlateauStatusBadge(
     evaluation: PlateauEvaluation,
     onSwapClick: () -> Unit,
@@ -788,6 +898,8 @@ private fun PlateauStatusBadge(
 private fun SetTableRow(
     set: StrengthSetLog,
     unitSystem: MeasurementUnitSystem = MeasurementUnitSystem.METRIC,
+    isBodyweight: Boolean = false,
+    showQuickHints: Boolean = false,
     previous: PreviousSetRecord? = null,
     onToggleCompleted: () -> Unit = {},
     onDelete: () -> Unit = {},
@@ -796,20 +908,31 @@ private fun SetTableRow(
     onOpenKeypad: () -> Unit = {},
 ) {
     var dragAccumulatedPx by remember(set.setId) { mutableFloatStateOf(0f) }
-    val bgColor =
-        if (set.isCompleted) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        }
+    val ext = FitBudThemeTokens.extended
+    val completedBrush =
+        Brush.horizontalGradient(listOf(ext.coralEffort.copy(alpha = 0.14f), Color(0xFF1A2436)))
+    val rowBg = if (set.isCompleted) Color.Transparent else Color(0xFF1A2436)
+    val rowBorder = if (set.isCompleted) ext.coralEffort.copy(alpha = 0.50f) else ext.borderSubtle
+    val unitLabel = UnitConverters.weightUnitLabel(unitSystem)
     val weightText =
         set.weightKg?.let { kg -> formatNumeric(UnitConverters.kgToDisplay(kg, unitSystem)) } ?: "—"
     val repsText = set.reps?.toString() ?: "—"
-    val prevText =
-        previous?.let { rec ->
-            val disp = rec.weightKg?.let { formatNumeric(UnitConverters.kgToDisplay(it, unitSystem)) } ?: "-"
-            "$disp×${rec.reps ?: 0}"
-        } ?: "--"
+    val readoutText =
+        if (isBodyweight && (set.weightKg == null || set.weightKg == 0.0)) {
+            "Peso corporal × $repsText"
+        } else {
+            "$weightText $unitLabel × $repsText"
+        }
+    val hasValidPr =
+        set.achievedPrTypes.isNotEmpty() &&
+            ((set.weightKg ?: 0.0) > 0.0 || (isBodyweight && (set.reps ?: 0) > 0))
+    val setTypeCode =
+        when (set.setType) {
+            StrengthSetType.WARMUP -> "C"
+            StrengthSetType.DROP_SET -> "D"
+            StrengthSetType.FAILURE -> "F"
+            StrengthSetType.NORMAL -> "${set.orderIndex + 1}"
+        }
 
     Surface(
         modifier =
@@ -829,53 +952,75 @@ private fun SetTableRow(
                         },
                     )
                 },
-        shape = RoundedCornerShape(FitBudDimens.CornerSm),
-        color = bgColor,
+        shape = RoundedCornerShape(12.dp),
+        color = rowBg,
+        border = BorderStroke(1.dp, rowBorder),
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+        Column(
+            modifier =
                 if (set.isCompleted) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .width(FitBudDimens.SupersetBarWidth)
-                                .fillMaxHeight()
-                                .background(MaterialTheme.colorScheme.primary),
-                    )
-                }
+                    Modifier.fillMaxWidth().background(completedBrush)
+                } else {
+                    Modifier.fillMaxWidth()
+                },
+        ) {
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = setTypeCode,
+                    modifier = Modifier.width(22.dp).clickable(onClick = onCycleType),
+                    style = MaterialTheme.typography.labelLarge.tabular(),
+                    color = if (set.setType == StrengthSetType.NORMAL) ext.inkDim else ext.coralSoftText,
+                    textAlign = TextAlign.Center,
+                )
                 Row(
-                    modifier = Modifier.weight(1f).padding(horizontal = FitBudDimens.SpaceXs, vertical = 4.dp),
+                    modifier = Modifier.weight(1f).clickable(onClick = onOpenKeypad),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    SetTypeBadge(set = set, onCycleType = onCycleType)
                     Text(
-                        text = prevText,
-                        modifier = Modifier.weight(0.9f),
-                        style = MaterialTheme.typography.labelMedium.tabular(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = readoutText,
+                        style = MaterialTheme.typography.titleMedium.tabular(),
+                        fontWeight = FontWeight.Bold,
+                        color = ext.inkPrimary,
+                        maxLines = 1,
                     )
-                    SetNumericInputsRow(
-                        weightText = weightText,
-                        repsText = repsText,
-                        onOpenKeypad = onOpenKeypad,
-                        modifier = Modifier.weight(1.85f),
-                    )
-                    if (set.achievedPrTypes.isNotEmpty()) {
+                    set.rpe?.let { rpeVal ->
                         Text(
-                            text = "PR",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold,
+                            text = "· RPE ${formatNumeric(rpeVal)}",
+                            style = MaterialTheme.typography.bodySmall.tabular(),
+                            color = ext.inkSecondary,
+                            maxLines = 1,
                         )
                     }
-                    SetCompletionButton(set = set, onToggleCompleted = onToggleCompleted)
+                    if (hasValidPr) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = ext.coralEffort.copy(alpha = 0.22f),
+                            border = BorderStroke(1.dp, ext.coralEffort.copy(alpha = 0.65f)),
+                        ) {
+                            Text(
+                                text = "✓ NUEVO PR",
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ext.coralSoftText,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 }
+                SetCompletionButton(set = set, onToggleCompleted = onToggleCompleted)
             }
-            if (previous?.weightKg != null && previous.reps != null && !set.isCompleted) {
+            val hasPrevLoad = (previous?.weightKg ?: 0.0) > 0.0 && previous?.reps != null
+            val showOneTap = showQuickHints && !isBodyweight && !set.isCompleted && hasPrevLoad
+            if (showOneTap && previous != null) {
                 OneTapPreviousSetActionsRow(
                     previous = previous,
                     unitSystem = unitSystem,
@@ -896,6 +1041,7 @@ private fun OneTapPreviousSetActionsRow(
     val prevReps = previous.reps ?: return
     val haptics = LocalHapticFeedback.current
     val stepKg = if (unitSystem == MeasurementUnitSystem.IMPERIAL) 2.26796 else 2.5
+    val prevLabel = "${formatNumeric(UnitConverters.kgToDisplay(prevWeightKg, unitSystem))}×$prevReps"
     val overload =
         ProgressiveOverloadAdvisor.computeOneTapOverload(
             targetRepRange = prevReps.coerceAtMost(8)..prevReps.coerceAtLeast(8),
@@ -908,10 +1054,16 @@ private fun OneTapPreviousSetActionsRow(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = FitBudDimens.SpaceSm, vertical = FitBudDimens.SpaceXs),
-        horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm, Alignment.End),
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Text(
+            text = "Ant: $prevLabel",
+            style = MaterialTheme.typography.labelSmall.tabular(),
+            color = FitBudThemeTokens.extended.inkSecondary,
+            modifier = Modifier.weight(1f),
+        )
         OneTapActionChip(
             label = "= Igualar",
             accent = FitBudColors.SecondaryTeal,
@@ -921,7 +1073,7 @@ private fun OneTapPreviousSetActionsRow(
             },
         )
         OneTapActionChip(
-            label = "+ Progresar",
+            label = "+2.5 kg",
             accent = FitBudColors.PrimaryEmerald,
             onClick = {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -934,122 +1086,24 @@ private fun OneTapPreviousSetActionsRow(
 @Composable
 private fun OneTapActionChip(
     label: String,
-    accent: androidx.compose.ui.graphics.Color,
+    accent: Color,
     onClick: () -> Unit,
 ) {
     Surface(
-        modifier = Modifier.heightIn(min = FitBudDimens.TouchMin).clickable(onClick = onClick),
+        modifier = Modifier.heightIn(min = 32.dp).clickable(onClick = onClick),
         shape = RoundedCornerShape(FitBudDimens.CornerSm),
         color = accent.copy(alpha = 0.14f),
-        border = BorderStroke(1.dp, accent),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.7f)),
     ) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = FitBudDimens.SpaceMd),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
                 color = accent,
                 fontWeight = FontWeight.Bold,
-            )
-        }
-    }
-}
-
-@Composable
-private fun SetNumericInputsRow(
-    weightText: String,
-    repsText: String,
-    onOpenKeypad: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TactileNumericCell(
-            text = weightText,
-            contentDescription = "Peso $weightText, abrir teclado deportivo",
-            onClick = onOpenKeypad,
-            modifier = Modifier.weight(1f),
-        )
-        TactileNumericCell(
-            text = repsText,
-            contentDescription = "Repeticiones $repsText, abrir teclado deportivo",
-            onClick = onOpenKeypad,
-            modifier = Modifier.weight(0.85f),
-        )
-    }
-}
-
-@Composable
-private fun TactileNumericCell(
-    text: String,
-    contentDescription: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier =
-            modifier
-                .heightIn(min = FitBudDimens.TouchMin)
-                .semantics { this.contentDescription = contentDescription }
-                .clickable(onClick = onClick),
-        shape = RoundedCornerShape(FitBudDimens.CornerSm),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = FitBudDimens.SpaceXs)) {
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyMedium.tabular(),
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
-}
-
-@Composable
-private fun SetTypeBadge(
-    set: StrengthSetLog,
-    onCycleType: () -> Unit,
-) {
-    val label =
-        when (set.setType) {
-            StrengthSetType.WARMUP -> "W"
-            StrengthSetType.DROP_SET -> "D"
-            StrengthSetType.FAILURE -> "F"
-            StrengthSetType.NORMAL -> "${set.orderIndex + 1}"
-        }
-    val color =
-        when (set.setType) {
-            StrengthSetType.WARMUP -> FitBudColors.Zone3Amber
-            StrengthSetType.DROP_SET -> MaterialTheme.colorScheme.secondary
-            StrengthSetType.FAILURE -> MaterialTheme.colorScheme.error
-            StrengthSetType.NORMAL -> MaterialTheme.colorScheme.onSurface
-        }
-    Surface(
-        modifier =
-            Modifier
-                .width(40.dp)
-                .heightIn(min = FitBudDimens.TouchMin)
-                .clickable(onClick = onCycleType)
-                .semantics { contentDescription = "Tipo de serie: ${set.setType.name}. Toca para cambiar" },
-        shape = RoundedCornerShape(FitBudDimens.CornerSm),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge.tabular(),
-                color = color,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
             )
         }
     }
@@ -1060,96 +1114,28 @@ private fun SetCompletionButton(
     set: StrengthSetLog,
     onToggleCompleted: () -> Unit,
 ) {
-    val bgColor =
-        if (set.isCompleted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
-    val borderColor =
-        if (set.isCompleted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-    val contentColor =
-        if (set.isCompleted) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-    Surface(
+    val ext = FitBudThemeTokens.extended
+    val bgColor = if (set.isCompleted) ext.coralEffort.copy(alpha = 0.14f) else Color.Transparent
+    val contentColor = if (set.isCompleted) ext.coralEffort else ext.inkDim
+    Box(
         modifier =
             Modifier
-                .size(FitBudDimens.IconButtonSize)
+                .size(48.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(bgColor)
                 .clickable(onClick = onToggleCompleted)
                 .semantics {
                     contentDescription =
                         if (set.isCompleted) "Completada" else "Marcar serie ${set.orderIndex + 1} como hecha"
                 },
-        shape = RoundedCornerShape(FitBudDimens.CornerSm),
-        color = bgColor,
-        border = BorderStroke(1.dp, borderColor),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = if (set.isCompleted) "✓" else "○",
-                color = contentColor,
-                style = MaterialTheme.typography.labelLarge,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
-}
-
-@Composable
-private fun RestTimerFloatingBar(
-    timer: RestTimerState.Running,
-    onAdjust: (Int) -> Unit,
-    onSkip: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val safeTotal = timer.totalSeconds.coerceAtLeast(1).toFloat()
-    val progress = (timer.remainingSeconds.toFloat() / safeTotal).coerceIn(0f, 1f)
-    Surface(
-        modifier = modifier.fillMaxWidth().padding(FitBudDimens.SpaceMd),
-        shape = RoundedCornerShape(FitBudDimens.CornerMd),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary),
-        tonalElevation = FitBudDimens.SpaceXs,
-    ) {
-        Column {
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.secondary,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(FitBudDimens.SpaceMd),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                val restLabel =
-                    if (timer.restKind == com.fitbud.core.domain.strength.RestTimerKind.BETWEEN_EXERCISES) {
-                        "Descanso entre ejercicios"
-                    } else {
-                        "Descanso entre series"
-                    }
-                Text(
-                    text = "$restLabel ${formatDurationSeconds(timer.remainingSeconds.toLong())}",
-                    style = MaterialTheme.typography.titleMedium.tabular(),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs)) {
-                    OutlinedButton(
-                        onClick = { onAdjust(-15) },
-                        modifier = Modifier.heightIn(min = FitBudDimens.TouchWorkout),
-                    ) {
-                        Text("-15s")
-                    }
-                    OutlinedButton(
-                        onClick = { onAdjust(15) },
-                        modifier = Modifier.heightIn(min = FitBudDimens.TouchWorkout),
-                    ) {
-                        Text("+15s")
-                    }
-                    Button(
-                        onClick = onSkip,
-                        modifier = Modifier.heightIn(min = FitBudDimens.TouchWorkout),
-                    ) {
-                        Text("Saltar")
-                    }
-                }
-            }
-        }
+        Icon(
+            imageVector = FitBudIcons.ActionDone,
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 
@@ -1314,6 +1300,7 @@ fun ExerciseCatalogItemCard(
     onQuickStart: () -> Unit,
     onAddToPlan: () -> Unit,
 ) {
+    val ext = FitBudThemeTokens.extended
     Surface(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onInspect),
         shape = RoundedCornerShape(FitBudDimens.CornerMd),
@@ -1332,32 +1319,39 @@ fun ExerciseCatalogItemCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(text = exercise.name, style = MaterialTheme.typography.titleMedium)
                     Text(
-                        text = "${exercise.primaryMuscle.name} · ${exercise.equipment.name}",
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = "${muscleLabelEs(exercise.primaryMuscle)} · ${equipmentLabelEs(exercise.equipment)}",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                TextButton(onClick = onInspect) { Text("Detalle") }
+                Text(
+                    text = "›",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = ext.inkSecondary,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm)) {
-                Button(
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedButton(
                     onClick = onQuickStart,
                     shape = RoundedCornerShape(FitBudDimens.CornerFull),
-                    modifier = Modifier.weight(1f).heightIn(min = FitBudDimens.TouchMin),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    border = BorderStroke(1.dp, ext.mintPrimary.copy(alpha = 0.65f)),
+                    modifier = Modifier.weight(1f).heightIn(min = 42.dp),
                 ) {
                     Text(
-                        text =
-                            "Iniciar ${QuickStrengthDefaults.DEFAULT_SETS}×${QuickStrengthDefaults.DEFAULT_REPS} " +
-                                "(${QuickStrengthDefaults.DEFAULT_REST_BETWEEN_SETS_SECONDS}s)",
-                        color = MaterialTheme.colorScheme.onPrimary,
+                        text = "Iniciar ${QuickStrengthDefaults.DEFAULT_SETS}×${QuickStrengthDefaults.DEFAULT_REPS}",
+                        color = ext.mintPrimary,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
-                OutlinedButton(
+                TextButton(
                     onClick = onAddToPlan,
-                    modifier = Modifier.heightIn(min = FitBudDimens.TouchMin),
+                    modifier = Modifier.heightIn(min = 42.dp),
                 ) {
-                    Text("+ Entrenamiento")
+                    Text("+ Plan", color = ext.inkPrimary)
                 }
             }
         }
@@ -1381,9 +1375,14 @@ private fun ExerciseDetailModal(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm)) {
                 Text(
-                    text = "${exercise.primaryMuscle.name} · ${exercise.equipment.name}",
+                    text = "${muscleLabelEs(exercise.primaryMuscle)} · ${equipmentLabelEs(exercise.equipment)}",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = "Técnica y ejecución",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.secondary,
                 )
                 Text(
                     text = exercise.instructions ?: "Mantén la técnica controlada en todo el recorrido.",

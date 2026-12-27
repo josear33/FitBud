@@ -2,200 +2,282 @@
 
 package com.fitbud.core.ui.components
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.fitbud.core.domain.analytics.MuscleFatigueLevel
 import com.fitbud.core.domain.analytics.MuscleHeatmapSnapshot
 import com.fitbud.core.domain.strength.MuscleGroup
-import com.fitbud.core.ui.theme.FitBudColors
+import com.fitbud.core.ui.R
 import com.fitbud.core.ui.theme.FitBudDimens
+import com.fitbud.core.ui.theme.FitBudMicroLabelStyle
+import com.fitbud.core.ui.theme.FitBudThemeTokens
 import com.fitbud.core.ui.theme.tabular
 
-private val HEATMAP_EMPTY_COLOR = Color(0xFF1A212B)
-private val HEATMAP_MID_TEAL = Color(0xFF00F0D5)
-private val HEATMAP_HIGH_VOLT = Color(0xFFC6FF00)
-
-private data class MuscleRegionRect(
+private data class ThermalGlowRegion(
     val muscle: MuscleGroup,
-    val leftFraction: Float,
-    val topFraction: Float,
-    val widthFraction: Float,
-    val heightFraction: Float,
+    val cx: Float,
+    val cy: Float,
+    val rx: Float,
+    val ry: Float,
+    val bridgeBoost: Float = 1f,
 )
 
-private val frontRegions =
+private val anteriorGlowRegions =
     listOf(
-        MuscleRegionRect(MuscleGroup.SHOULDERS, 0.24f, 0.16f, 0.14f, 0.09f),
-        MuscleRegionRect(MuscleGroup.SHOULDERS, 0.62f, 0.16f, 0.14f, 0.09f),
-        MuscleRegionRect(MuscleGroup.CHEST, 0.34f, 0.17f, 0.32f, 0.13f),
-        MuscleRegionRect(MuscleGroup.BICEPS, 0.20f, 0.26f, 0.11f, 0.14f),
-        MuscleRegionRect(MuscleGroup.BICEPS, 0.69f, 0.26f, 0.11f, 0.14f),
-        MuscleRegionRect(MuscleGroup.FOREARMS, 0.18f, 0.41f, 0.10f, 0.14f),
-        MuscleRegionRect(MuscleGroup.FOREARMS, 0.72f, 0.41f, 0.10f, 0.14f),
-        MuscleRegionRect(MuscleGroup.CORE, 0.37f, 0.31f, 0.26f, 0.21f),
-        MuscleRegionRect(MuscleGroup.QUADRICEPS, 0.33f, 0.54f, 0.15f, 0.22f),
-        MuscleRegionRect(MuscleGroup.QUADRICEPS, 0.52f, 0.54f, 0.15f, 0.22f),
-        MuscleRegionRect(MuscleGroup.CALVES, 0.35f, 0.78f, 0.12f, 0.17f),
-        MuscleRegionRect(MuscleGroup.CALVES, 0.53f, 0.78f, 0.12f, 0.17f),
+        ThermalGlowRegion(MuscleGroup.CHEST, 0.42f, 0.275f, 0.105f, 0.048f),
+        ThermalGlowRegion(MuscleGroup.CHEST, 0.58f, 0.275f, 0.105f, 0.048f),
+        ThermalGlowRegion(MuscleGroup.CHEST, 0.50f, 0.265f, 0.045f, 0.055f, bridgeBoost = 1.15f),
+        ThermalGlowRegion(MuscleGroup.SHOULDERS, 0.32f, 0.245f, 0.068f, 0.048f),
+        ThermalGlowRegion(MuscleGroup.SHOULDERS, 0.68f, 0.245f, 0.068f, 0.048f),
+        ThermalGlowRegion(MuscleGroup.BICEPS, 0.295f, 0.335f, 0.050f, 0.062f),
+        ThermalGlowRegion(MuscleGroup.BICEPS, 0.705f, 0.335f, 0.050f, 0.062f),
+        ThermalGlowRegion(MuscleGroup.FOREARMS, 0.245f, 0.435f, 0.045f, 0.065f),
+        ThermalGlowRegion(MuscleGroup.FOREARMS, 0.755f, 0.435f, 0.045f, 0.065f),
+        ThermalGlowRegion(MuscleGroup.CORE, 0.50f, 0.385f, 0.088f, 0.088f),
+        ThermalGlowRegion(MuscleGroup.QUADRICEPS, 0.425f, 0.585f, 0.072f, 0.115f),
+        ThermalGlowRegion(MuscleGroup.QUADRICEPS, 0.575f, 0.585f, 0.072f, 0.115f),
+        ThermalGlowRegion(MuscleGroup.ADDUCTORS, 0.465f, 0.57f, 0.038f, 0.080f),
+        ThermalGlowRegion(MuscleGroup.ADDUCTORS, 0.535f, 0.57f, 0.038f, 0.080f),
+        ThermalGlowRegion(MuscleGroup.CALVES, 0.415f, 0.785f, 0.048f, 0.085f),
+        ThermalGlowRegion(MuscleGroup.CALVES, 0.585f, 0.785f, 0.048f, 0.085f),
     )
 
-private val backRegions =
+private val posteriorGlowRegions =
     listOf(
-        MuscleRegionRect(MuscleGroup.SHOULDERS, 0.24f, 0.16f, 0.14f, 0.09f),
-        MuscleRegionRect(MuscleGroup.SHOULDERS, 0.62f, 0.16f, 0.14f, 0.09f),
-        MuscleRegionRect(MuscleGroup.UPPER_BACK, 0.35f, 0.16f, 0.30f, 0.11f),
-        MuscleRegionRect(MuscleGroup.LATS, 0.32f, 0.28f, 0.36f, 0.13f),
-        MuscleRegionRect(MuscleGroup.LOWER_BACK, 0.38f, 0.42f, 0.24f, 0.10f),
-        MuscleRegionRect(MuscleGroup.TRICEPS, 0.20f, 0.26f, 0.11f, 0.14f),
-        MuscleRegionRect(MuscleGroup.TRICEPS, 0.69f, 0.26f, 0.11f, 0.14f),
-        MuscleRegionRect(MuscleGroup.GLUTES, 0.33f, 0.53f, 0.34f, 0.11f),
-        MuscleRegionRect(MuscleGroup.HAMSTRINGS, 0.33f, 0.65f, 0.15f, 0.14f),
-        MuscleRegionRect(MuscleGroup.HAMSTRINGS, 0.52f, 0.65f, 0.15f, 0.14f),
-        MuscleRegionRect(MuscleGroup.CALVES, 0.35f, 0.80f, 0.12f, 0.15f),
-        MuscleRegionRect(MuscleGroup.CALVES, 0.53f, 0.80f, 0.12f, 0.15f),
+        ThermalGlowRegion(MuscleGroup.UPPER_BACK, 0.50f, 0.235f, 0.135f, 0.058f),
+        ThermalGlowRegion(MuscleGroup.SHOULDERS, 0.315f, 0.255f, 0.068f, 0.046f),
+        ThermalGlowRegion(MuscleGroup.SHOULDERS, 0.685f, 0.255f, 0.068f, 0.046f),
+        ThermalGlowRegion(MuscleGroup.LATS, 0.415f, 0.335f, 0.090f, 0.075f),
+        ThermalGlowRegion(MuscleGroup.LATS, 0.585f, 0.335f, 0.090f, 0.075f),
+        ThermalGlowRegion(MuscleGroup.LOWER_BACK, 0.50f, 0.435f, 0.085f, 0.058f),
+        ThermalGlowRegion(MuscleGroup.TRICEPS, 0.275f, 0.345f, 0.050f, 0.062f),
+        ThermalGlowRegion(MuscleGroup.TRICEPS, 0.725f, 0.345f, 0.050f, 0.062f),
+        ThermalGlowRegion(MuscleGroup.FOREARMS, 0.225f, 0.460f, 0.045f, 0.068f),
+        ThermalGlowRegion(MuscleGroup.FOREARMS, 0.775f, 0.460f, 0.045f, 0.068f),
+        ThermalGlowRegion(MuscleGroup.GLUTES, 0.435f, 0.530f, 0.075f, 0.068f),
+        ThermalGlowRegion(MuscleGroup.GLUTES, 0.565f, 0.530f, 0.075f, 0.068f),
+        ThermalGlowRegion(MuscleGroup.HAMSTRINGS, 0.415f, 0.675f, 0.068f, 0.100f),
+        ThermalGlowRegion(MuscleGroup.HAMSTRINGS, 0.585f, 0.675f, 0.068f, 0.100f),
+        ThermalGlowRegion(MuscleGroup.CALVES, 0.405f, 0.840f, 0.050f, 0.090f),
+        ThermalGlowRegion(MuscleGroup.CALVES, 0.595f, 0.840f, 0.050f, 0.090f),
     )
+
+private val THERMAL_OUTER_CORAL = Color(0xFFFF5A32)
+private val THERMAL_MID_CORAL = Color(0xFFFF6B42)
+private val THERMAL_CORE_GOLD = Color(0xFFFFF2CC)
+private val THERMAL_CORE_WARM = Color(0xFFFF8A5B)
+private val STAGE_BG = Color(0xFF070B14)
+
+/**
+ * Dual sculpted Anterior + Posterior athletic ecorché backed by high-detail dark slate-navy anatomy
+ * bitmaps with pale-cyan Fresnel rims and dynamic `BlendMode.Screen` thermal coral-gold muscle glow.
+ */
+@Composable
+fun DualMuscleEcorcheCanvas(
+    intensities: Map<MuscleGroup, Float>,
+    modifier: Modifier = Modifier,
+) {
+    val animatedIntensities =
+        MuscleGroup.entries.associateWith { group ->
+            val target = (intensities[group] ?: 0f).coerceIn(0f, 1f)
+            val animated by animateFloatAsState(
+                targetValue = target,
+                animationSpec = tween(durationMillis = 350),
+                label = "ecorche_${group.name}",
+            )
+            animated
+        }
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SingleEcorcheFigure(
+            label = "ANTERIOR",
+            drawableRes = R.drawable.ecorche_anterior_base,
+            regions = anteriorGlowRegions,
+            intensities = animatedIntensities,
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+        )
+        SingleEcorcheFigure(
+            label = "POSTERIOR",
+            drawableRes = R.drawable.ecorche_posterior_base,
+            regions = posteriorGlowRegions,
+            intensities = animatedIntensities,
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+        )
+    }
+}
+
+@Composable
+private fun SingleEcorcheFigure(
+    label: String,
+    @DrawableRes drawableRes: Int,
+    regions: List<ThermalGlowRegion>,
+    intensities: Map<MuscleGroup, Float>,
+    modifier: Modifier = Modifier,
+) {
+    val ext = FitBudThemeTokens.extended
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            modifier = Modifier.weight(1f).aspectRatio(2f / 3f).background(STAGE_BG),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painterResource(drawableRes),
+                contentDescription = label,
+                contentScale = ContentScale.Crop,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight()
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            drawContent()
+                            regions.forEach { region ->
+                                val raw = (intensities[region.muscle] ?: 0f) * region.bridgeBoost
+                                val level = raw.coerceIn(0f, 1f)
+                                if (level > 0.02f) {
+                                    drawThermalEllipticalGlow(region, level)
+                                }
+                            }
+                        },
+            )
+        }
+        Text(
+            text = label,
+            style = FitBudMicroLabelStyle,
+            color = ext.inkSecondary,
+            maxLines = 1,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+    }
+}
+
+private fun DrawScope.drawThermalEllipticalGlow(
+    region: ThermalGlowRegion,
+    intensity: Float,
+) {
+    val center = Offset(size.width * region.cx, size.height * region.cy)
+    val baseRx = size.width * region.rx
+    val baseRy = size.height * region.ry
+    val scaleY = if (baseRx > 0f) baseRy / baseRx else 1f
+    val outerRadius = baseRx * 1.45f
+    val innerRadius = baseRx * 0.78f
+
+    scale(scaleX = 1f, scaleY = scaleY, pivot = center) {
+        drawCircle(
+            brush =
+                Brush.radialGradient(
+                    colorStops =
+                        arrayOf(
+                            0.0f to THERMAL_OUTER_CORAL.copy(alpha = 0.78f * intensity),
+                            0.55f to THERMAL_MID_CORAL.copy(alpha = 0.34f * intensity),
+                            1.0f to Color.Transparent,
+                        ),
+                    center = center,
+                    radius = outerRadius,
+                ),
+            radius = outerRadius,
+            center = center,
+            blendMode = BlendMode.Screen,
+        )
+        drawCircle(
+            brush =
+                Brush.radialGradient(
+                    colorStops =
+                        arrayOf(
+                            0.0f to THERMAL_CORE_GOLD.copy(alpha = 0.72f * intensity),
+                            0.52f to THERMAL_CORE_WARM.copy(alpha = 0.38f * intensity),
+                            1.0f to Color.Transparent,
+                        ),
+                    center = center,
+                    radius = innerRadius,
+                ),
+            radius = innerRadius,
+            center = center,
+            blendMode = BlendMode.Screen,
+        )
+    }
+}
 
 @Composable
 fun MuscleHeatmapCard(
     snapshot: MuscleHeatmapSnapshot,
     modifier: Modifier = Modifier,
 ) {
-    var showBack by remember { mutableStateOf(false) }
-
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(FitBudDimens.CornerMd),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Column(
-            modifier = Modifier.padding(FitBudDimens.SpaceLg),
-            verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
-        ) {
-            HeatmapHeaderRow(showBack = showBack, onToggleSide = { showBack = it })
-            if (snapshot.isEmpty) {
-                Text(
-                    text = "Completa series de fuerza para visualizar tu mapa muscular y recuperación 24–48 h.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceMd),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    SilhouetteCanvas(
-                        regions = if (showBack) backRegions else frontRegions,
-                        intensities = snapshot.normalizedIntensityByMuscle,
-                        modifier = Modifier.weight(1f).height(210.dp),
-                    )
-                    HeatmapSummaryColumn(snapshot = snapshot, modifier = Modifier.weight(1f))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HeatmapHeaderRow(
-    showBack: Boolean,
-    onToggleSide: (Boolean) -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    val ext = FitBudThemeTokens.extended
+    KineticGlassCard(modifier = modifier) {
         Text(
-            text = "Mapa Muscular",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
+            text = "CARGA MUSCULAR EN VIVO",
+            style = FitBudMicroLabelStyle,
+            color = ext.mintPrimary,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs)) {
-            FilterChip(
-                selected = !showBack,
-                onClick = { onToggleSide(false) },
-                modifier = Modifier.heightIn(min = FitBudDimens.TouchMin),
-                label = { Text("Frontal") },
-                colors =
-                    FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
+        if (snapshot.isEmpty) {
+            Text(
+                text = "Completa series de fuerza para visualizar tu ecorché dual y recuperación 24–48 h.",
+                style = MaterialTheme.typography.bodySmall,
+                color = ext.inkSecondary,
             )
-            FilterChip(
-                selected = showBack,
-                onClick = { onToggleSide(true) },
-                modifier = Modifier.heightIn(min = FitBudDimens.TouchMin),
-                label = { Text("Posterior") },
-                colors =
-                    FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
-            )
+        } else {
+            val shape = RoundedCornerShape(FitBudDimens.CornerLg)
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(248.dp)
+                        .clip(shape)
+                        .background(STAGE_BG)
+                        .border(1.dp, ext.borderSubtle, shape)
+                        .padding(horizontal = FitBudDimens.SpaceSm, vertical = FitBudDimens.SpaceMd),
+            ) {
+                DualMuscleEcorcheCanvas(
+                    intensities = snapshot.normalizedIntensityByMuscle,
+                    modifier = Modifier.fillMaxWidth().fillMaxHeight(),
+                )
+            }
+            HeatmapSummaryColumn(snapshot = snapshot)
         }
     }
 }
 
 @Composable
-private fun SilhouetteCanvas(
-    regions: List<MuscleRegionRect>,
-    intensities: Map<MuscleGroup, Float>,
-    modifier: Modifier = Modifier,
-) {
-    Canvas(modifier = modifier) {
-        drawHeadOutline()
-        regions.forEach { region ->
-            val intensity = (intensities[region.muscle] ?: 0f).coerceIn(0f, 1f)
-            val fill = heatmapColorForIntensity(intensity)
-            val x = size.width * region.leftFraction
-            val y = size.height * region.topFraction
-            val w = size.width * region.widthFraction
-            val h = size.height * region.heightFraction
-            drawRoundRect(
-                color = fill,
-                topLeft = Offset(x, y),
-                size = Size(w, h),
-                cornerRadius = CornerRadius(8f, 8f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun HeatmapSummaryColumn(
-    snapshot: MuscleHeatmapSnapshot,
-    modifier: Modifier = Modifier,
-) {
+private fun HeatmapSummaryColumn(snapshot: MuscleHeatmapSnapshot) {
+    val ext = FitBudThemeTokens.extended
     val fatiguedCount = snapshot.fatigueByMuscle.values.count { it == MuscleFatigueLevel.FATIGUED }
     val recoveringCount = snapshot.fatigueByMuscle.values.count { it == MuscleFatigueLevel.RECOVERING }
     val topMuscles =
@@ -203,52 +285,68 @@ private fun HeatmapSummaryColumn(
             .sortedByDescending { it.value }
             .take(4)
 
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
-    ) {
+    Column(verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs)) {
         Text(
-            text = "Empuje ${snapshot.pushSets} · Tracción ${snapshot.pullSets}",
+            text = "Empuje ${formatSetsEs(snapshot.pushSets)} · Tracción ${formatSetsEs(snapshot.pullSets)}",
             style = MaterialTheme.typography.labelLarge.tabular(),
-            color = MaterialTheme.colorScheme.secondary,
+            color = ext.violetSecondary,
         )
-        snapshot.imbalanceMessage?.let { msg ->
-            Text(
-                text = msg,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
         topMuscles.forEach { (muscle, sets) ->
-            Text(
-                text = "${muscleLabelEs(muscle)}: ${"%.1f".format(sets)} series",
-                style = MaterialTheme.typography.bodySmall.tabular(),
-                color = MaterialTheme.colorScheme.onSurface,
+            HeatmapLoadBarRow(
+                label = muscleLabelEs(muscle),
+                sets = sets,
+                fraction = (snapshot.normalizedIntensityByMuscle[muscle] ?: 0f).coerceIn(0.08f, 1f),
             )
         }
         Text(
             text = "Fatigados <24h: $fatiguedCount · Recup.: $recoveringCount",
             style = MaterialTheme.typography.labelSmall.tabular(),
-            color = if (fatiguedCount > 0) FitBudColors.AlertDark else MaterialTheme.colorScheme.primary,
+            color = if (fatiguedCount > 0) ext.coralEffort else ext.mintPrimary,
         )
     }
 }
 
-private fun DrawScope.drawHeadOutline() {
-    val headRadius = size.width * 0.085f
-    drawCircle(
-        color = HEATMAP_EMPTY_COLOR,
-        radius = headRadius,
-        center = Offset(size.width * 0.5f, size.height * 0.08f),
-    )
-}
-
-private fun heatmapColorForIntensity(intensity: Float): Color =
-    when {
-        intensity <= 0.01f -> HEATMAP_EMPTY_COLOR
-        intensity < 0.55f -> lerp(HEATMAP_EMPTY_COLOR, HEATMAP_MID_TEAL, intensity / 0.55f)
-        else -> lerp(HEATMAP_MID_TEAL, HEATMAP_HIGH_VOLT, (intensity - 0.55f) / 0.45f)
+@Composable
+private fun HeatmapLoadBarRow(
+    label: String,
+    sets: Double,
+    fraction: Float,
+) {
+    val ext = FitBudThemeTokens.extended
+    val barBrush =
+        if (fraction >= 0.6f) {
+            Brush.horizontalGradient(listOf(ext.violetSecondary, ext.coralEffort))
+        } else {
+            Brush.horizontalGradient(listOf(ext.mintPrimary, ext.violetSecondary))
+        }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, style = MaterialTheme.typography.bodySmall, color = ext.inkPrimary)
+            Text(
+                "${formatSetsEs(sets)} series",
+                style = MaterialTheme.typography.labelSmall.tabular(),
+                color = ext.inkSecondary,
+            )
+        }
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(FitBudDimens.CornerFull))
+                    .background(ext.borderSubtle),
+        ) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth(fraction)
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(FitBudDimens.CornerFull))
+                        .background(barBrush),
+            )
+        }
     }
+}
 
 private val MUSCLE_LABELS_ES: Map<MuscleGroup, String> =
     mapOf(
@@ -271,4 +369,4 @@ private val MUSCLE_LABELS_ES: Map<MuscleGroup, String> =
         MuscleGroup.CARDIO to "Cardio",
     )
 
-private fun muscleLabelEs(muscle: MuscleGroup): String = MUSCLE_LABELS_ES[muscle] ?: muscle.name
+fun muscleLabelEs(muscle: MuscleGroup): String = MUSCLE_LABELS_ES[muscle] ?: muscle.name

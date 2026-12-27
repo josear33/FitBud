@@ -1,13 +1,21 @@
-@file:Suppress("MagicNumber", "LongMethod")
+@file:Suppress("MagicNumber", "LongMethod", "TooManyFunctions")
 
 package com.fitbud.feature.devicediscovery
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,16 +30,23 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
 import com.fitbud.core.domain.model.DeviceCategory
 import com.fitbud.core.domain.model.DeviceConnectionState
 import com.fitbud.core.domain.model.DeviceId
 import com.fitbud.core.ui.components.ConnectivityStatusPill
 import com.fitbud.core.ui.components.FitBudTopBar
+import com.fitbud.core.ui.components.KineticGlassCard
 import com.fitbud.core.ui.icons.FitBudIcons
 import com.fitbud.core.ui.theme.FitBudDimens
+import com.fitbud.core.ui.theme.FitBudThemeTokens
 import com.fitbud.core.ui.theme.tabular
 
 @Composable
@@ -44,22 +59,35 @@ fun DeviceDiscoveryScreen(
     onReconnectKnownDevice: (KnownDeviceUiItem) -> Unit = {},
     onRemoveKnownDevice: (String) -> Unit = {},
     onHomeClick: () -> Unit = {},
+    showTopBar: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
         modifier =
             modifier
                 .fillMaxSize()
-                .padding(horizontal = FitBudDimens.SpaceLg, vertical = FitBudDimens.SpaceMd),
+                .padding(horizontal = FitBudDimens.SpaceLg, vertical = FitBudDimens.SpaceSm),
         verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceMd),
     ) {
         item {
-            DeviceHeaderRow(
-                isScanning = state.isScanning,
-                cooldownSeconds = state.scanCooldownSecondsRemaining,
-                onToggleScan = onToggleScan,
-                onHomeClick = onHomeClick,
-            )
+            if (showTopBar) {
+                DeviceHeaderRow(
+                    isScanning = state.isScanning,
+                    cooldownSeconds = state.scanCooldownSecondsRemaining,
+                    onToggleScan = onToggleScan,
+                    onHomeClick = onHomeClick,
+                )
+            } else {
+                SingleScanActionButton(
+                    isScanning = state.isScanning,
+                    cooldownSeconds = state.scanCooldownSecondsRemaining,
+                    onToggleScan = onToggleScan,
+                )
+            }
+        }
+
+        if (state.isScanning) {
+            item { KineticLinearScanBar() }
         }
 
         if (state.errorMessage != null || !state.bluetoothEnabled) {
@@ -67,9 +95,7 @@ fun DeviceDiscoveryScreen(
         }
 
         if (state.watchMissingAppHint) {
-            item {
-                PermissionOrAdapterBanner("Pixel Watch detectado sin app FitBud instalada en Wear OS.")
-            }
+            item { WatchHealthConnectInfoCard() }
         }
 
         item { ThreeSensorCockpitCard(state = state) }
@@ -83,7 +109,7 @@ fun DeviceDiscoveryScreen(
         }
 
         if (state.knownDevices.isEmpty()) {
-            item { EmptyKnownDevicesCard(onScanClick = onToggleScan) }
+            item { EmptyKnownDevicesCard() }
         } else {
             items(state.knownDevices, key = { "known_${it.deviceKey}" }) { known ->
                 KnownDeviceRowCard(
@@ -114,31 +140,92 @@ fun DeviceDiscoveryScreen(
 }
 
 @Composable
-private fun EmptyKnownDevicesCard(onScanClick: () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(FitBudDimens.CornerMd),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Column(
-            modifier = Modifier.padding(FitBudDimens.SpaceMd),
-            verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
-        ) {
-            Text(
-                text = "Aún no hay máquinas o wearables guardados. Escanea y conéctate para recordarlos aquí.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Button(
-                onClick = onScanClick,
-                modifier = Modifier.fillMaxWidth().heightIn(min = FitBudDimens.TouchMin),
-                shape = RoundedCornerShape(FitBudDimens.CornerFull),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-            ) {
-                Text(text = "Escanear sensores ahora", color = MaterialTheme.colorScheme.onPrimary)
-            }
+private fun KineticLinearScanBar() {
+    val ext = FitBudThemeTokens.extended
+    val transition = rememberInfiniteTransition(label = "bleLinearScan")
+    val offsetFrac by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Reverse),
+        label = "scanSweep",
+    )
+    Canvas(modifier = Modifier.fillMaxWidth().height(4.dp)) {
+        drawRoundRect(
+            color = ext.borderSubtle,
+            size = size,
+            cornerRadius = CornerRadius(4f, 4f),
+        )
+        val segW = size.width * 0.38f
+        val startX = (size.width - segW) * offsetFrac
+        drawRoundRect(
+            brush = Brush.horizontalGradient(listOf(ext.mintPrimary, ext.violetSecondary), startX, startX + segW),
+            topLeft = Offset(startX, 0f),
+            size = Size(segW, size.height),
+            cornerRadius = CornerRadius(4f, 4f),
+        )
+    }
+}
+
+@Composable
+private fun SingleScanActionButton(
+    isScanning: Boolean,
+    cooldownSeconds: Int,
+    onToggleScan: () -> Unit,
+) {
+    val scanDisabled = isScanning || cooldownSeconds > 0
+    val buttonLabel =
+        when {
+            isScanning && cooldownSeconds > 0 -> "Escaneando (${cooldownSeconds}s)"
+            isScanning -> "Escaneando sensores..."
+            cooldownSeconds > 0 -> "Espera (${cooldownSeconds}s)"
+            else -> "Escanear sensores"
         }
+    Button(
+        onClick = onToggleScan,
+        enabled = !scanDisabled,
+        shape = RoundedCornerShape(FitBudDimens.CornerFull),
+        modifier = Modifier.fillMaxWidth().heightIn(min = FitBudDimens.TouchMin),
+        colors =
+            ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ),
+    ) {
+        Text(text = buttonLabel)
+    }
+}
+
+@Composable
+private fun WatchHealthConnectInfoCard() {
+    val ext = FitBudThemeTokens.extended
+    KineticGlassCard(
+        backgroundColor = ext.violetSecondary.copy(alpha = 0.08f),
+        borderColor = ext.violetSecondary.copy(alpha = 0.36f),
+    ) {
+        Text(
+            text = "Pixel Watch detectado",
+            style = MaterialTheme.typography.titleSmall,
+            color = ext.inkPrimary,
+        )
+        Text(
+            text =
+                "Las constantes vitales se sincronizan con Health Connect. " +
+                    "Instala FitBud en Wear OS si deseas controles en la muñeca.",
+            style = MaterialTheme.typography.bodySmall,
+            color = ext.inkSecondary,
+        )
+    }
+}
+
+@Composable
+private fun EmptyKnownDevicesCard() {
+    val ext = FitBudThemeTokens.extended
+    KineticGlassCard {
+        Text(
+            text = "Aún no hay máquinas o wearables guardados. Pulsa «Escanear sensores» arriba para recordarlos aquí.",
+            style = MaterialTheme.typography.bodySmall,
+            color = ext.inkSecondary,
+        )
     }
 }
 
@@ -153,8 +240,8 @@ private fun ThreeSensorCockpitCard(state: DeviceDiscoveryUiState) {
     val hasWatch = state.connectedWearableId != null
     val hrPriorityLabel =
         when {
-            hasHrm -> "FC activa: Banda HRM (Prioridad 1)"
-            hasWatch -> "FC activa: Wear OS (Prioridad 2)"
+            hasHrm -> "FC activa: Banda de pulso"
+            hasWatch -> "FC activa: Wear OS"
             else -> "Sin fuente de frecuencia cardíaca"
         }
 
@@ -178,18 +265,18 @@ private fun ThreeSensorCockpitCard(state: DeviceDiscoveryUiState) {
                 horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
             ) {
                 ConnectivityStatusPill(
-                    label = if (hasMachine) "Máquina OK" else "Máquina",
+                    label = if (hasMachine) "Máquina LIVE" else "Máquina",
                     connected = hasMachine,
                     modifier = Modifier.weight(1f),
                 )
                 ConnectivityStatusPill(
-                    label = if (hasHrm) "HRM OK" else "HRM 0x180D",
+                    label = if (hasHrm) "Banda LIVE" else "Banda de pulso",
                     connected = hasHrm,
                     accentColor = MaterialTheme.colorScheme.tertiary,
                     modifier = Modifier.weight(1f),
                 )
                 ConnectivityStatusPill(
-                    label = if (hasWatch) "Watch OK" else "Wear OS",
+                    label = if (hasWatch) "Watch SYNC" else "Reloj",
                     connected = hasWatch,
                     accentColor = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.weight(1f),
@@ -352,7 +439,12 @@ private fun DeviceRowCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 ConnectivityStatusPill(
-                    label = if (isConnected) "Conectado" else "Disponible",
+                    label =
+                        if (isConnected) {
+                            if (device.category == DeviceCategory.WEARABLE_SMARTWATCH) "SYNC" else "LIVE"
+                        } else {
+                            "Disponible"
+                        },
                     connected = isConnected,
                 )
             }
@@ -386,7 +478,7 @@ private fun categoryLabel(category: DeviceCategory): String =
         DeviceCategory.FITNESS_MACHINE_ELLIPTICAL -> "Elíptica"
         DeviceCategory.WEARABLE_SMARTWATCH -> "Smartwatch"
         DeviceCategory.WEARABLE_SMART_BAND -> "Smart Band"
-        DeviceCategory.SENSOR_HEART_RATE_STRAP -> "Banda HRM (0x180D)"
+        DeviceCategory.SENSOR_HEART_RATE_STRAP -> "Banda de pulso"
         DeviceCategory.SENSOR_CADENCE_POWER -> "Sensor cadencia/potencia"
     }
 
@@ -395,8 +487,8 @@ private fun buildDeviceSubtitle(device: DiscoveredDevice): String {
         when (device.category) {
             DeviceCategory.FITNESS_MACHINE_ROWER -> "Máquina de remo · BLE"
             DeviceCategory.WEARABLE_SMARTWATCH -> "Wear OS"
-            DeviceCategory.SENSOR_HEART_RATE_STRAP -> "Banda HRM (0x180D) · BLE"
-            else -> device.category.name.lowercase()
+            DeviceCategory.SENSOR_HEART_RATE_STRAP -> "Banda de pulso · BLE"
+            else -> categoryLabel(device.category)
         }
     val extra =
         when {

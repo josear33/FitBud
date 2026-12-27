@@ -6,8 +6,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.net.Uri
 import androidx.core.content.FileProvider
@@ -25,7 +27,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * Generates a local-first Volt & Obsidian PNG workout summary card (`1080×1350`) with zero PII,
+ * Generates a local-first Kinetic Ribbon PNG workout summary card (`1080×1350`) with zero PII,
  * persisted strictly under `cacheDir/share_cards/` and exposed through [FileProvider].
  */
 object ShareCardBitmapRenderer {
@@ -59,25 +61,42 @@ object ShareCardBitmapRenderer {
         drawBackgroundAndFrame(canvas)
         drawHeader(canvas, session)
         drawMetricsGrid(canvas, session, unitSystem)
+        drawDualSilhouetteBadge(canvas)
         drawFooter(canvas)
         return bitmap
     }
 
     private fun drawBackgroundAndFrame(canvas: Canvas) {
-        canvas.drawColor(Color.parseColor("#0E1012"))
-        val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#181C20") }
+        canvas.drawColor(Color.parseColor("#080D15"))
+        val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#141D2C") }
         val borderPaint =
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#2D333B")
+                color = Color.parseColor("#3D94AED6")
                 style = Paint.Style.STROKE
-                strokeWidth = 4f
+                strokeWidth = 3f
             }
         val frame = RectF(56f, 56f, CARD_WIDTH - 56f, CARD_HEIGHT - 56f)
         canvas.drawRoundRect(frame, 36f, 36f, cardPaint)
         canvas.drawRoundRect(frame, 36f, 36f, borderPaint)
 
-        val voltBar = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#D4FF00") }
-        canvas.drawRoundRect(RectF(108f, 118f, 320f, 132f), 8f, 8f, voltBar)
+        val ribbonPaint =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader =
+                    LinearGradient(
+                        108f,
+                        118f,
+                        420f,
+                        118f,
+                        intArrayOf(
+                            Color.parseColor("#38E2C8"),
+                            Color.parseColor("#8364FF"),
+                            Color.parseColor("#FF6B42"),
+                        ),
+                        null,
+                        Shader.TileMode.CLAMP,
+                    )
+            }
+        canvas.drawRoundRect(RectF(108f, 118f, 420f, 132f), 8f, 8f, ribbonPaint)
     }
 
     private fun drawHeader(
@@ -86,17 +105,17 @@ object ShareCardBitmapRenderer {
     ) {
         val brandPaint =
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#D4FF00")
+                color = Color.parseColor("#38E2C8")
                 textSize = 44f
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             }
-        canvas.drawText("FITBUD", 108f, 200f, brandPaint)
+        canvas.drawText("FITBUD · KINETIC RIBBON", 108f, 200f, brandPaint)
 
         val titlePaint =
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#F3F5F7")
+                color = Color.parseColor("#F3F6FB")
                 textSize = 68f
-                typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             }
         canvas.drawText(session.title.take(22), 108f, 310f, titlePaint)
 
@@ -104,10 +123,10 @@ object ShareCardBitmapRenderer {
             DATE_FORMAT.format(
                 Instant.ofEpochMilli(session.startedAtUtcMillis).atZone(ZoneId.systemDefault()),
             )
-        val modalityLabel = if (session.modality == WorkoutModality.STRENGTH.name) "FUERZA" else "REMO"
+        val modalityLabel = if (session.modality == WorkoutModality.STRENGTH.name) "FUERZA" else "REMO 3D"
         val subPaint =
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#00E5FF")
+                color = Color.parseColor("#8364FF")
                 textSize = 34f
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             }
@@ -136,42 +155,98 @@ object ShareCardBitmapRenderer {
                 "${session.averageHeartRateBpm ?: "--"} bpm media"
             }
 
-        drawMetricTile(canvas, 108f, 460f, "DURACIÓN", duration)
-        drawMetricTile(canvas, 560f, 460f, "CALORÍAS", "${session.totalEnergyKcal.roundToInt()} kcal")
-        drawMetricTile(canvas, 108f, 700f, primaryLabel, primaryVal)
-        drawMetricTile(canvas, 560f, 700f, "RESUMEN", secondaryVal)
+        drawMetricTile(canvas, MetricTileSpec(108f, 450f, "DURACIÓN", duration, "#38E2C8"))
+        drawMetricTile(
+            canvas,
+            MetricTileSpec(560f, 450f, "CALORÍAS", "${session.totalEnergyKcal.roundToInt()} kcal", "#FF6B42"),
+        )
+        drawMetricTile(canvas, MetricTileSpec(108f, 680f, primaryLabel, primaryVal, "#8364FF"))
+        drawMetricTile(canvas, MetricTileSpec(560f, 680f, "RESUMEN", secondaryVal, "#F3F6FB"))
     }
+
+    private fun drawDualSilhouetteBadge(canvas: Canvas) {
+        val box = RectF(108f, 920f, 972f, 1140f)
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#0B111E") }
+        val borderPaint =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#3D38E2C8")
+                style = Paint.Style.STROKE
+                strokeWidth = 2f
+            }
+        canvas.drawRoundRect(box, 28f, 28f, bgPaint)
+        canvas.drawRoundRect(box, 28f, 28f, borderPaint)
+
+        drawMiniFigure(canvas, cx = 360f, baseTop = 955f, accentHex = "#FF6B42")
+        drawMiniFigure(canvas, cx = 720f, baseTop = 955f, accentHex = "#8364FF")
+        val captionPaint =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#8A9BB5")
+                textSize = 22f
+                textAlign = Paint.Align.CENTER
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            }
+        canvas.drawText("ANTERIOR", 360f, 1118f, captionPaint)
+        canvas.drawText("POSTERIOR", 720f, 1118f, captionPaint)
+    }
+
+    private fun drawMiniFigure(
+        canvas: Canvas,
+        cx: Float,
+        baseTop: Float,
+        accentHex: String,
+    ) {
+        val steelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#2B3E5B") }
+        val hotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(accentHex) }
+        val rimPaint =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#578AC6F8")
+                style = Paint.Style.STROKE
+                strokeWidth = 2f
+            }
+        canvas.drawCircle(cx, baseTop + 18f, 16f, steelPaint)
+        canvas.drawCircle(cx, baseTop + 18f, 16f, rimPaint)
+        val torso = RectF(cx - 28f, baseTop + 42f, cx + 28f, baseTop + 104f)
+        canvas.drawRoundRect(torso, 12f, 12f, steelPaint)
+        canvas.drawRoundRect(RectF(cx - 22f, baseTop + 48f, cx + 22f, baseTop + 78f), 8f, 8f, hotPaint)
+        canvas.drawRoundRect(RectF(cx - 22f, baseTop + 108f, cx - 4f, baseTop + 138f), 6f, 6f, steelPaint)
+        canvas.drawRoundRect(RectF(cx + 4f, baseTop + 108f, cx + 22f, baseTop + 138f), 6f, 6f, steelPaint)
+    }
+
+    private data class MetricTileSpec(
+        val left: Float,
+        val top: Float,
+        val label: String,
+        val value: String,
+        val accentHex: String,
+    )
 
     private fun drawMetricTile(
         canvas: Canvas,
-        left: Float,
-        top: Float,
-        label: String,
-        value: String,
+        spec: MetricTileSpec,
     ) {
-        val tilePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#22272D") }
-        canvas.drawRoundRect(RectF(left, top, left + 412f, top + 200f), 24f, 24f, tilePaint)
+        val tilePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#1B273B") }
+        canvas.drawRoundRect(RectF(spec.left, spec.top, spec.left + 412f, spec.top + 196f), 24f, 24f, tilePaint)
         val labelPaint =
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#94A0AD")
-                textSize = 26f
+                color = Color.parseColor("#8A9BB5")
+                textSize = 24f
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             }
         val valPaint =
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#F3F5F7")
+                color = Color.parseColor(spec.accentHex)
                 textSize = 46f
-                typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             }
-        canvas.drawText(label, left + 28f, top + 62f, labelPaint)
-        canvas.drawText(value.take(16), left + 28f, top + 138f, valPaint)
+        canvas.drawText(spec.label, spec.left + 28f, spec.top + 60f, labelPaint)
+        canvas.drawText(spec.value.take(16), spec.left + 28f, spec.top + 136f, valPaint)
     }
 
     private fun drawFooter(canvas: Canvas) {
         val footerPaint =
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#94A0AD")
-                textSize = 28f
+                color = Color.parseColor("#8A9BB5")
+                textSize = 26f
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
             }
         canvas.drawText("Generado localmente · Sin datos personales", 108f, CARD_HEIGHT - 120f, footerPaint)

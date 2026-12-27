@@ -22,15 +22,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,7 +53,7 @@ import com.fitbud.core.ui.components.MetricReadoutCard
 import com.fitbud.core.ui.components.MuscleHeatmapCard
 import com.fitbud.core.ui.components.ZoneDistributionBar
 import com.fitbud.core.ui.components.formatDurationSeconds
-import com.fitbud.core.ui.icons.FitBudIcons
+import com.fitbud.core.ui.components.formatHumanDuration
 import com.fitbud.core.ui.theme.FitBudDimens
 import com.fitbud.core.ui.theme.tabular
 import java.time.Instant
@@ -84,6 +85,7 @@ fun WorkoutHistoryScreen(
     importStatusMessage: String? = null,
     onOpenAhaSummary: (() -> Unit)? = null,
     onOpenChallenges: (() -> Unit)? = null,
+    onLogMeasurementClick: (() -> Unit)? = null,
     onDeleteSession: (String) -> Unit = {},
     onRepeatSession: (WorkoutSessionEntity) -> Unit = {},
     onShareSession: (WorkoutSessionEntity) -> Unit = {},
@@ -92,24 +94,45 @@ fun WorkoutHistoryScreen(
     modifier: Modifier = Modifier,
 ) {
     var activeSubTab by rememberSaveable { mutableStateOf(HistorySubTab.SUMMARY) }
+    var dataMenuExpanded by remember { mutableStateOf(false) }
+    var hideShortStubs by rememberSaveable { mutableStateOf(true) }
+    val stubSessionsCount =
+        remember(state.visibleSessions) {
+            state.visibleSessions.count { isShortStubSession(it) }
+        }
+    val displayedSessions =
+        remember(state.visibleSessions, hideShortStubs) {
+            if (hideShortStubs) state.visibleSessions.filterNot { isShortStubSession(it) } else state.visibleSessions
+        }
     Column(modifier = modifier.fillMaxSize()) {
         FitBudTopBar(
-            title = "Panel de Progreso",
+            title = "Salud",
             onHomeClick = onHomeClick,
+            showBackButton = false,
             actions = {
-                IconButton(onClick = onImportHevyClick) {
-                    Icon(
-                        imageVector = FitBudIcons.Import,
-                        contentDescription = "Importar datos de Hevy",
-                        tint = MaterialTheme.colorScheme.secondary,
-                    )
-                }
-                IconButton(onClick = onExportJsonClick) {
-                    Icon(
-                        imageVector = FitBudIcons.Export,
-                        contentDescription = "Exportar JSON",
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
+                Box {
+                    TextButton(onClick = { dataMenuExpanded = true }) {
+                        Text(text = "Datos ▾", fontWeight = FontWeight.Bold)
+                    }
+                    DropdownMenu(
+                        expanded = dataMenuExpanded,
+                        onDismissRequest = { dataMenuExpanded = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Importar CSV de Hevy") },
+                            onClick = {
+                                dataMenuExpanded = false
+                                onImportHevyClick()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Exportar historial JSON") },
+                            onClick = {
+                                dataMenuExpanded = false
+                                onExportJsonClick()
+                            },
+                        )
+                    }
                 }
             },
         )
@@ -149,8 +172,14 @@ fun WorkoutHistoryScreen(
                 }
             }
             item { HistorySubTabsRow(selected = activeSubTab, onSelect = { activeSubTab = it }) }
-            item { HistoryTimeWindowChipsRow(state.timeWindow, onSelectTimeWindow) }
-            item { HistoryFilterChipsRow(state.filter, onSelectFilter) }
+            item {
+                HistoryCompactFiltersRow(
+                    timeWindow = state.timeWindow,
+                    filter = state.filter,
+                    onSelectTimeWindow = onSelectTimeWindow,
+                    onSelectFilter = onSelectFilter,
+                )
+            }
             when (activeSubTab) {
                 HistorySubTab.SUMMARY -> {
                     item {
@@ -174,6 +203,8 @@ fun WorkoutHistoryScreen(
                             series = state.bodyTrendSeries,
                             unitSystem = unitSystem,
                             onSelectKind = onSelectBodyMetric,
+                            onLogMeasurementClick = onLogMeasurementClick,
+                            onImportHevyClick = onImportHevyClick,
                         )
                     }
                     item {
@@ -198,7 +229,16 @@ fun WorkoutHistoryScreen(
                     }
                 }
                 HistorySubTab.SESSIONS -> {
-                    if (state.visibleSessions.isEmpty()) {
+                    if (stubSessionsCount > 0) {
+                        item {
+                            ShortStubsToggleRow(
+                                hiddenCount = stubSessionsCount,
+                                hiding = hideShortStubs,
+                                onToggle = { hideShortStubs = !hideShortStubs },
+                            )
+                        }
+                    }
+                    if (displayedSessions.isEmpty()) {
                         item {
                             EmptyHistoryCard(
                                 onImportHevyClick = onImportHevyClick,
@@ -206,15 +246,7 @@ fun WorkoutHistoryScreen(
                             )
                         }
                     } else {
-                        item { RecentSessionsSummaryTable(state.visibleSessions, unitSystem) }
-                        item {
-                            Text(
-                                text = "Detalle de Sesiones (toca para expandir)",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                        items(state.visibleSessions, key = { it.sessionId }) { session ->
+                        items(displayedSessions, key = { it.sessionId }) { session ->
                             HistorySessionCard(
                                 session = session,
                                 unitSystem = unitSystem,
@@ -288,20 +320,61 @@ private fun HistoryChallengesShortcutCard(onClick: () -> Unit) {
     }
 }
 
+private fun isShortStubSession(session: WorkoutSessionEntity): Boolean =
+    session.activeDurationMillis < 30_000L &&
+        session.totalVolumeKg <= 0.0 &&
+        session.totalDistanceMeters <= 0.0
+
 @Composable
-private fun HistoryTimeWindowChipsRow(
-    selected: HistoryTimeWindow,
-    onSelectTimeWindow: (HistoryTimeWindow) -> Unit,
+private fun ShortStubsToggleRow(
+    hiddenCount: Int,
+    hiding: Boolean,
+    onToggle: () -> Unit,
 ) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text =
+                if (hiding) {
+                    "Ocultando $hiddenCount sesiones vacías (<30s)"
+                } else {
+                    "Mostrando $hiddenCount sesiones vacías (<30s)"
+                },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(onClick = onToggle) {
+            Text(if (hiding) "Mostrar" else "Ocultar")
+        }
+    }
+}
+
+@Composable
+private fun HistoryCompactFiltersRow(
+    timeWindow: HistoryTimeWindow,
+    filter: HistoryModalityFilter,
+    onSelectTimeWindow: (HistoryTimeWindow) -> Unit,
+    onSelectFilter: (HistoryModalityFilter) -> Unit,
+) {
+    val options =
+        listOf(
+            HistoryModalityFilter.ALL to "Todos",
+            HistoryModalityFilter.MACHINES to "Máquinas",
+            HistoryModalityFilter.STRENGTH to "Fuerza",
+        )
     Row(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         HistoryTimeWindow.entries.forEach { window ->
             FilterChip(
-                selected = selected == window,
+                selected = timeWindow == window,
                 onClick = { onSelectTimeWindow(window) },
-                modifier = Modifier.heightIn(min = FitBudDimens.TouchMin),
+                modifier = Modifier.heightIn(min = 38.dp),
                 shape = RoundedCornerShape(7.dp),
                 label = { Text(window.label) },
                 colors =
@@ -313,26 +386,15 @@ private fun HistoryTimeWindowChipsRow(
                     ),
             )
         }
-    }
-}
-
-@Composable
-private fun HistoryFilterChipsRow(
-    selected: HistoryModalityFilter,
-    onSelectFilter: (HistoryModalityFilter) -> Unit,
-) {
-    val options =
-        listOf(
-            HistoryModalityFilter.ALL to "Todos",
-            HistoryModalityFilter.MACHINES to "Máquinas",
-            HistoryModalityFilter.STRENGTH to "Fuerza",
+        VerticalDivider(
+            modifier = Modifier.height(24.dp).padding(horizontal = 2.dp),
+            color = MaterialTheme.colorScheme.outlineVariant,
         )
-    Row(horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm)) {
-        options.forEach { (filter, label) ->
+        options.forEach { (itemFilter, label) ->
             FilterChip(
-                selected = selected == filter,
-                onClick = { onSelectFilter(filter) },
-                modifier = Modifier.heightIn(min = FitBudDimens.TouchMin),
+                selected = filter == itemFilter,
+                onClick = { onSelectFilter(itemFilter) },
+                modifier = Modifier.heightIn(min = 38.dp),
                 shape = RoundedCornerShape(7.dp),
                 label = { Text(label) },
                 colors =
@@ -521,6 +583,8 @@ private fun BodyMeasurementsTrendCard(
     series: BodyMeasurementTrendSeries,
     unitSystem: MeasurementUnitSystem,
     onSelectKind: (BodyMetricTrendKind) -> Unit,
+    onLogMeasurementClick: (() -> Unit)? = null,
+    onImportHevyClick: (() -> Unit)? = null,
 ) {
     val unitLabel = bodyMetricUnitLabel(selectedKind, unitSystem)
     val convert = { raw: Double -> convertBodyMetricValue(raw, selectedKind, unitSystem) }
@@ -542,10 +606,30 @@ private fun BodyMeasurementsTrendCard(
             BodyMetricChipsRow(selectedKind = selectedKind, onSelectKind = onSelectKind)
             if (series.buckets.isEmpty()) {
                 Text(
-                    text = "Añade medidas en Perfil o importa measurement_data.csv para ver tendencias.",
+                    text = "Registra tu peso o perímetros para seguir tu evolución.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    onLogMeasurementClick?.let { logMeasure ->
+                        OutlinedButton(
+                            onClick = logMeasure,
+                            shape = RoundedCornerShape(FitBudDimens.CornerFull),
+                            modifier = Modifier.heightIn(min = 40.dp),
+                        ) {
+                            Text("+ Registrar medida")
+                        }
+                    }
+                    onImportHevyClick?.let { importHevy ->
+                        TextButton(onClick = importHevy) {
+                            Text("Importar Hevy")
+                        }
+                    }
+                }
             } else {
                 val latestStr = series.latestValue?.let { "%.1f $unitLabel".format(convert(it)) } ?: "--"
                 val deltaStr =
@@ -719,10 +803,15 @@ private fun DashboardKpiGrid(
                 MetricReadoutCard("Sesiones", "${analytics.sessionCount}", modifier = Modifier.weight(1f))
                 MetricReadoutCard(
                     "Tiempo",
-                    formatDurationSeconds(analytics.totalDurationMillis / 1000L),
+                    formatHumanDuration(analytics.totalDurationMillis / 1000L),
                     modifier = Modifier.weight(1f),
                 )
-                MetricReadoutCard("Calorías", "$totalCalories", "kcal", modifier = Modifier.weight(1f))
+                MetricReadoutCard(
+                    "Calorías",
+                    if (totalCalories > 0) "$totalCalories" else "--",
+                    if (totalCalories > 0) "kcal" else "",
+                    modifier = Modifier.weight(1f),
+                )
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -843,47 +932,6 @@ private fun PersonalRecordsTableCard(
             TableRowLine("Sesión más larga", formatDurationSeconds(maxDur / 1000L))
             TableRowLine("Mayor gasto calórico", maxKcal?.let { "$it kcal" } ?: "--")
             TableRowLine("Pulso pico registrado", peakHr?.let { "$it bpm" } ?: "--")
-        }
-    }
-}
-
-@Composable
-private fun RecentSessionsSummaryTable(
-    sessions: List<WorkoutSessionEntity>,
-    unitSystem: MeasurementUnitSystem,
-) {
-    val wUnit = UnitConverters.weightUnitLabel(unitSystem)
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(FitBudDimens.CornerMd),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Column(
-            modifier = Modifier.padding(FitBudDimens.SpaceLg),
-            verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
-        ) {
-            Text(
-                text = "Tabla Resumen (Últimas 6)",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            sessions.take(6).forEach { s ->
-                val dateShort =
-                    Instant
-                        .ofEpochMilli(s.startedAtUtcMillis)
-                        .atZone(ZoneId.systemDefault())
-                        .format(DateTimeFormatter.ofPattern("dd/MM", Locale.getDefault()))
-                val load =
-                    if (s.totalDistanceMeters > 0.0) {
-                        "${s.totalDistanceMeters.roundToInt()} m"
-                    } else {
-                        "${UnitConverters.kgToDisplay(s.totalVolumeKg, unitSystem).roundToInt()} $wUnit"
-                    }
-                val dur = formatDurationSeconds(s.activeDurationMillis / 1000L)
-                val hr = s.averageHeartRateBpm?.let { "${it}bpm" } ?: "--"
-                TableRowLine("$dateShort · ${s.courseTitle ?: s.modality}", "$dur · $load · $hr")
-            }
         }
     }
 }

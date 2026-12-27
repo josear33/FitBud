@@ -39,6 +39,7 @@ import com.fitbud.core.data.preferences.AppPreferencesStore
 import com.fitbud.core.data.preferences.ExerciseRememberedPrefs
 import com.fitbud.core.data.preferences.QolPreferencesStore
 import com.fitbud.core.data.preferences.QolUserPrefs
+import com.fitbud.core.data.preferences.ThumbRailSide
 import com.fitbud.core.data.repository.WorkoutPersistenceRepository
 import com.fitbud.core.domain.analytics.HealthProfileHydrator
 import com.fitbud.core.domain.analytics.HealthSnapshotFields
@@ -221,6 +222,11 @@ class FitBudLiveRuntime
             autoDaylightEnabled: Boolean,
         ) {
             qolPreferencesStore.saveQolToggles(volumeButtonsEnabled, autoDaylightEnabled)
+            mutableQolPrefs.value = qolPreferencesStore.load()
+        }
+
+        fun updateThumbRailSide(side: ThumbRailSide) {
+            qolPreferencesStore.saveThumbRailSide(side)
             mutableQolPrefs.value = qolPreferencesStore.load()
         }
 
@@ -1026,6 +1032,15 @@ class FitBudLiveRuntime
             setId: String,
         ) {
             strength.cycleSetType(entryId, setId)
+            persistSingleSetIfActive(entryId, setId, System.currentTimeMillis())
+        }
+
+        fun updateStrengthSetType(
+            entryId: String,
+            setId: String,
+            setType: StrengthSetType,
+        ) {
+            strength.updateSetValues(entryId = entryId, setId = setId, setType = setType)
             persistSingleSetIfActive(entryId, setId, System.currentTimeMillis())
         }
 

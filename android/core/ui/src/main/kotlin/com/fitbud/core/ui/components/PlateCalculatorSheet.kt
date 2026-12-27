@@ -33,6 +33,7 @@ import com.fitbud.core.domain.strength.PlateBreakdown
 import com.fitbud.core.domain.strength.PlateCalculatorEngine
 import com.fitbud.core.domain.strength.PlateInventory
 import com.fitbud.core.ui.theme.FitBudDimens
+import com.fitbud.core.ui.theme.FitBudThemeTokens
 import com.fitbud.core.ui.theme.tabular
 import java.util.Locale
 
@@ -67,14 +68,15 @@ fun PlateCalculatorDialog(
             availablePlatesKg = input.inventory.availablePlatesKg,
         )
 
+    val ext = FitBudThemeTokens.extended
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        containerColor = ext.surfaceGlassRail,
         title = {
             Text(
                 text = "Calculadora de discos",
                 style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.primary,
+                color = ext.mintPrimary,
             )
         },
         text = {
@@ -91,9 +93,9 @@ fun PlateCalculatorDialog(
                 onClick = { onApplyWeightKg(breakdown.achievedTotalKg) },
                 modifier = Modifier.heightIn(min = FitBudDimens.TouchMin),
                 shape = RoundedCornerShape(FitBudDimens.CornerFull),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                colors = ButtonDefaults.buttonColors(containerColor = ext.coralEffort),
             ) {
-                Text("Aplicar", color = MaterialTheme.colorScheme.onPrimary)
+                Text("Aplicar", color = androidx.compose.ui.graphics.Color.White)
             }
         },
         dismissButton = {

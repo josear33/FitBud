@@ -82,6 +82,7 @@
 | `UI-0002` | Sistema de Diseño *Volt & Obsidian* (M3) | `1.3.0` | `Approved` | [`UI-0002-volt-obsidian-design-system.md`](./ui/UI-0002-volt-obsidian-design-system.md) |
 | `UI-0004` | HUD de Remo en Producción — *Volt & Obsidian* | `2.1.0` | `Approved` | [`UI-0004-rowing-3d-hud-volt-obsidian.md`](./ui/UI-0004-rowing-3d-hud-volt-obsidian.md) |
 | `UI-0005` | Motor Gráfico 3D *Painterly Low-Poly* (Google Filament + SceneView) | `4.0.0` | `Approved` | [`UI-0005-filament-sceneview-3d-engine.md`](./ui/UI-0005-filament-sceneview-3d-engine.md) |
+| `UI-0006` | Sistema de Diseño *Kinetic Ribbon × Split Horizon* | `1.1.0` | `Approved` | [`UI-0006-kinetic-ribbon-design-system.md`](./ui/UI-0006-kinetic-ribbon-design-system.md) |
 
 ---
 
@@ -97,6 +98,8 @@
 | `PLAN-0006` | Plan Ola 5B (Híbridos Guiados, ERG Zone Lock, Ciclo Solar 3D, Desafíos Offline) | `Approved` | [`PLAN-0006-wave5b-hybrid-erg-zone-lock-dynamic-sky-and-challenges.md`](./plans/PLAN-0006-wave5b-hybrid-erg-zone-lock-dynamic-sky-and-challenges.md) |
 | `PLAN-0007` | Plan Ola 6 (Plan A — Cohesión UX, Última Milla, Ergonomía Fuerza e IA) | `Completed` | [`PLAN-0007-wave6-plan-a-ux-cohesion-and-ergonomics.md`](./plans/PLAN-0007-wave6-plan-a-ux-cohesion-and-ergonomics.md) |
 | `PLAN-0008` | Plan Ola 7 (Plan B — Calidad de Vida QoL, Hápticos y Fricción Cero) | `Completed` | [`PLAN-0008-wave7-plan-b-qol-and-ux-delight.md`](./plans/PLAN-0008-wave7-plan-b-qol-and-ux-delight.md) |
+| `PLAN-0009` | Plan Ola 8 (Adopción *Kinetic Ribbon × Split Horizon*) | `Completed` | [`PLAN-0009-wave8-kinetic-ribbon-adoption.md`](./plans/PLAN-0009-wave8-kinetic-ribbon-adoption.md) |
+| `PLAN-0010` | Plan Ola 9 (Auditoría UX/UI — Dock Flotante Opción A y 4 Fases) | `Completed` | [`PLAN-0010-wave9-ux-overhaul-all-four-phases.md`](./plans/PLAN-0010-wave9-ux-overhaul-all-four-phases.md) |
 | `TASK-0001` | Tarea Ola 1 — Motores puros Fuerza Pro / HIIT + Datos | `Done` | [`TASK-0001-wave1-domain-plate-swap-overload-hiit.md`](./tasks/TASK-0001-wave1-domain-plate-swap-overload-hiit.md) |
 | `TASK-0002` | Tarea Ola 1 — Audio Coach, HIIT Fullscreen y UI Fuerza Pro | `Done` | [`TASK-0002-wave1-audio-coach-and-strength-pro-ui.md`](./tasks/TASK-0002-wave1-audio-coach-and-strength-pro-ui.md) |
 | `TASK-0003` | Tarea Ola 2 — BLE HRM `0x180D` y Dominio Ghost/FTP/Builder | `Done` | [`TASK-0003-wave2-ble-hrm-0x180d-and-ftp-ghost-domain.md`](./tasks/TASK-0003-wave2-ble-hrm-0x180d-and-ftp-ghost-domain.md) |
@@ -116,12 +119,21 @@
 | `TASK-0017` | Tarea Ola 7 (B1) — Onboarding 60 s, Resumen Post-Entreno, Recuperación y Sweat Lock 3D | `Done` | [`TASK-0017-wave7-b1-onboarding-post-workout-summary-recovery-and-sweat-lock.md`](./tasks/TASK-0017-wave7-b1-onboarding-post-workout-summary-recovery-and-sweat-lock.md) |
 | `TASK-0018` | Tarea Ola 7 (B2) — Swipe + Undo, Superseries, Historial Inline, Volumen y Hápticos Wear | `Done` | [`TASK-0018-wave7-b2-swipe-supersets-inline-history-volume-keys-and-wear-haptics.md`](./tasks/TASK-0018-wave7-b2-swipe-supersets-inline-history-volume-keys-and-wear-haptics.md) |
 | `TASK-0019` | Tarea Ola 7 (B3) — Auto-Tema Día, Toggles QoL en Perfil y Estados Vacíos Accionables | `Done` | [`TASK-0019-wave7-b3-auto-daylight-theme-qol-toggles-and-actionable-empty-states.md`](./tasks/TASK-0019-wave7-b3-auto-daylight-theme-qol-toggles-and-actionable-empty-states.md) |
+| `TASK-0020` | Tarea Ola 8 (Fase 1) — Tokens Kinetic Ribbon, Google Fonts, Iconografía, Launcher y `thumbRailSide` | `Done` | [`TASK-0020-wave8-f1-tokens-google-fonts-icons-launcher-and-rail-pref.md`](./tasks/TASK-0020-wave8-f1-tokens-google-fonts-icons-launcher-and-rail-pref.md) |
+| `TASK-0021` | Tarea Ola 8 (Fase 2) — `KineticThumbRail`, `KineticRibbonScaffold` y Navegación Raíz | `Done` | [`TASK-0021-wave8-f2-kinetic-thumb-rail-scaffold-and-root-navigation.md`](./tasks/TASK-0021-wave8-f2-kinetic-thumb-rail-scaffold-and-root-navigation.md) |
+| `TASK-0022` | Tarea Ola 8 (Fase 3) — Home *Readiness Crescent Orb* y Remo 3D *Wings HUD* | `Done` | [`TASK-0022-wave8-f3-home-crescent-readiness-and-rowing-wings-hud.md`](./tasks/TASK-0022-wave8-f3-home-crescent-readiness-and-rowing-wings-hud.md) |
+| `TASK-0023` | Tarea Ola 8 (Fase 4) — Ecorché Dual Anterior/Posterior y Fuerza *Split-Horizon* | `Done` | [`TASK-0023-wave8-f4-dual-ecorche-and-strength-split-horizon.md`](./tasks/TASK-0023-wave8-f4-dual-ecorche-and-strength-split-horizon.md) |
+| `TASK-0024` | Tarea Ola 8 (Fase 5) — Salud, Escaneo BLE Lineal, Perfil, `ShareCard` y Previews | `Done` | [`TASK-0024-wave8-f5-health-ble-profile-share-card-and-previews.md`](./tasks/TASK-0024-wave8-f5-health-ble-profile-share-card-and-previews.md) |
+| `TASK-0025` | Tarea Ola 9 (Fase 1) — Dock Inferior Flotante (Opción A) y Keypad v2 | `Done` | [`TASK-0025-wave9-p1-floating-bottom-dock-and-keypad-v2.md`](./tasks/TASK-0025-wave9-p1-floating-bottom-dock-and-keypad-v2.md) |
+| `TASK-0026` | Tarea Ola 9 (Fase 2) — Fuerza en Vivo Colapsable y Tarjetas Limpias | `Done` | [`TASK-0026-wave9-p2-strength-collapsible-stage-and-clean-cards.md`](./tasks/TASK-0026-wave9-p2-strength-collapsible-stage-and-clean-cards.md) |
+| `TASK-0027` | Tarea Ola 9 (Fase 3) — Cohesión en Inicio, Entrenar, Salud y Ajustes | `Done` | [`TASK-0027-wave9-p3-home-explore-health-and-settings-cohesion.md`](./tasks/TASK-0027-wave9-p3-home-explore-health-and-settings-cohesion.md) |
+| `TASK-0028` | Tarea Ola 9 (Fase 4) — Localización Completa al Español y Limpieza de Enums | `Done` | [`TASK-0028-wave9-p4-full-spanish-localization-and-enum-cleanup.md`](./tasks/TASK-0028-wave9-p4-full-spanish-localization-and-enum-cleanup.md) |
 
 ---
 
 ## 9. Registro de Cambios Activos e Históricos (`Superseded`)
 
-- **Cambios activos (`Approved`):** `CHG-0001`, `CHG-0002`, `CHG-0006`, `CHG-0007`, `CHG-0009`, `CHG-0012`, `CHG-0014`, `CHG-0015`, `CHG-0016`, `CHG-0019`, `CHG-0020`, `CHG-0021`, `CHG-0022`, `CHG-0023`, `CHG-0024`, `CHG-0025`, `CHG-0026`, `CHG-0027`, `CHG-0028`, `CHG-0029` bajo [`specs/changes/`](./changes/).
+- **Cambios activos (`Approved`):** `CHG-0001`, `CHG-0002`, `CHG-0006`, `CHG-0007`, `CHG-0009`, `CHG-0012`, `CHG-0014`, `CHG-0015`, `CHG-0016`, `CHG-0019`, `CHG-0020`, `CHG-0021`, `CHG-0022`, `CHG-0023`, `CHG-0024`, `CHG-0025`, `CHG-0026`, `CHG-0027`, `CHG-0028`, `CHG-0029`, `CHG-0030`, `CHG-0031` bajo [`specs/changes/`](./changes/).
 - **Documentos sustituidos (`Superseded` — solo referencia histórica):**
   - [`SPEC-BLE-IFIT-RES-001`](./protocols/ble-ftms/SPEC-BLE-IFIT-RES-001-proform-ifit-resistance.md) → sustituido por [`PROTO-0002`](./protocols/ble-ftms/PROTO-0002-proform-sport-rl.md)
   - [`UI-0003`](./ui/UI-0003-3d-procedural-rowing-engine-gles20.md) → sustituido por [`UI-0005`](./ui/UI-0005-filament-sceneview-3d-engine.md)

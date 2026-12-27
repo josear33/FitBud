@@ -45,6 +45,7 @@ import com.fitbud.core.domain.hiit.HiitTimerSnapshot
 import com.fitbud.core.ui.components.FitBudTopBar
 import com.fitbud.core.ui.components.formatDurationSeconds
 import com.fitbud.core.ui.theme.FitBudDimens
+import com.fitbud.core.ui.theme.FitBudThemeTokens
 import com.fitbud.core.ui.theme.tabular
 import kotlinx.coroutines.delay
 
@@ -85,12 +86,14 @@ fun HiitTimerScreen(
         }
     }
 
+    val ext = FitBudThemeTokens.extended
     Box(
         modifier =
             modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surface)
-                .statusBarsPadding()
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(listOf(ext.canvasTop, ext.canvasBottom)),
+                ).statusBarsPadding()
                 .navigationBarsPadding(),
     ) {
         Column(

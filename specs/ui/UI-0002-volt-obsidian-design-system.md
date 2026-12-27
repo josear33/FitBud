@@ -14,6 +14,8 @@
 | **Temas Soportados** | Oscuro por defecto (`data-theme="obsidian"`) y Claro de alto contraste (`data-theme="day"`) |
 | **Alcance** | Exclusivamente tokens visuales, tipografía, geometría y mapeo a Jetpack Compose (`FitBudColors` / `FitBudDimens`) |
 
+> **Nota de evolución visual (Ola 8):** La evolución visual activa del sistema de diseño se especifica en [`UI-0006`](./UI-0006-kinetic-ribbon-design-system.md) (*Kinetic Ribbon × Split Horizon*). Este documento se conserva en estado `Approved` como referencia histórica para trazabilidad de olas 1–7.
+
 ---
 
 ## 1. Principios Visuales (Look & Feel)

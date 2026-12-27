@@ -45,7 +45,9 @@ import com.fitbud.core.domain.courses.MachineCourse
 import com.fitbud.core.domain.courses.SceneryMediaSource
 import com.fitbud.core.domain.programs.HybridWorkoutState
 import com.fitbud.core.ui.components.CancelWorkoutDialog
+import com.fitbud.core.ui.components.courseDifficultyLabelEs
 import com.fitbud.core.ui.components.formatPaceSecondsPer500m
+import com.fitbud.core.ui.components.sceneryThemeLabelEs
 import com.fitbud.core.ui.theme.FitBudColors
 import com.fitbud.core.ui.theme.FitBudDimens
 import com.fitbud.core.ui.theme.tabular
@@ -353,32 +355,40 @@ private fun CourseCatalogActionButtons(
     onCreateCourseClick: (() -> Unit)?,
     onStartFreeRow: () -> Unit,
 ) {
-    Button(
-        onClick = onOpenAiDialog,
-        enabled = !isGeneratingAiCourse,
-        shape = RoundedCornerShape(FitBudDimens.CornerFull),
-        modifier = Modifier.fillMaxWidth().heightIn(min = FitBudDimens.TouchMin),
-        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-    ) {
-        Text(
-            text = if (isGeneratingAiCourse) "Generando recorrido IA..." else "Generar recorrido con IA",
-            color = MaterialTheme.colorScheme.onPrimary,
-        )
-    }
-    onCreateCourseClick?.let { openBuilder ->
-        OutlinedButton(
-            onClick = openBuilder,
+    Column(verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs)) {
+        Button(
+            onClick = onOpenAiDialog,
+            enabled = !isGeneratingAiCourse,
             shape = RoundedCornerShape(FitBudDimens.CornerFull),
-            modifier = Modifier.fillMaxWidth().heightIn(min = FitBudDimens.TouchMin),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
         ) {
-            Text(text = "+ Crear recorrido personalizado")
+            Text(
+                text = if (isGeneratingAiCourse) "Generando con IA..." else "Generar recorrido con IA",
+                color = MaterialTheme.colorScheme.onPrimary,
+            )
         }
-    }
-    OutlinedButton(
-        onClick = onStartFreeRow,
-        modifier = Modifier.fillMaxWidth().heightIn(min = FitBudDimens.TouchMin),
-    ) {
-        Text(text = "Iniciar Remo Libre")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
+        ) {
+            onCreateCourseClick?.let { openBuilder ->
+                OutlinedButton(
+                    onClick = openBuilder,
+                    shape = RoundedCornerShape(FitBudDimens.CornerFull),
+                    modifier = Modifier.weight(1f).heightIn(min = 42.dp),
+                ) {
+                    Text(text = "+ Personalizado", maxLines = 1)
+                }
+            }
+            OutlinedButton(
+                onClick = onStartFreeRow,
+                shape = RoundedCornerShape(FitBudDimens.CornerFull),
+                modifier = Modifier.weight(1f).heightIn(min = 42.dp),
+            ) {
+                Text(text = "Remo Libre", maxLines = 1)
+            }
+        }
     }
 }
 
@@ -431,14 +441,7 @@ private fun CourseCatalogItemCard(
             modifier = Modifier.padding(FitBudDimens.SpaceLg),
             verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(text = course.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                TextButton(onClick = onInspect) { Text("Detalle") }
-            }
+            CourseCatalogTitleRow(title = course.title)
             if (course.courseId.startsWith("course_ai_")) {
                 Surface(
                     shape = RoundedCornerShape(FitBudDimens.CornerXs),
@@ -460,22 +463,39 @@ private fun CourseCatalogItemCard(
             )
             CourseBlockIntensityBar(course = course, activeBlockIndex = -1)
             Row(horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm)) {
-                Button(
+                OutlinedButton(
                     onClick = onStartCourse,
                     shape = RoundedCornerShape(FitBudDimens.CornerFull),
-                    modifier = Modifier.weight(1f).heightIn(min = FitBudDimens.TouchMin),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)),
+                    modifier = Modifier.weight(1f).heightIn(min = 42.dp),
                 ) {
-                    Text(text = "Iniciar recorrido", color = MaterialTheme.colorScheme.onPrimary)
+                    Text(text = "Iniciar", color = MaterialTheme.colorScheme.primary)
                 }
-                OutlinedButton(
+                TextButton(
                     onClick = onAddToPlan,
-                    modifier = Modifier.heightIn(min = FitBudDimens.TouchMin),
+                    modifier = Modifier.heightIn(min = 42.dp),
                 ) {
-                    Text("+ Entrenamiento")
+                    Text("+ Plan")
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CourseCatalogTitleRow(title: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text = title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        Text(
+            text = "›",
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 8.dp),
+        )
     }
 }
 
@@ -487,8 +507,8 @@ private fun RowingCourseDetailModal(
     onAddToPlan: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sceneryLabel =
-        (course.mediaSource as? SceneryMediaSource.Procedural2D)?.theme?.name?.replace('_', ' ') ?: "LIBRE"
+    val sceneryRaw = (course.mediaSource as? SceneryMediaSource.Procedural2D)?.theme?.name ?: "FREE"
+    val sceneryLabel = if (sceneryRaw == "FREE") "Libre" else sceneryThemeLabelEs(sceneryRaw)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -498,7 +518,9 @@ private fun RowingCourseDetailModal(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm)) {
                 Text(
-                    text = "${course.difficulty.name} · Escenario $sceneryLabel · ${course.blocks.size} bloques",
+                    text =
+                        "${courseDifficultyLabelEs(course.difficulty)} · " +
+                            "Escenario $sceneryLabel · ${course.blocks.size} bloques",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                 )

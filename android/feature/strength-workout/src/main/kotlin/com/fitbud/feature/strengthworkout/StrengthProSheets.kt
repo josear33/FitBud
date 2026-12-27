@@ -2,20 +2,22 @@ package com.fitbud.feature.strengthworkout
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -27,7 +29,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.fitbud.core.domain.model.MeasurementUnitSystem
 import com.fitbud.core.domain.model.UnitConverters
@@ -38,7 +42,10 @@ import com.fitbud.core.domain.strength.PlateCalculatorEngine
 import com.fitbud.core.domain.strength.PlateInventory
 import com.fitbud.core.domain.strength.ProgressiveOverloadAdvisor
 import com.fitbud.core.domain.strength.StrengthExerciseEntry
+import com.fitbud.core.ui.components.equipmentLabelEs
+import com.fitbud.core.ui.components.muscleLabelEs
 import com.fitbud.core.ui.theme.FitBudDimens
+import com.fitbud.core.ui.theme.FitBudThemeTokens
 
 private const val DEFAULT_REP_MIN = 8
 private const val DEFAULT_REP_MAX = 12
@@ -65,6 +72,10 @@ data class ExerciseProRowActions(
     val onOpenSwap: () -> Unit = {},
     val onOpenNotes: () -> Unit = {},
     val onOpenKeypad: () -> Unit = {},
+    val onOpenHistory: () -> Unit = {},
+    val onToggleSuperset: () -> Unit = {},
+    val canLinkSuperset: Boolean = false,
+    val isSuperset: Boolean = false,
 )
 
 @Composable
@@ -73,19 +84,86 @@ internal fun ExerciseProActionRow(
     hasPinnedOrSessionNote: Boolean,
     actions: ExerciseProRowActions,
 ) {
+    val ext = FitBudThemeTokens.extended
     val supportsPlates =
         exercise?.equipment in setOf(EquipmentType.BARBELL, EquipmentType.EZ_BAR, EquipmentType.SMITH_MACHINE)
+    var menuExpanded by remember { mutableStateOf(false) }
+
     Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         if (supportsPlates) {
             ProActionChip(label = "Discos", onClick = actions.onOpenPlates)
         }
-        ProActionChip(label = "Calentar", onClick = actions.onGenerateWarmup)
-        ProActionChip(label = "Cambiar", onClick = actions.onOpenSwap)
-        ProActionChip(label = if (hasPinnedOrSessionNote) "Nota ✓" else "Nota", onClick = actions.onOpenNotes)
-        ProActionChip(label = "Teclado", onClick = actions.onOpenKeypad)
+        if (hasPinnedOrSessionNote) {
+            ProActionChip(label = "Nota ✓", onClick = actions.onOpenNotes)
+        }
+        ExerciseOptionsMenuButton(
+            menuExpanded = menuExpanded,
+            onSetExpanded = { menuExpanded = it },
+            actions = actions,
+        )
+        if (actions.isSuperset) {
+            Text(
+                text = "SUPERSERIE",
+                style = MaterialTheme.typography.labelSmall,
+                color = ext.violetSecondary,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExerciseOptionsMenuButton(
+    menuExpanded: Boolean,
+    onSetExpanded: (Boolean) -> Unit,
+    actions: ExerciseProRowActions,
+) {
+    Box {
+        ProActionChip(label = "⋯ Opciones", onClick = { onSetExpanded(true) })
+        DropdownMenu(expanded = menuExpanded, onDismissRequest = { onSetExpanded(false) }) {
+            DropdownMenuItem(
+                text = { Text("Generar calentamiento") },
+                onClick = {
+                    onSetExpanded(false)
+                    actions.onGenerateWarmup()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Sustituir ejercicio") },
+                onClick = {
+                    onSetExpanded(false)
+                    actions.onOpenSwap()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Notas del ejercicio") },
+                onClick = {
+                    onSetExpanded(false)
+                    actions.onOpenNotes()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Historial 3 meses") },
+                onClick = {
+                    onSetExpanded(false)
+                    actions.onOpenHistory()
+                },
+            )
+            if (actions.canLinkSuperset) {
+                DropdownMenuItem(
+                    text = { Text(if (actions.isSuperset) "Quitar superserie" else "Enlazar superserie") },
+                    onClick = {
+                        onSetExpanded(false)
+                        actions.onToggleSuperset()
+                    },
+                )
+            }
+        }
     }
 }
 
@@ -94,12 +172,15 @@ private fun ProActionChip(
     label: String,
     onClick: () -> Unit,
 ) {
+    val ext = FitBudThemeTokens.extended
     OutlinedButton(
         onClick = onClick,
-        modifier = Modifier.heightIn(min = FitBudDimens.TouchMin),
+        modifier = Modifier.heightIn(min = 36.dp),
         shape = RoundedCornerShape(FitBudDimens.CornerSm),
+        border = BorderStroke(1.dp, ext.borderHighlight),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
     ) {
-        Text(text = label, style = MaterialTheme.typography.labelMedium)
+        Text(text = label, style = MaterialTheme.typography.labelMedium, color = ext.inkPrimary)
     }
 }
 
@@ -107,6 +188,7 @@ private fun ProActionChip(
 internal fun OverloadSuggestionBanner(
     previousSets: List<PreviousSetRecord>,
     unitSystem: MeasurementUnitSystem,
+    onApplyTarget: ((weightKg: Double, reps: Int) -> Unit)? = null,
 ) {
     val lastSet = previousSets.firstOrNull { (it.weightKg ?: 0.0) > 0.0 && (it.reps ?: 0) > 0 }
     val suggestion =
@@ -120,20 +202,37 @@ internal fun OverloadSuggestionBanner(
         }
     val targetKg = suggestion?.suggestedWeightKg
     if (suggestion != null && targetKg != null) {
+        val targetReps = suggestion.suggestedReps ?: DEFAULT_REP_MIN
         val display = formatNumeric(UnitConverters.kgToDisplay(targetKg, unitSystem))
         val unitLabel = UnitConverters.weightUnitLabel(unitSystem)
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(FitBudDimens.CornerSm),
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary),
+        val ext = FitBudThemeTokens.extended
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Objetivo sugerido: $display $unitLabel × ${suggestion.suggestedReps ?: DEFAULT_REP_MIN}",
+                text = "Objetivo: $display $unitLabel × $targetReps",
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.padding(horizontal = FitBudDimens.SpaceSm, vertical = FitBudDimens.SpaceXs),
+                color = ext.mintPrimary,
             )
+            onApplyTarget?.let { apply ->
+                TextButton(
+                    onClick = { apply(targetKg, targetReps) },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                    modifier = Modifier.heightIn(min = 32.dp),
+                ) {
+                    Text(
+                        text = "Aplicar",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = ext.mintPrimary,
+                    )
+                }
+            }
         }
     }
 }
@@ -179,7 +278,7 @@ internal fun SwapExerciseDialog(
                             Column(modifier = Modifier.padding(FitBudDimens.SpaceSm)) {
                                 Text(alt.name, style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    "${alt.primaryMuscle.name} · ${alt.equipment.name}",
+                                    "${muscleLabelEs(alt.primaryMuscle)} · ${equipmentLabelEs(alt.equipment)}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

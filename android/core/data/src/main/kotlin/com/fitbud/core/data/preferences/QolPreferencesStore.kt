@@ -24,11 +24,17 @@ data class ActiveSessionDraft(
     val distanceMeters: Double = 0.0,
 )
 
+enum class ThumbRailSide {
+    RIGHT,
+    LEFT,
+}
+
 data class QolUserPrefs(
     val onboardingCompleted: Boolean = false,
     val onboardingGoal: String = "HYBRID",
     val volumeButtonsControlEnabled: Boolean = false,
     val autoDaylightThemeEnabled: Boolean = false,
+    val thumbRailSide: ThumbRailSide = ThumbRailSide.RIGHT,
     val exerciseDefaults: Map<String, ExerciseRememberedPrefs> = emptyMap(),
     val activeDraft: ActiveSessionDraft? = null,
 )
@@ -52,6 +58,7 @@ class QolPreferencesStore
                 onboardingGoal = prefs.getString(KEY_ONBOARDING_GOAL, "HYBRID") ?: "HYBRID",
                 volumeButtonsControlEnabled = prefs.getBoolean(KEY_VOLUME_BUTTONS, false),
                 autoDaylightThemeEnabled = prefs.getBoolean(KEY_AUTO_DAYLIGHT, false),
+                thumbRailSide = decodeThumbRailSide(prefs.getString(KEY_THUMB_RAIL_SIDE, null)),
                 exerciseDefaults = decodeExerciseDefaults(json, prefs.getString(KEY_EXERCISE_DEFAULTS, null)),
                 activeDraft = decodeDraft(json, prefs.getString(KEY_ACTIVE_DRAFT, null)),
             )
@@ -73,6 +80,10 @@ class QolPreferencesStore
                 .putBoolean(KEY_VOLUME_BUTTONS, volumeButtonsEnabled)
                 .putBoolean(KEY_AUTO_DAYLIGHT, autoDaylightEnabled)
                 .apply()
+        }
+
+        fun saveThumbRailSide(side: ThumbRailSide) {
+            prefs.edit().putString(KEY_THUMB_RAIL_SIDE, side.name).apply()
         }
 
         fun saveExercisePrefs(
@@ -98,10 +109,14 @@ class QolPreferencesStore
             private const val KEY_ONBOARDING_GOAL = "onboarding_goal"
             private const val KEY_VOLUME_BUTTONS = "volume_buttons_control_enabled"
             private const val KEY_AUTO_DAYLIGHT = "auto_daylight_theme_enabled"
+            private const val KEY_THUMB_RAIL_SIDE = "thumb_rail_side"
             private const val KEY_EXERCISE_DEFAULTS = "exercise_defaults_json"
             private const val KEY_ACTIVE_DRAFT = "active_session_draft_json"
         }
     }
+
+private fun decodeThumbRailSide(raw: String?): ThumbRailSide =
+    if (raw == ThumbRailSide.LEFT.name) ThumbRailSide.LEFT else ThumbRailSide.RIGHT
 
 private fun decodeExerciseDefaults(
     json: Json,

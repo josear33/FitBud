@@ -25,8 +25,11 @@ import kotlinx.coroutines.flow.update
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -328,13 +331,23 @@ private fun computePeriodAnalytics(
         durBuckets[idx] += session.activeDurationMillis / WorkoutHistoryCoordinator.MILLIS_PER_MINUTE
     }
 
+    val dateFormatter =
+        if (window == HistoryTimeWindow.YEAR_1 || window == HistoryTimeWindow.ALL) {
+            DateTimeFormatter.ofPattern("MMM", Locale("es", "ES"))
+        } else {
+            DateTimeFormatter.ofPattern("dd/MM", Locale("es", "ES"))
+        }
     val volumeChart =
         volBuckets.mapIndexed { idx, value ->
-            ChartBarBucket(label = "P${idx + 1}", value = value)
+            val bucketEndMillis = startMillis + (idx + 1) * bucketMillis
+            val label = Instant.ofEpochMilli(bucketEndMillis).atZone(ZoneId.systemDefault()).format(dateFormatter)
+            ChartBarBucket(label = label, value = value)
         }
     val durationChart =
         durBuckets.mapIndexed { idx, value ->
-            ChartBarBucket(label = "P${idx + 1}", value = value)
+            val bucketEndMillis = startMillis + (idx + 1) * bucketMillis
+            val label = Instant.ofEpochMilli(bucketEndMillis).atZone(ZoneId.systemDefault()).format(dateFormatter)
+            ChartBarBucket(label = label, value = value)
         }
 
     return PeriodAnalyticsSummary(

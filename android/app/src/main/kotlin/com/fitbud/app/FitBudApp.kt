@@ -11,12 +11,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -27,17 +25,11 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -62,6 +54,7 @@ import com.fitbud.app.runtime.WorkoutRecommendation
 import com.fitbud.core.data.ai.AiRowingCourseRequest
 import com.fitbud.core.data.db.WorkoutSessionEntity
 import com.fitbud.core.data.hevy.HevyCsvType
+import com.fitbud.core.data.preferences.ThumbRailSide
 import com.fitbud.core.domain.analytics.DailyCoachAction
 import com.fitbud.core.domain.analytics.DailyCoachEngine
 import com.fitbud.core.domain.analytics.DailyCoachRecommendation
@@ -93,9 +86,16 @@ import com.fitbud.core.domain.strength.StrengthSetType
 import com.fitbud.core.ui.components.ActiveSessionMiniBanner
 import com.fitbud.core.ui.components.AutoDismissNotificationModal
 import com.fitbud.core.ui.components.ConnectivityStatusPill
-import com.fitbud.core.ui.components.VisualHeroBanner
+import com.fitbud.core.ui.components.FitBudTopBar
+import com.fitbud.core.ui.components.KineticRailItem
+import com.fitbud.core.ui.components.KineticRailSide
+import com.fitbud.core.ui.components.KineticRibbonScaffold
+import com.fitbud.core.ui.components.ReadinessCrescentOrb
+import com.fitbud.core.ui.components.equipmentLabelEs
 import com.fitbud.core.ui.components.formatDurationSeconds
 import com.fitbud.core.ui.components.formatPaceSecondsPer500m
+import com.fitbud.core.ui.components.modalityLabelEs
+import com.fitbud.core.ui.components.muscleLabelEs
 import com.fitbud.core.ui.icons.FitBudIcons
 import com.fitbud.core.ui.theme.FitBudDimens
 import com.fitbud.feature.devicediscovery.BlePermissionStatus
@@ -134,11 +134,25 @@ private enum class RootTab(
     val label: String,
     val icon: ImageVector,
 ) {
-    TRAIN("Inicio", FitBudIcons.Train),
-    EXPLORE("Explorar", FitBudIcons.Explore),
-    HISTORY("Historial", FitBudIcons.History),
-    DEVICES("Dispositivos", FitBudIcons.Devices),
-    PROFILE("Perfil", FitBudIcons.Profile),
+    HOME("Inicio", FitBudIcons.RailHome),
+    TRAIN("Entrenar", FitBudIcons.RailTrain),
+    HEALTH("Salud", FitBudIcons.RailHealth),
+    SETTINGS("Ajustes", FitBudIcons.RailSettings),
+}
+
+private enum class ExploreSubTab(
+    val label: String,
+) {
+    PLANS("Planes"),
+    ROWING("Remo"),
+    EXERCISES("Ejercicios"),
+}
+
+private enum class SettingsSubTab(
+    val label: String,
+) {
+    PROFILE("Perfil"),
+    DEVICES("Dispositivos"),
 }
 
 private enum class ActiveWorkoutOverlay {
@@ -175,7 +189,8 @@ fun FitBudApp(
     val actionFeedback by runtime.actionFeedback.collectAsState()
     val hybridState by runtime.hybridWorkoutState.collectAsState()
 
-    var currentTab by rememberSaveable { mutableStateOf(RootTab.TRAIN) }
+    var currentTab by rememberSaveable { mutableStateOf(RootTab.HOME) }
+    var settingsSubTab by rememberSaveable { mutableStateOf(SettingsSubTab.PROFILE) }
     var activeOverlay by rememberSaveable { mutableStateOf(ActiveWorkoutOverlay.NONE) }
     var editingPlan by remember { mutableStateOf<SavedWorkoutPlan?>(null) }
     var lastCountdownSecond by remember { mutableIntStateOf(-1) }
@@ -191,7 +206,7 @@ fun FitBudApp(
     }
 
     LaunchedEffect(currentTab) {
-        if (currentTab == RootTab.PROFILE) {
+        if (currentTab == RootTab.SETTINGS) {
             while (true) {
                 runtime.refreshLiveVitals(userInitiated = false)
                 delay(PROFILE_VITALS_REFRESH_MS)
@@ -246,6 +261,8 @@ fun FitBudApp(
         minimizedStrength = minimizedStrength,
         runtime = runtime,
         onTabSelected = { currentTab = it },
+        settingsSubTab = settingsSubTab,
+        onSettingsSubTabSelected = { settingsSubTab = it },
         onSetOverlay = { activeOverlay = it },
         onSetEditingPlan = { editingPlan = it },
         onRequestPermissions = onRequestPermissions,
@@ -326,11 +343,13 @@ fun FitBudApp(
 private fun FitBudRootContent(
     editingPlan: SavedWorkoutPlan? = null,
     activeOverlay: ActiveWorkoutOverlay = ActiveWorkoutOverlay.NONE,
-    currentTab: RootTab = RootTab.TRAIN,
+    currentTab: RootTab = RootTab.HOME,
     minimizedRowing: Boolean = false,
     minimizedStrength: Boolean = false,
     runtime: FitBudLiveRuntime,
     onTabSelected: (RootTab) -> Unit = {},
+    settingsSubTab: SettingsSubTab = SettingsSubTab.PROFILE,
+    onSettingsSubTabSelected: (SettingsSubTab) -> Unit = {},
     onSetOverlay: (ActiveWorkoutOverlay) -> Unit = {},
     onSetEditingPlan: (SavedWorkoutPlan?) -> Unit = {},
     onRequestPermissions: () -> Unit = {},
@@ -352,7 +371,7 @@ private fun FitBudRootContent(
                 onDismiss = { onSetEditingPlan(null) },
                 onGoHome = {
                     onSetEditingPlan(null)
-                    onTabSelected(RootTab.TRAIN)
+                    onTabSelected(RootTab.HOME)
                 },
             )
         activeOverlay != ActiveWorkoutOverlay.NONE ->
@@ -370,6 +389,8 @@ private fun FitBudRootContent(
                 minimizedStrength = minimizedStrength,
                 runtime = runtime,
                 onTabSelected = onTabSelected,
+                settingsSubTab = settingsSubTab,
+                onSettingsSubTabSelected = onSettingsSubTabSelected,
                 onSetOverlay = onSetOverlay,
                 onSetEditingPlan = onSetEditingPlan,
                 onRequestPermissions = onRequestPermissions,
@@ -427,17 +448,17 @@ private fun RootActiveOverlayHost(
             runtime = runtime,
             onGoHome = {
                 onSetOverlay(ActiveWorkoutOverlay.NONE)
-                onTabSelected(RootTab.TRAIN)
+                onTabSelected(RootTab.HOME)
             },
             onCancel = { save ->
                 runtime.cancelRowingSession(saveToHistory = save)
                 onSetOverlay(ActiveWorkoutOverlay.NONE)
-                onTabSelected(if (save) RootTab.HISTORY else RootTab.TRAIN)
+                onTabSelected(if (save) RootTab.HEALTH else RootTab.HOME)
             },
             onFinish = {
                 runtime.finishRowingSession()
                 onSetOverlay(ActiveWorkoutOverlay.NONE)
-                onTabSelected(RootTab.HISTORY)
+                onTabSelected(RootTab.HEALTH)
             },
         )
     } else if (activeOverlay == ActiveWorkoutOverlay.STRENGTH) {
@@ -447,7 +468,7 @@ private fun RootActiveOverlayHost(
             deviceState = deviceState,
             onGoHome = {
                 onSetOverlay(ActiveWorkoutOverlay.NONE)
-                onTabSelected(RootTab.TRAIN)
+                onTabSelected(RootTab.HOME)
             },
             onSwitchToRowing = { course ->
                 runtime.cancelStrengthSession(saveToHistory = false)
@@ -457,7 +478,7 @@ private fun RootActiveOverlayHost(
             onCancel = { save ->
                 runtime.cancelStrengthSession(saveToHistory = save)
                 onSetOverlay(ActiveWorkoutOverlay.NONE)
-                onTabSelected(if (save) RootTab.HISTORY else RootTab.TRAIN)
+                onTabSelected(if (save) RootTab.HEALTH else RootTab.HOME)
             },
             onFinished = {
                 runtime.confirmStrengthCompletion()
@@ -466,7 +487,7 @@ private fun RootActiveOverlayHost(
                     onSetOverlay(ActiveWorkoutOverlay.ROWING)
                 } else {
                     onSetOverlay(ActiveWorkoutOverlay.NONE)
-                    onTabSelected(RootTab.HISTORY)
+                    onTabSelected(RootTab.HEALTH)
                 }
             },
         )
@@ -478,11 +499,11 @@ private fun RootActiveOverlayHost(
             onCompleteSession = { plan, elapsed ->
                 runtime.completeHiitSession(plan, elapsed)
                 onSetOverlay(ActiveWorkoutOverlay.NONE)
-                onTabSelected(RootTab.HISTORY)
+                onTabSelected(RootTab.HEALTH)
             },
             onExit = {
                 onSetOverlay(ActiveWorkoutOverlay.NONE)
-                onTabSelected(RootTab.TRAIN)
+                onTabSelected(RootTab.HOME)
             },
         )
     } else if (activeOverlay == ActiveWorkoutOverlay.CHALLENGES) {
@@ -493,7 +514,7 @@ private fun RootActiveOverlayHost(
             onShareBadgeUri = onShareBadgeUri,
             onHomeClick = {
                 onSetOverlay(ActiveWorkoutOverlay.NONE)
-                onTabSelected(RootTab.TRAIN)
+                onTabSelected(RootTab.HOME)
             },
         )
     } else if (activeOverlay == ActiveWorkoutOverlay.COURSE_BUILDER) {
@@ -501,11 +522,11 @@ private fun RootActiveOverlayHost(
             onSaveCourse = { course ->
                 runtime.rowing.addGeneratedCourse(course)
                 onSetOverlay(ActiveWorkoutOverlay.NONE)
-                onTabSelected(RootTab.EXPLORE)
+                onTabSelected(RootTab.TRAIN)
             },
             onCancel = {
                 onSetOverlay(ActiveWorkoutOverlay.NONE)
-                onTabSelected(RootTab.EXPLORE)
+                onTabSelected(RootTab.TRAIN)
             },
         )
     }
@@ -513,11 +534,13 @@ private fun RootActiveOverlayHost(
 
 @Composable
 private fun RootMainScaffoldHost(
-    currentTab: RootTab = RootTab.TRAIN,
+    currentTab: RootTab = RootTab.HOME,
     minimizedRowing: Boolean = false,
     minimizedStrength: Boolean = false,
     runtime: FitBudLiveRuntime,
     onTabSelected: (RootTab) -> Unit = {},
+    settingsSubTab: SettingsSubTab = SettingsSubTab.PROFILE,
+    onSettingsSubTabSelected: (SettingsSubTab) -> Unit = {},
     onSetOverlay: (ActiveWorkoutOverlay) -> Unit = {},
     onSetEditingPlan: (SavedWorkoutPlan?) -> Unit = {},
     onRequestPermissions: () -> Unit = {},
@@ -536,6 +559,8 @@ private fun RootMainScaffoldHost(
     FitBudMainScaffold(
         currentTab = currentTab,
         onTabSelected = onTabSelected,
+        settingsSubTab = settingsSubTab,
+        onSettingsSubTabSelected = onSettingsSubTabSelected,
         runtime = runtime,
         onRequestPermissions = onRequestPermissions,
         onRequestExportJson = onRequestExportJson,
@@ -598,6 +623,8 @@ private fun MixedWorkoutContinueDialog(
 private fun FitBudMainScaffold(
     currentTab: RootTab,
     onTabSelected: (RootTab) -> Unit,
+    settingsSubTab: SettingsSubTab = SettingsSubTab.PROFILE,
+    onSettingsSubTabSelected: (SettingsSubTab) -> Unit = {},
     runtime: FitBudLiveRuntime,
     onRequestPermissions: () -> Unit = {},
     onRequestExportJson: () -> Unit = {},
@@ -616,44 +643,44 @@ private fun FitBudMainScaffold(
     val rowingState by runtime.rowing.uiState.collectAsState()
     val strengthState by runtime.strength.uiState.collectAsState()
     val deviceState by runtime.deviceDiscovery.uiState.collectAsState()
+    val qolPrefs by runtime.qolPrefs.collectAsState()
+    val railSide =
+        if (qolPrefs.thumbRailSide == ThumbRailSide.LEFT) KineticRailSide.LEFT else KineticRailSide.RIGHT
+    val railItems =
+        remember {
+            RootTab.entries.map { tab ->
+                KineticRailItem(id = tab.name, label = tab.label, icon = tab.icon)
+            }
+        }
+    val hasBanner = minimizedRowing || minimizedStrength
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
-        contentWindowInsets = WindowInsets.safeDrawing,
-        floatingActionButton = {
-            if (currentTab == RootTab.TRAIN) {
-                FloatingActionButton(
-                    onClick = {
-                        runtime.startStrengthSession(null)
-                        onResumeOverlay(ActiveWorkoutOverlay.STRENGTH)
-                    },
-                    shape = RoundedCornerShape(FitBudDimens.CornerLg),
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ) {
-                    Icon(
-                        imageVector = FitBudIcons.Add,
-                        contentDescription = "Entreno rápido",
+    KineticRibbonScaffold(
+        railItems = railItems,
+        selectedRailId = currentTab.name,
+        onSelectRailItem = { item ->
+            RootTab.entries.find { it.name == item.id }?.let(onTabSelected)
+        },
+        railSide = railSide,
+        bottomBanner =
+            if (hasBanner) {
+                {
+                    MinimizedSessionBannerHost(
+                        minimizedRowing = minimizedRowing,
+                        rowingState = rowingState,
+                        strengthState = strengthState,
+                        deviceState = deviceState,
+                        onResumeOverlay = onResumeOverlay,
                     )
                 }
-            }
-        },
-        bottomBar = {
-            FitBudBottomBar(
-                currentTab = currentTab,
-                onTabSelected = onTabSelected,
-                minimizedRowing = minimizedRowing,
-                minimizedStrength = minimizedStrength,
-                rowingState = rowingState,
-                strengthState = strengthState,
-                deviceState = deviceState,
-                onResumeOverlay = onResumeOverlay,
-            )
-        },
-    ) { innerPadding ->
+            } else {
+                null
+            },
+    ) {
         FitBudTabBody(
             currentTab = currentTab,
-            onGoHome = { onTabSelected(RootTab.TRAIN) },
+            settingsSubTab = settingsSubTab,
+            onSettingsSubTabSelected = onSettingsSubTabSelected,
+            onGoHome = { onTabSelected(RootTab.HOME) },
             onNavigateToTab = onTabSelected,
             runtime = runtime,
             onRequestPermissions = onRequestPermissions,
@@ -667,7 +694,38 @@ private fun FitBudMainScaffold(
             onExportTcxSession = onExportTcxSession,
             onEditPlan = onEditPlan,
             onOpenOverlay = onResumeOverlay,
-            modifier = Modifier.fillMaxSize().padding(innerPadding),
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+@Composable
+private fun MinimizedSessionBannerHost(
+    minimizedRowing: Boolean,
+    rowingState: RowingWorkoutUiState,
+    strengthState: StrengthWorkoutUiState,
+    deviceState: DeviceDiscoveryUiState,
+    onResumeOverlay: (ActiveWorkoutOverlay) -> Unit,
+) {
+    if (minimizedRowing) {
+        ActiveSessionMiniBanner(
+            title = rowingState.activeCourse?.title ?: "Remo Libre",
+            elapsedText = formatDurationSeconds(rowingState.activeDurationMillis / 1000L),
+            liveMetricText = formatPaceSecondsPer500m(rowingState.paceSecondsPer500m) + " /500m",
+            onResumeClick = { onResumeOverlay(ActiveWorkoutOverlay.ROWING) },
+        )
+    } else {
+        val weightUnit = UnitConverters.weightUnitLabel(deviceState.profile.unitSystem)
+        val vol =
+            UnitConverters.kgToDisplay(
+                strengthState.totalVolumeKg,
+                deviceState.profile.unitSystem,
+            ).roundToInt()
+        ActiveSessionMiniBanner(
+            title = strengthState.customSessionTitle ?: strengthState.activeRoutine?.name ?: "Fuerza en curso",
+            elapsedText = "${strengthState.completedSetCount} series",
+            liveMetricText = "$vol $weightUnit",
+            onResumeClick = { onResumeOverlay(ActiveWorkoutOverlay.STRENGTH) },
         )
     }
 }
@@ -675,6 +733,8 @@ private fun FitBudMainScaffold(
 @Composable
 private fun FitBudTabBody(
     currentTab: RootTab,
+    settingsSubTab: SettingsSubTab = SettingsSubTab.PROFILE,
+    onSettingsSubTabSelected: (SettingsSubTab) -> Unit = {},
     onGoHome: () -> Unit = {},
     onNavigateToTab: (RootTab) -> Unit = {},
     runtime: FitBudLiveRuntime,
@@ -700,27 +760,32 @@ private fun FitBudTabBody(
         hevySummary?.takeIf { it.type == HevyCsvType.WORKOUTS && it.workoutsImported > 0 }
     var dismissedAhaKey by remember { mutableStateOf<String?>(null) }
     var forceShowAha by remember { mutableStateOf(false) }
+    var openProfileBodyTab by remember { mutableStateOf(false) }
     val ahaKey = eligibleAhaSummary?.let { "${it.workoutsImported}:${it.setsImported}:${it.plansImported}" }
     val showAhaModal = eligibleAhaSummary != null && (forceShowAha || dismissedAhaKey != ahaKey)
 
     Box(modifier = modifier) {
         when (currentTab) {
-            RootTab.TRAIN ->
+            RootTab.HOME ->
                 TrainTabContent(
                     runtime = runtime,
-                    onOpenExplore = { onNavigateToTab(RootTab.EXPLORE) },
-                    onOpenDevices = { onNavigateToTab(RootTab.DEVICES) },
+                    onOpenExplore = { onNavigateToTab(RootTab.TRAIN) },
+                    onOpenSettings = { subTab ->
+                        openProfileBodyTab = false
+                        onSettingsSubTabSelected(subTab)
+                        onNavigateToTab(RootTab.SETTINGS)
+                    },
                     onRequestImportHevyCsv = onRequestImportHevyCsv,
                     onOpenOverlay = onOpenOverlay,
                 )
-            RootTab.EXPLORE ->
+            RootTab.TRAIN ->
                 ExploreTabContent(
                     runtime = runtime,
                     onGoHome = onGoHome,
                     onEditPlan = onEditPlan,
                     onOpenOverlay = onOpenOverlay,
                 )
-            RootTab.HISTORY ->
+            RootTab.HEALTH ->
                 WorkoutHistoryScreen(
                     state = historyState,
                     unitSystem = deviceState.profile.unitSystem,
@@ -732,60 +797,84 @@ private fun FitBudTabBody(
                     importStatusMessage = hevyMessage,
                     onOpenAhaSummary = if (eligibleAhaSummary != null) ({ forceShowAha = true }) else null,
                     onOpenChallenges = { onOpenOverlay(ActiveWorkoutOverlay.CHALLENGES) },
+                    onLogMeasurementClick = {
+                        openProfileBodyTab = true
+                        onSettingsSubTabSelected(SettingsSubTab.PROFILE)
+                        onNavigateToTab(RootTab.SETTINGS)
+                    },
                     onDeleteSession = runtime::softDeleteHistorySession,
                     onShareSession = onShareSession,
                     onExportTcxSession = onExportTcxSession,
                     onHomeClick = onGoHome,
                 )
-            RootTab.DEVICES ->
-                DevicesTabContent(
-                    runtime = runtime,
-                    onRequestPermissions = onRequestPermissions,
-                    onGoHome = onGoHome,
-                )
-            RootTab.PROFILE ->
-                run {
-                    val audioPrefs by runtime.audioCoachPrefs.collectAsState()
-                    val plateInv by runtime.plateInventory.collectAsState()
-                    val qolPrefs by runtime.qolPrefs.collectAsState()
-                    UserProfileScreen(
-                        state = deviceState,
-                        onSaveProfile = { updated ->
-                            runtime.updatePhysiologyProfile(
-                                updated,
-                                DeviceDiscoveryUiState.DEFAULT_REFERENCE_YEAR,
-                                notifyUser = true,
-                            )
+            RootTab.SETTINGS ->
+                Column(modifier = Modifier.fillMaxSize()) {
+                    FitBudTopBar(title = "Ajustes", showBackButton = false)
+                    SettingsSubTabRow(
+                        selected = settingsSubTab,
+                        onSelect = { sub ->
+                            if (sub != SettingsSubTab.PROFILE) openProfileBodyTab = false
+                            onSettingsSubTabSelected(sub)
                         },
-                        onPreferencesChange = { unit, autoPause ->
-                            runtime.updatePreferences(unit, autoPause, deviceState.themePreference)
-                        },
-                        onToggleTheme = { theme ->
-                            runtime.updatePreferences(deviceState.weightUnit, deviceState.autoPauseEnabled, theme)
-                        },
-                        onGoogleSignIn = onRequestGoogleSignIn,
-                        onGoogleSignOut = runtime::signOutGoogle,
-                        onRequestHealthConnectPermissions = onRequestHealthConnectPermissions,
-                        onRefreshHealthConnect = { runtime.refreshLiveVitals(userInitiated = true) },
-                        onToggleDriveAutoSync = runtime::toggleDriveAutoSync,
-                        onSelectDriveFolder = onRequestSelectDriveFolder,
-                        onSyncDriveNow = onRequestSyncDrive,
-                        hevyImport =
-                            HevyProfileImportState(
-                                measurements = bodyMeasurements,
-                                statusMessage = null,
-                            ),
-                        onImportHevyCsv = onRequestImportHevyCsv,
-                        audioCoachPrefs = audioPrefs,
-                        plateInventory = plateInv,
-                        onUpdateAudioCoachPrefs = runtime::updateAudioCoachPreferences,
-                        onPreviewAudioCoachVoice = runtime::previewAudioCoachVoice,
-                        onUpdatePlateInventory = runtime::updatePlateInventory,
-                        volumeButtonsEnabled = qolPrefs.volumeButtonsControlEnabled,
-                        autoDaylightEnabled = qolPrefs.autoDaylightThemeEnabled,
-                        onUpdateQolToggles = runtime::updateQolToggles,
-                        onHomeClick = onGoHome,
                     )
+                    if (settingsSubTab == SettingsSubTab.DEVICES) {
+                        DevicesTabContent(
+                            runtime = runtime,
+                            onRequestPermissions = onRequestPermissions,
+                            onGoHome = onGoHome,
+                            showTopBar = false,
+                        )
+                    } else {
+                        val audioPrefs by runtime.audioCoachPrefs.collectAsState()
+                        val plateInv by runtime.plateInventory.collectAsState()
+                        val qolPrefs by runtime.qolPrefs.collectAsState()
+                        UserProfileScreen(
+                            state = deviceState,
+                            onSaveProfile = { updated ->
+                                runtime.updatePhysiologyProfile(
+                                    updated,
+                                    DeviceDiscoveryUiState.DEFAULT_REFERENCE_YEAR,
+                                    notifyUser = true,
+                                )
+                            },
+                            onPreferencesChange = { unit, autoPause ->
+                                runtime.updatePreferences(unit, autoPause, deviceState.themePreference)
+                            },
+                            onToggleTheme = { theme ->
+                                runtime.updatePreferences(deviceState.weightUnit, deviceState.autoPauseEnabled, theme)
+                            },
+                            onGoogleSignIn = onRequestGoogleSignIn,
+                            onGoogleSignOut = runtime::signOutGoogle,
+                            onRequestHealthConnectPermissions = onRequestHealthConnectPermissions,
+                            onRefreshHealthConnect = { runtime.refreshLiveVitals(userInitiated = true) },
+                            onToggleDriveAutoSync = runtime::toggleDriveAutoSync,
+                            onSelectDriveFolder = onRequestSelectDriveFolder,
+                            onSyncDriveNow = onRequestSyncDrive,
+                            hevyImport =
+                                HevyProfileImportState(
+                                    measurements = bodyMeasurements,
+                                    statusMessage = null,
+                                ),
+                            onImportHevyCsv = onRequestImportHevyCsv,
+                            audioCoachPrefs = audioPrefs,
+                            plateInventory = plateInv,
+                            onUpdateAudioCoachPrefs = runtime::updateAudioCoachPreferences,
+                            onPreviewAudioCoachVoice = runtime::previewAudioCoachVoice,
+                            onUpdatePlateInventory = runtime::updatePlateInventory,
+                            volumeButtonsEnabled = qolPrefs.volumeButtonsControlEnabled,
+                            autoDaylightEnabled = qolPrefs.autoDaylightThemeEnabled,
+                            onUpdateQolToggles = runtime::updateQolToggles,
+                            isRailOnLeft = qolPrefs.thumbRailSide == ThumbRailSide.LEFT,
+                            onToggleRailSide = { isLeft ->
+                                runtime.updateThumbRailSide(
+                                    if (isLeft) ThumbRailSide.LEFT else ThumbRailSide.RIGHT,
+                                )
+                            },
+                            onHomeClick = onGoHome,
+                            showTopBar = false,
+                            openBodyTabInitially = openProfileBodyTab,
+                        )
+                    }
                 }
         }
     }
@@ -821,7 +910,7 @@ private fun FitBudTabBody(
 private fun TrainTabContent(
     runtime: FitBudLiveRuntime,
     onOpenExplore: () -> Unit,
-    onOpenDevices: () -> Unit,
+    onOpenSettings: (SettingsSubTab) -> Unit,
     onRequestImportHevyCsv: () -> Unit,
     onOpenOverlay: (ActiveWorkoutOverlay) -> Unit,
 ) {
@@ -838,6 +927,11 @@ private fun TrainTabContent(
                 d.connectionState is com.fitbud.core.domain.model.DeviceConnectionState.Connected
         }
 
+    val hasHealthConnectData =
+        deviceState.healthMetrics.hasPermissions ||
+            deviceState.healthMetrics.latestHeartRateBpm != null ||
+            deviceState.healthMetrics.sleepDurationMinutes != null ||
+            deviceState.healthMetrics.restingHeartRateBpm != null
     val userName =
         deviceState.profile.displayName.ifBlank {
             deviceState.googleAccount.displayName
@@ -850,6 +944,8 @@ private fun TrainTabContent(
                 hasMachine = deviceState.connectedMachineId != null,
                 hasHrm = hasHrmStrap,
                 hasWatch = deviceState.connectedWearableId != null,
+                hasHealthConnect = hasHealthConnectData,
+                connectedWatchName = deviceState.healthMetrics.connectedWatchName,
                 unitSystem = deviceState.profile.unitSystem,
                 allSessions = historyState.allSessions,
                 allCourses = rowingState.allCourses,
@@ -858,11 +954,15 @@ private fun TrainTabContent(
                 isRefreshingRecommendation = isRefreshingRecommendation,
                 readiness = readiness,
                 muscleHeatmap = historyState.muscleHeatmap,
+                sleepMinutes = deviceState.healthMetrics.sleepDurationMinutes,
+                hrvMillis = deviceState.healthMetrics.hrvRmssdMillis,
+                rhrBpm = deviceState.healthMetrics.restingHeartRateBpm,
             ),
         callbacks =
             TrainHubCallbacks(
                 onRefreshRecommendation = runtime::refreshRecommendation,
-                onOpenDevices = onOpenDevices,
+                onOpenProfile = { onOpenSettings(SettingsSubTab.PROFILE) },
+                onOpenDevices = { onOpenSettings(SettingsSubTab.DEVICES) },
                 onOpenChallenges = { onOpenOverlay(ActiveWorkoutOverlay.CHALLENGES) },
                 onDailyCoachAction = { action ->
                     when (action) {
@@ -1126,6 +1226,7 @@ private fun DevicesTabContent(
     runtime: FitBudLiveRuntime,
     onRequestPermissions: () -> Unit,
     onGoHome: () -> Unit,
+    showTopBar: Boolean = true,
 ) {
     val deviceState by runtime.deviceDiscovery.uiState.collectAsState()
     DeviceDiscoveryScreen(
@@ -1143,62 +1244,30 @@ private fun DevicesTabContent(
         onReconnectKnownDevice = runtime::reconnectKnownDevice,
         onRemoveKnownDevice = runtime::removeKnownDevice,
         onHomeClick = onGoHome,
+        showTopBar = showTopBar,
     )
 }
 
 @Composable
-private fun FitBudBottomBar(
-    currentTab: RootTab,
-    onTabSelected: (RootTab) -> Unit,
-    rowingState: RowingWorkoutUiState,
-    strengthState: StrengthWorkoutUiState,
-    deviceState: DeviceDiscoveryUiState,
-    minimizedRowing: Boolean = false,
-    minimizedStrength: Boolean = false,
-    onResumeOverlay: (ActiveWorkoutOverlay) -> Unit = {},
+private fun SettingsSubTabRow(
+    selected: SettingsSubTab,
+    onSelect: (SettingsSubTab) -> Unit,
 ) {
-    Column {
-        if (minimizedRowing) {
-            ActiveSessionMiniBanner(
-                title = rowingState.activeCourse?.title ?: "Remo Libre",
-                elapsedText = formatDurationSeconds(rowingState.activeDurationMillis / 1000L),
-                liveMetricText = formatPaceSecondsPer500m(rowingState.paceSecondsPer500m) + " /500m",
-                onResumeClick = { onResumeOverlay(ActiveWorkoutOverlay.ROWING) },
-                modifier = Modifier.padding(horizontal = FitBudDimens.SpaceMd),
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = FitBudDimens.SpaceLg, vertical = FitBudDimens.SpaceSm),
+        horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
+    ) {
+        SettingsSubTab.entries.forEach { tab ->
+            FilterChip(
+                selected = selected == tab,
+                onClick = { onSelect(tab) },
+                modifier = Modifier.weight(1f).heightIn(min = FitBudDimens.TouchMin),
+                shape = RoundedCornerShape(FitBudDimens.CornerSm),
+                label = { Text(tab.label) },
             )
-        } else if (minimizedStrength) {
-            val weightUnit = UnitConverters.weightUnitLabel(deviceState.profile.unitSystem)
-            val vol =
-                UnitConverters.kgToDisplay(
-                    strengthState.totalVolumeKg,
-                    deviceState.profile.unitSystem,
-                ).roundToInt()
-            ActiveSessionMiniBanner(
-                title = strengthState.customSessionTitle ?: strengthState.activeRoutine?.name ?: "Fuerza en curso",
-                elapsedText = "${strengthState.completedSetCount} series",
-                liveMetricText = "$vol $weightUnit",
-                onResumeClick = { onResumeOverlay(ActiveWorkoutOverlay.STRENGTH) },
-                modifier = Modifier.padding(horizontal = FitBudDimens.SpaceMd),
-            )
-        }
-        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
-        NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-            RootTab.entries.forEach { tab ->
-                NavigationBarItem(
-                    selected = currentTab == tab,
-                    onClick = { onTabSelected(tab) },
-                    icon = { Icon(imageVector = tab.icon, contentDescription = tab.label) },
-                    label = { Text(text = tab.label) },
-                    colors =
-                        NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        ),
-                )
-            }
         }
     }
 }
@@ -1247,6 +1316,9 @@ private fun LiveStrengthOverlay(
     val pinnedNotes by runtime.pinnedExerciseNotes.collectAsState()
     val allSets by runtime.allStrengthSets.collectAsState()
     val readiness by runtime.readinessSnapshot.collectAsState()
+    val qolPrefs by runtime.qolPrefs.collectAsState()
+    val railSide =
+        if (qolPrefs.thumbRailSide == ThumbRailSide.LEFT) KineticRailSide.LEFT else KineticRailSide.RIGHT
     val plateauMap =
         remember(allSets, readiness.score) {
             computePlateauMap(allSets, readiness.score)
@@ -1256,9 +1328,11 @@ private fun LiveStrengthOverlay(
     StrengthWorkoutScreen(
         state = state.copy(plateauByExerciseId = plateauMap),
         unitSystem = deviceState.profile.unitSystem,
+        railSide = railSide,
         onToggleSetCompleted = runtime::toggleStrengthSetCompleted,
         onUpdateSetWeightAndReps = runtime::updateStrengthSetWeightAndReps,
         onCycleSetType = runtime::cycleStrengthSetType,
+        onSelectSetType = runtime::updateStrengthSetType,
         onAddSet = { entryId -> runtime.strength.addSet(entryId, StrengthSetType.NORMAL) },
         onAdjustRestTimer = runtime.strength::adjustRestTimer,
         onSkipRestTimer = runtime.strength::skipRestTimer,
@@ -1402,7 +1476,7 @@ private fun QuickAddActivityModal(
                             FilterChip(
                                 selected = selectedMuscle == m,
                                 onClick = { selectedMuscle = m },
-                                label = { Text(m?.name?.lowercase()?.replace('_', ' ') ?: "Todos") },
+                                label = { Text(m?.let(::muscleLabelEs) ?: "Todos") },
                             )
                         }
                     }
@@ -1414,7 +1488,7 @@ private fun QuickAddActivityModal(
                             FilterChip(
                                 selected = selectedEquipment == eq,
                                 onClick = { selectedEquipment = eq },
-                                label = { Text(eq?.name?.lowercase()?.replace('_', ' ') ?: "Todo equipo") },
+                                label = { Text(eq?.let(::equipmentLabelEs) ?: "Todo equipo") },
                             )
                         }
                     }
@@ -1443,7 +1517,7 @@ private fun QuickAddActivityModal(
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
                                     Text(
-                                        text = "${ex.primaryMuscle.name} · ${ex.equipment.name}",
+                                        text = "${muscleLabelEs(ex.primaryMuscle)} · ${equipmentLabelEs(ex.equipment)}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -1556,6 +1630,8 @@ private data class TrainHubData(
     val hasMachine: Boolean,
     val hasHrm: Boolean = false,
     val hasWatch: Boolean,
+    val hasHealthConnect: Boolean = false,
+    val connectedWatchName: String? = null,
     val unitSystem: MeasurementUnitSystem,
     val allSessions: List<WorkoutSessionEntity>,
     val allCourses: List<MachineCourse>,
@@ -1565,6 +1641,9 @@ private data class TrainHubData(
     val readiness: ReadinessSnapshot =
         ReadinessEngine.calculate(ReadinessInputs(acuteLoad7d = 0.0, chronicLoad28d = 0.0)),
     val muscleHeatmap: MuscleHeatmapSnapshot = MuscleHeatmapSnapshot(),
+    val sleepMinutes: Int? = null,
+    val hrvMillis: Double? = null,
+    val rhrBpm: Int? = null,
 )
 
 private data class TrainHubCallbacks(
@@ -1572,6 +1651,7 @@ private data class TrainHubCallbacks(
     val onDailyCoachAction: (DailyCoachAction) -> Unit = {},
     val onStartRecommendation: (WorkoutRecommendation) -> Unit = {},
     val onOpenExplore: () -> Unit = {},
+    val onOpenProfile: () -> Unit = {},
     val onOpenDevices: () -> Unit = {},
     val onOpenChallenges: () -> Unit = {},
     val onStartPlan: (SavedWorkoutPlan) -> Unit = {},
@@ -1591,11 +1671,15 @@ private fun TrainHubScreen(
         remember(data.allSessions, data.savedPlans, data.allCourses) {
             computeFrequentWorkouts(data.allSessions, data.savedPlans, data.allCourses)
         }
-    val greeting =
-        if (data.userName.isNotBlank()) {
-            "¡Hola, ${data.userName}!"
-        } else {
-            "¡Bienvenido a FitBud!"
+    val bleConnected =
+        data.hasMachine || data.hasHrm || data.hasWatch || data.hasHealthConnect || data.connectedWatchName != null
+    val bleStatusLabel =
+        when {
+            data.hasMachine -> "BLE LIVE"
+            data.hasHrm -> "BANDA FC"
+            data.hasWatch -> "WEAR SYNC"
+            data.hasHealthConnect || data.connectedWatchName != null -> "HEALTH CONNECT"
+            else -> "SIN SENSORES"
         }
 
     val dailyCoach: DailyCoachRecommendation =
@@ -1616,18 +1700,35 @@ private fun TrainHubScreen(
         verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceMd),
     ) {
         item {
-            VisualHeroBanner(
-                title = greeting,
-                subtitle = "Un solo foco diario para entrenar con claridad",
-                badgeText = null,
+            HomeKineticHeader(
+                userName = data.userName,
+                bleStatusLabel = bleStatusLabel,
+                bleConnected = bleConnected,
+                onAvatarClick = callbacks.onOpenProfile,
+                onBleClick = callbacks.onOpenDevices,
+            )
+        }
+        item { ReadinessCrescentOrb(snapshot = data.readiness, modifier = Modifier.padding(top = 6.dp)) }
+        item {
+            HomeQuickLaunchCarousel(
+                onStartRowing = {
+                    val firstCourse = data.allCourses.firstOrNull()
+                    if (firstCourse != null) {
+                        callbacks.onStartCourse(firstCourse)
+                    } else {
+                        callbacks.onOpenExplore()
+                    }
+                },
+                onStartStrength = callbacks.onStartEmptyStrength,
+                onStartHybrid = callbacks.onStartHybridQuick,
+                onStartHiit = callbacks.onStartHiitQuick,
             )
         }
         item {
-            TrainConnectivityRow(
-                hasMachine = data.hasMachine,
-                hasHrm = data.hasHrm,
-                hasWatch = data.hasWatch,
-                onClick = callbacks.onOpenDevices,
+            HomeWellnessStreamRow(
+                sleepMinutes = data.sleepMinutes,
+                hrvMillis = data.hrvMillis,
+                rhrBpm = data.rhrBpm,
             )
         }
         item {
@@ -1651,6 +1752,15 @@ private fun TrainHubScreen(
                         callbacks.onDailyCoachAction(action)
                     }
                 },
+            )
+        }
+        item {
+            TrainConnectivityRow(
+                hasMachine = data.hasMachine,
+                hasHrm = data.hasHrm,
+                hasWatch = data.hasWatch || data.connectedWatchName != null,
+                watchHealthOnly = !data.hasWatch && data.connectedWatchName != null,
+                onClick = callbacks.onOpenDevices,
             )
         }
         topChallenge?.let { challenge ->
@@ -1682,7 +1792,7 @@ private fun TrainHubScreen(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 TextButton(onClick = callbacks.onOpenExplore) {
-                    Text(text = "Explorar catálogo")
+                    Text(text = "Ver catálogo")
                 }
             }
         }
@@ -1701,32 +1811,6 @@ private fun TrainHubScreen(
                             }
                         },
                     )
-                }
-            }
-        }
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
-            ) {
-                Button(
-                    onClick = callbacks.onStartEmptyStrength,
-                    modifier = Modifier.weight(1f).heightIn(min = FitBudDimens.TouchMin),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                ) {
-                    Text(text = "+ Entreno rápido", color = MaterialTheme.colorScheme.onPrimary)
-                }
-                OutlinedButton(
-                    onClick = callbacks.onStartHiitQuick,
-                    modifier = Modifier.weight(0.65f).heightIn(min = FitBudDimens.TouchMin),
-                ) {
-                    Text(text = "HIIT")
-                }
-                OutlinedButton(
-                    onClick = callbacks.onStartHybridQuick,
-                    modifier = Modifier.weight(0.85f).heightIn(min = FitBudDimens.TouchMin),
-                ) {
-                    Text(text = "Híbrido")
                 }
             }
         }
@@ -1809,11 +1893,12 @@ private fun FrequentWorkoutCard(
     item: FrequentWorkoutItem,
     onStart: () -> Unit,
 ) {
+    val modalityText = modalityLabelEs(item.modality)
     val badgeText =
         if (item.count > 0) {
-            "${item.count} sesiones · ${item.modality}"
+            "${item.count} sesiones · $modalityText"
         } else {
-            item.modality
+            modalityText
         }
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -1851,8 +1936,15 @@ private fun TrainConnectivityRow(
     hasMachine: Boolean,
     hasHrm: Boolean,
     hasWatch: Boolean,
+    watchHealthOnly: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val watchLabel =
+        when {
+            watchHealthOnly -> "Reloj HC"
+            hasWatch -> "Reloj OK"
+            else -> "Reloj"
+        }
     Row(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
@@ -1863,13 +1955,13 @@ private fun TrainConnectivityRow(
             modifier = Modifier.weight(1f),
         )
         ConnectivityStatusPill(
-            label = if (hasHrm) "HRM OK" else "HRM",
+            label = if (hasHrm) "Banda OK" else "Banda FC",
             connected = hasHrm,
             accentColor = MaterialTheme.colorScheme.tertiary,
             modifier = Modifier.weight(1f),
         )
         ConnectivityStatusPill(
-            label = if (hasWatch) "Reloj OK" else "Reloj",
+            label = watchLabel,
             connected = hasWatch,
             accentColor = MaterialTheme.colorScheme.secondary,
             modifier = Modifier.weight(1f),
@@ -2052,6 +2144,7 @@ private fun ExploreScreen(
     callbacks: ExploreCallbacks,
 ) {
     val listState = rememberLazyListState()
+    var activeTab by rememberSaveable { mutableStateOf(ExploreSubTab.PLANS) }
     var visibleExerciseCount by rememberSaveable { mutableIntStateOf(EXERCISE_PAGE_SIZE) }
     var inspectedExercise by remember { mutableStateOf<ExerciseDefinition?>(null) }
     val filteredCatalog = data.strengthState.filteredCatalog
@@ -2069,7 +2162,8 @@ private fun ExploreScreen(
         visibleExerciseCount = EXERCISE_PAGE_SIZE
     }
 
-    LaunchedEffect(listState, totalFiltered) {
+    LaunchedEffect(listState, totalFiltered, activeTab) {
+        if (activeTab != ExploreSubTab.EXERCISES) return@LaunchedEffect
         snapshotFlow {
             val layout = listState.layoutInfo
             val lastVisible = layout.visibleItemsInfo.lastOrNull()?.index ?: 0
@@ -2083,86 +2177,105 @@ private fun ExploreScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        com.fitbud.core.ui.components.FitBudTopBar(title = "Explorar", onHomeClick = callbacks.onHomeClick)
+        FitBudTopBar(title = "Entrenar", showBackButton = false)
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = FitBudDimens.SpaceLg, vertical = FitBudDimens.SpaceSm),
+            horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
+        ) {
+            ExploreSubTab.entries.forEach { tab ->
+                FilterChip(
+                    selected = activeTab == tab,
+                    onClick = { activeTab = tab },
+                    modifier = Modifier.weight(1f).heightIn(min = FitBudDimens.TouchMin),
+                    shape = RoundedCornerShape(FitBudDimens.CornerSm),
+                    label = { Text(tab.label, maxLines = 1) },
+                )
+            }
+        }
         LazyColumn(
             state = listState,
-            modifier = Modifier.weight(1f).padding(FitBudDimens.SpaceLg),
-            verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceLg),
+            modifier = Modifier.weight(1f).padding(horizontal = FitBudDimens.SpaceLg),
+            verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceMd),
         ) {
-            item(key = "plans_header") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(text = "Planes guardados", style = MaterialTheme.typography.titleLarge)
-                    OutlinedButton(onClick = callbacks.onCreateNewPlan) {
-                        Text(text = "+ Crear plan")
+            when (activeTab) {
+                ExploreSubTab.PLANS -> {
+                    item(key = "plans_header") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(text = "Mis planes", style = MaterialTheme.typography.titleLarge)
+                            OutlinedButton(onClick = callbacks.onCreateNewPlan) {
+                                Text(text = "+ Crear plan")
+                            }
+                        }
                     }
-                }
-            }
-            item(key = "plans_list") {
-                if (data.savedPlans.isEmpty()) {
-                    EmptySavedPlansCard(onCreateNewPlan = callbacks.onCreateNewPlan)
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm)) {
-                        data.savedPlans.forEach { plan ->
-                            SavedPlanHubCard(
-                                plan = plan,
-                                onStart = { callbacks.onStartPlan(plan) },
-                                onEdit = { callbacks.onEditPlan(plan) },
-                                onDelete = { callbacks.onDeletePlan(plan) },
-                            )
+                    item(key = "plans_list") {
+                        if (data.savedPlans.isEmpty()) {
+                            EmptySavedPlansCard(onCreateNewPlan = callbacks.onCreateNewPlan)
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm)) {
+                                data.savedPlans.forEach { plan ->
+                                    SavedPlanHubCard(
+                                        plan = plan,
+                                        onStart = { callbacks.onStartPlan(plan) },
+                                        onEdit = { callbacks.onEditPlan(plan) },
+                                        onDelete = { callbacks.onDeletePlan(plan) },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
-            }
-            item(key = "rowing_header") {
-                Text(text = "Recorridos de Remo", style = MaterialTheme.typography.titleLarge)
-            }
-            item(key = "rowing_section") {
-                RowingCourseCatalogSection(
-                    state = data.rowingState,
-                    allSessions = data.allSessions,
-                    isGeneratingAiCourse = data.isGeneratingAiCourse,
-                    onGenerateAiCourse = callbacks.onGenerateAiRowingCourse,
-                    onSelectFilter = callbacks.onRowingFilter,
-                    onStartCourse = callbacks.onStartCourse,
-                    onAddCourseToPlan = callbacks.onAddCourseToPlan,
-                    onStartFreeRow = callbacks.onStartFreeRow,
-                    onCreateCourseClick = callbacks.onCreateCourse,
-                )
-            }
-            item(key = "strength_header") {
-                Text(text = "Catálogo de Fuerza", style = MaterialTheme.typography.titleLarge)
-            }
-            item(key = "strength_filters") {
-                ExerciseCatalogFiltersHeader(
-                    state = data.strengthState,
-                    visibleCount = visibleExercises.size,
-                    onQueryChange = callbacks.onStrengthQuery,
-                    onSelectMuscle = callbacks.onStrengthMuscle,
-                    onSelectEquipment = callbacks.onStrengthEquipment,
-                )
-            }
-            items(items = visibleExercises, key = { it.exerciseId }) { exercise ->
-                ExerciseCatalogItemCard(
-                    exercise = exercise,
-                    onInspect = { inspectedExercise = exercise },
-                    onQuickStart = { callbacks.onQuickStartExercise(exercise) },
-                    onAddToPlan = { callbacks.onAddExerciseToPlan(exercise) },
-                )
-            }
-            if (visibleExercises.size < totalFiltered) {
-                item(key = "strength_load_more") {
-                    ExploreLoadMoreFooter(
-                        visibleCount = visibleExercises.size,
-                        totalCount = totalFiltered,
-                        onLoadMore = {
-                            visibleExerciseCount =
-                                (visibleExerciseCount + EXERCISE_PAGE_SIZE).coerceAtMost(totalFiltered)
-                        },
-                    )
+                ExploreSubTab.ROWING -> {
+                    item(key = "rowing_section") {
+                        RowingCourseCatalogSection(
+                            state = data.rowingState,
+                            allSessions = data.allSessions,
+                            isGeneratingAiCourse = data.isGeneratingAiCourse,
+                            onGenerateAiCourse = callbacks.onGenerateAiRowingCourse,
+                            onSelectFilter = callbacks.onRowingFilter,
+                            onStartCourse = callbacks.onStartCourse,
+                            onAddCourseToPlan = callbacks.onAddCourseToPlan,
+                            onStartFreeRow = callbacks.onStartFreeRow,
+                            onCreateCourseClick = callbacks.onCreateCourse,
+                        )
+                    }
+                }
+                ExploreSubTab.EXERCISES -> {
+                    item(key = "strength_filters") {
+                        ExerciseCatalogFiltersHeader(
+                            state = data.strengthState,
+                            visibleCount = visibleExercises.size,
+                            onQueryChange = callbacks.onStrengthQuery,
+                            onSelectMuscle = callbacks.onStrengthMuscle,
+                            onSelectEquipment = callbacks.onStrengthEquipment,
+                        )
+                    }
+                    items(items = visibleExercises, key = { it.exerciseId }) { exercise ->
+                        ExerciseCatalogItemCard(
+                            exercise = exercise,
+                            onInspect = { inspectedExercise = exercise },
+                            onQuickStart = { callbacks.onQuickStartExercise(exercise) },
+                            onAddToPlan = { callbacks.onAddExerciseToPlan(exercise) },
+                        )
+                    }
+                    if (visibleExercises.size < totalFiltered) {
+                        item(key = "strength_load_more") {
+                            ExploreLoadMoreFooter(
+                                visibleCount = visibleExercises.size,
+                                totalCount = totalFiltered,
+                                onLoadMore = {
+                                    visibleExerciseCount =
+                                        (visibleExerciseCount + EXERCISE_PAGE_SIZE).coerceAtMost(totalFiltered)
+                                },
+                            )
+                        }
+                    }
                 }
             }
         }
