@@ -1,6 +1,6 @@
 # Índice Maestro de Especificaciones FitBud (`Spec-as-Source`)
 
-- **Última actualización:** `2026-12-20`
+- **Última actualización:** `2026-12-29`
 - **Validador automático:** [`tools/spec-validator/validate-specs.ps1`](../tools/spec-validator/validate-specs.ps1)
 
 ---
@@ -78,11 +78,12 @@
 
 | ID | Título | Versión | Estado | Archivo |
 | --- | --- | --- | --- | --- |
-| `UI-0001` | Arquitectura de Navegación y Sistema de Diseño | `2.2.0` | `Approved` | [`navigation-and-design-system.md`](./ui/navigation-and-design-system.md) |
-| `UI-0002` | Sistema de Diseño *Volt & Obsidian* (M3) | `1.3.0` | `Approved` | [`UI-0002-volt-obsidian-design-system.md`](./ui/UI-0002-volt-obsidian-design-system.md) |
-| `UI-0004` | HUD de Remo en Producción — *Volt & Obsidian* | `2.1.0` | `Approved` | [`UI-0004-rowing-3d-hud-volt-obsidian.md`](./ui/UI-0004-rowing-3d-hud-volt-obsidian.md) |
-| `UI-0005` | Motor Gráfico 3D *Painterly Low-Poly* (Google Filament + SceneView) | `4.0.0` | `Approved` | [`UI-0005-filament-sceneview-3d-engine.md`](./ui/UI-0005-filament-sceneview-3d-engine.md) |
-| `UI-0006` | Sistema de Diseño *Kinetic Ribbon × Split Horizon* | `1.1.0` | `Approved` | [`UI-0006-kinetic-ribbon-design-system.md`](./ui/UI-0006-kinetic-ribbon-design-system.md) |
+| `UI-0001` | Arquitectura de Navegación y Sistema de Diseño | `3.0.0` | `Approved` | [`navigation-and-design-system.md`](./ui/navigation-and-design-system.md) |
+| `UI-0002` | Sistema de Diseño *Volt & Obsidian* (M3, *histórico*) | `1.3.0` | `Approved` | [`UI-0002-volt-obsidian-design-system.md`](./ui/UI-0002-volt-obsidian-design-system.md) |
+| `UI-0004` | HUD de Remo en Producción — *Volt & Obsidian* (*histórico*) | `2.1.0` | `Approved` | [`UI-0004-rowing-3d-hud-volt-obsidian.md`](./ui/UI-0004-rowing-3d-hud-volt-obsidian.md) |
+| `UI-0005` | Motor Gráfico 3D Diorama *Low-Poly* en 4 Biomas (Google Filament + SceneView) | `5.2.0` | `Approved` | [`UI-0005-filament-sceneview-3d-engine.md`](./ui/UI-0005-filament-sceneview-3d-engine.md) |
+| `UI-0006` | Sistema de Diseño *Kinetic Ribbon × Split Horizon* (*histórico*) | `1.1.0` | `Approved` | [`UI-0006-kinetic-ribbon-design-system.md`](./ui/UI-0006-kinetic-ribbon-design-system.md) |
+| `UI-0007` | Sistema de Diseño *FitBud Meridian — Alpine Field OS* | `1.2.0` | `Approved` | [`UI-0007-meridian-alpine-field-os-design-system.md`](./ui/UI-0007-meridian-alpine-field-os-design-system.md) |
 
 ---
 
@@ -100,6 +101,11 @@
 | `PLAN-0008` | Plan Ola 7 (Plan B — Calidad de Vida QoL, Hápticos y Fricción Cero) | `Completed` | [`PLAN-0008-wave7-plan-b-qol-and-ux-delight.md`](./plans/PLAN-0008-wave7-plan-b-qol-and-ux-delight.md) |
 | `PLAN-0009` | Plan Ola 8 (Adopción *Kinetic Ribbon × Split Horizon*) | `Completed` | [`PLAN-0009-wave8-kinetic-ribbon-adoption.md`](./plans/PLAN-0009-wave8-kinetic-ribbon-adoption.md) |
 | `PLAN-0010` | Plan Ola 9 (Auditoría UX/UI — Dock Flotante Opción A y 4 Fases) | `Completed` | [`PLAN-0010-wave9-ux-overhaul-all-four-phases.md`](./plans/PLAN-0010-wave9-ux-overhaul-all-four-phases.md) |
+| `PLAN-0011` | Plan Ola 10 (Adopción Integral *FitBud Meridian — Alpine Field OS*) | `Completed` | [`PLAN-0011-wave10-meridian-alpine-field-os-and-3d-depth.md`](./plans/PLAN-0011-wave10-meridian-alpine-field-os-and-3d-depth.md) |
+| `PLAN-0012` | Plan Motor 3D Remo v5.0 (Diorama *Low-Poly* 4 Biomas + Fiordo + Agua Espejo) | `Completed` | [`PLAN-0012-lowpoly-3d-rowing-4biomes-and-planar-water.md`](./plans/PLAN-0012-lowpoly-3d-rowing-4biomes-and-planar-water.md) |
+| `PLAN-0013` | Plan Pulido UX/UI Meridian, Anatomía Dual, Animaciones, Luz/Skybox 3D e Icono | `Completed` | [`PLAN-0013-ux-polish-animations-3d-sunlight-and-icon.md`](./plans/PLAN-0013-ux-polish-animations-3d-sunlight-and-icon.md) |
+| `PLAN-0014` | Plan Auditoría: Limpieza de Código Muerto, Modularización y Saneamiento de Specs | `Completed` | [`PLAN-0014-codebase-and-specs-cleanup-and-modularization.md`](./plans/PLAN-0014-codebase-and-specs-cleanup-and-modularization.md) |
+| `PLAN-0015` | Plan Visual TDD 3D en Bucle Cerrado y Fidelidad Lineal de 4 Biomas | `Completed` | [`PLAN-0015-visual-tdd-and-4biome-fidelity.md`](./plans/PLAN-0015-visual-tdd-and-4biome-fidelity.md) |
 | `TASK-0001` | Tarea Ola 1 — Motores puros Fuerza Pro / HIIT + Datos | `Done` | [`TASK-0001-wave1-domain-plate-swap-overload-hiit.md`](./tasks/TASK-0001-wave1-domain-plate-swap-overload-hiit.md) |
 | `TASK-0002` | Tarea Ola 1 — Audio Coach, HIIT Fullscreen y UI Fuerza Pro | `Done` | [`TASK-0002-wave1-audio-coach-and-strength-pro-ui.md`](./tasks/TASK-0002-wave1-audio-coach-and-strength-pro-ui.md) |
 | `TASK-0003` | Tarea Ola 2 — BLE HRM `0x180D` y Dominio Ghost/FTP/Builder | `Done` | [`TASK-0003-wave2-ble-hrm-0x180d-and-ftp-ghost-domain.md`](./tasks/TASK-0003-wave2-ble-hrm-0x180d-and-ftp-ghost-domain.md) |
@@ -128,12 +134,34 @@
 | `TASK-0026` | Tarea Ola 9 (Fase 2) — Fuerza en Vivo Colapsable y Tarjetas Limpias | `Done` | [`TASK-0026-wave9-p2-strength-collapsible-stage-and-clean-cards.md`](./tasks/TASK-0026-wave9-p2-strength-collapsible-stage-and-clean-cards.md) |
 | `TASK-0027` | Tarea Ola 9 (Fase 3) — Cohesión en Inicio, Entrenar, Salud y Ajustes | `Done` | [`TASK-0027-wave9-p3-home-explore-health-and-settings-cohesion.md`](./tasks/TASK-0027-wave9-p3-home-explore-health-and-settings-cohesion.md) |
 | `TASK-0028` | Tarea Ola 9 (Fase 4) — Localización Completa al Español y Limpieza de Enums | `Done` | [`TASK-0028-wave9-p4-full-spanish-localization-and-enum-cleanup.md`](./tasks/TASK-0028-wave9-p4-full-spanish-localization-and-enum-cleanup.md) |
+| `TASK-0029` | Tarea Ola 10 (Fase 1) — Tokens Meridian, Primitivos, `MeridianFieldDock` e Icono Adaptativo | `Done` | [`TASK-0029-wave10-p1-meridian-tokens-primitives-and-field-dock.md`](./tasks/TASK-0029-wave10-p1-meridian-tokens-primitives-and-field-dock.md) |
+| `TASK-0030` | Tarea Ola 10 (Fase 2) — `01 Inicio` (Altímetro, Pase y Bento) y `02 Entrenar` (Patchbay y Cartuchos) | `Done` | [`TASK-0030-wave10-p2-home-cuaderno-diario-and-entrenar-cartridges.md`](./tasks/TASK-0030-wave10-p2-home-cuaderno-diario-and-entrenar-cartridges.md) |
+| `TASK-0031` | Tarea Ola 10 (Fase 3) — Visor Anatómico en Porcelana y `03 Fuerza` con Tambor Rotativo | `Done` | [`TASK-0031-wave10-p3-porcelain-viewfinder-and-strength-rotary-drum.md`](./tasks/TASK-0031-wave10-p3-porcelain-viewfinder-and-strength-rotary-drum.md) |
+| `TASK-0032` | Tarea Ola 10 (Fase 4) — `04 Progreso` (Bio-Atlas y Curva Rayada), `Perfil` y `ShareCard` | `Done` | [`TASK-0032-wave10-p4-progreso-bio-atlas-perfil-and-share-card.md`](./tasks/TASK-0032-wave10-p4-progreso-bio-atlas-perfil-and-share-card.md) |
+| `TASK-0033` | Tarea Ola 10 (Fase 5) — Cabina `05 Remo 3D` Meridian (HUD 2D sin Rail Lateral) y Hojas 2D | `Done` | [`TASK-0033-wave10-p5-rowing-3d-meridian-cockpit-hud.md`](./tasks/TASK-0033-wave10-p5-rowing-3d-meridian-cockpit-hud.md) |
+| `TASK-0034` | Tarea Ola 10 (Fase 6) — Auditoría 100 % Español, Tests Unitarios Meridian y Quality Gates | `Done` | [`TASK-0034-wave10-p6-spanish-audit-unit-tests-and-quality-gates.md`](./tasks/TASK-0034-wave10-p6-spanish-audit-unit-tests-and-quality-gates.md) |
+| `TASK-0035` | Tarea Motor 3D v5.0 (1/4) — Limpieza de Activos Huérfanos y Entorno KTX Fiordo | `Done` | [`TASK-0035-3d-assets-cleanup-and-fjord-environment.md`](./tasks/TASK-0035-3d-assets-cleanup-and-fjord-environment.md) |
+| `TASK-0036` | Tarea Motor 3D v5.0 (2/4) — 4 Biomas, Cámara Baja, `AgX`, Clima Sutil y Nubes 3D | `Done` | [`TASK-0036-3d-camera-agx-atmosphere-and-clouds.md`](./tasks/TASK-0036-3d-camera-agx-atmosphere-and-clouds.md) |
+| `TASK-0037` | Tarea Motor 3D v5.0 (3/4) — Geometría Low-Poly 4 Biomas, Pórtico `KM` y Batching | `Done` | [`TASK-0037-3d-lowpoly-geometry-4biomes-and-batching.md`](./tasks/TASK-0037-3d-lowpoly-geometry-4biomes-and-batching.md) |
+| `TASK-0038` | Tarea Motor 3D v5.0 (4/4) — Agua Espejo Recortada, Shaders `.filamat` y Verificación | `Done` | [`TASK-0038-3d-water-shaders-tests-and-quality-gates.md`](./tasks/TASK-0038-3d-water-shaders-tests-and-quality-gates.md) |
+| `TASK-0039` | Tarea Pulido (1/4) — Estados de Serie y Anatomía Dual Compacta | `Done` | [`TASK-0039-strength-set-states-and-compact-dual-anatomy.md`](./tasks/TASK-0039-strength-set-states-and-compact-dual-anatomy.md) |
+| `TASK-0040` | Tarea Pulido (2/4) — Limpieza de Entrenar, Historial en Rutinas y Meta-Textos | `Done` | [`TASK-0040-entrenar-history-count-and-metatext-cleanup.md`](./tasks/TASK-0040-entrenar-history-count-and-metatext-cleanup.md) |
+| `TASK-0041` | Tarea Pulido (3/4) — Animaciones e Icono Retro-Tarjeta Meridian | `Done` | [`TASK-0041-app-animations-and-meridian-retro-card-icon.md`](./tasks/TASK-0041-app-animations-and-meridian-retro-card-icon.md) |
+| `TASK-0042` | Tarea Pulido (4/4) — Luz Solar 3D, Sombras PCF, Skybox y Cartel KM al Derecho | `Done` | [`TASK-0042-rowing-3d-sunlight-shadows-skybox-and-signboard-uv.md`](./tasks/TASK-0042-rowing-3d-sunlight-shadows-skybox-and-signboard-uv.md) |
+| `TASK-0043` | Tarea Auditoría (1/4) — Purga de Componentes UI Muertos y Toggle del Rail | `Done` | [`TASK-0043-purge-dead-legacy-ui-components-and-rail-toggle.md`](./tasks/TASK-0043-purge-dead-legacy-ui-components-and-rail-toggle.md) |
+| `TASK-0044` | Tarea Auditoría (2/4) — Limpieza 3D, Fuerza y Helpers Duplicados | `Done` | [`TASK-0044-clean-3d-engine-dead-code-and-duplicate-helpers.md`](./tasks/TASK-0044-clean-3d-engine-dead-code-and-duplicate-helpers.md) |
+| `TASK-0045` | Tarea Auditoría (3/4) — Modularización de `StrengthWorkoutScreen` y `FitBudApp` | `Done` | [`TASK-0045-modularize-fitbud-app-and-strength-screen.md`](./tasks/TASK-0045-modularize-fitbud-app-and-strength-screen.md) |
+| `TASK-0046` | Tarea Auditoría (4/4) — Sincronización de Specs UI, `INDEX.md`, `README.md` | `Done` | [`TASK-0046-sync-ui-specs-index-and-readme.md`](./tasks/TASK-0046-sync-ui-specs-index-and-readme.md) |
+| `TASK-0047` | Tarea Visual TDD (1/4) — Specs `CHG-0036` / `UI-0005 v5.2.0` y CLI | `Done` | [`TASK-0047-visual-verifier-cli-and-specs.md`](./tasks/TASK-0047-visual-verifier-cli-and-specs.md) |
+| `TASK-0048` | Tarea Visual TDD (2/4) — Receta JSON, sRGB→Linear, Shaders y KTX | `Done` | [`TASK-0048-recipe-srgb-linear-shaders-and-ktx.md`](./tasks/TASK-0048-recipe-srgb-linear-shaders-and-ktx.md) |
+| `TASK-0049` | Tarea Visual TDD (3/4) — Valle en V, Pórtico, Boyas Mate, Muelles y Sombras | `Done` | [`TASK-0049-valley-portal-buoys-docks-and-shadows.md`](./tasks/TASK-0049-valley-portal-buoys-docks-and-shadows.md) |
+| `TASK-0050` | Tarea Visual TDD (4/4) — Modo Snapshot, Bucle Cerrado y Quality Gates | `Done` | [`TASK-0050-snapshot-mode-closed-loop-and-quality-gates.md`](./tasks/TASK-0050-snapshot-mode-closed-loop-and-quality-gates.md) |
 
 ---
 
 ## 9. Registro de Cambios Activos e Históricos (`Superseded`)
 
-- **Cambios activos (`Approved`):** `CHG-0001`, `CHG-0002`, `CHG-0006`, `CHG-0007`, `CHG-0009`, `CHG-0012`, `CHG-0014`, `CHG-0015`, `CHG-0016`, `CHG-0019`, `CHG-0020`, `CHG-0021`, `CHG-0022`, `CHG-0023`, `CHG-0024`, `CHG-0025`, `CHG-0026`, `CHG-0027`, `CHG-0028`, `CHG-0029`, `CHG-0030`, `CHG-0031` bajo [`specs/changes/`](./changes/).
+- **Cambios activos (`Approved`):** `CHG-0001`, `CHG-0002`, `CHG-0006`, `CHG-0007`, `CHG-0009`, `CHG-0012`, `CHG-0014`, `CHG-0015`, `CHG-0016`, `CHG-0019`, `CHG-0020`, `CHG-0021`, `CHG-0022`, `CHG-0023`, `CHG-0024`, `CHG-0025`, `CHG-0026`, `CHG-0027`, `CHG-0028`, `CHG-0029`, `CHG-0030`, `CHG-0031`, `CHG-0032`, `CHG-0033`, `CHG-0034`, `CHG-0035`, `CHG-0036` bajo [`specs/changes/`](./changes/).
 - **Documentos sustituidos (`Superseded` — solo referencia histórica):**
   - [`SPEC-BLE-IFIT-RES-001`](./protocols/ble-ftms/SPEC-BLE-IFIT-RES-001-proform-ifit-resistance.md) → sustituido por [`PROTO-0002`](./protocols/ble-ftms/PROTO-0002-proform-sport-rl.md)
   - [`UI-0003`](./ui/UI-0003-3d-procedural-rowing-engine-gles20.md) → sustituido por [`UI-0005`](./ui/UI-0005-filament-sceneview-3d-engine.md)

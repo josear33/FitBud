@@ -3,13 +3,13 @@
 package com.fitbud.feature.strengthworkout
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,49 +19,82 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fitbud.core.domain.strength.ExerciseDefinition
 import com.fitbud.core.domain.strength.MuscleGroup
 import com.fitbud.core.domain.strength.RestTimerState
 import com.fitbud.core.domain.strength.StrengthExerciseEntry
+import com.fitbud.core.domain.strength.StrengthSetType
 import com.fitbud.core.ui.components.DualMuscleEcorcheCanvas
+import com.fitbud.core.ui.components.MeridianFieldModule
+import com.fitbud.core.ui.components.MeridianStampBadge
+import com.fitbud.core.ui.components.MeridianStampStyle
+import com.fitbud.core.ui.components.MeridianViewfinderBox
+import com.fitbud.core.ui.components.equipmentLabelEs
 import com.fitbud.core.ui.components.formatDurationSeconds
+import com.fitbud.core.ui.components.muscleLabelEs
 import com.fitbud.core.ui.icons.FitBudIcons
+import com.fitbud.core.ui.theme.DisplayFontFamily
 import com.fitbud.core.ui.theme.FitBudDimens
-import com.fitbud.core.ui.theme.FitBudTheme
 import com.fitbud.core.ui.theme.FitBudThemeTokens
-import com.fitbud.core.ui.theme.tabular
+import com.fitbud.core.ui.theme.MonoFontFamily
 
 /**
- * Horizontal exercise progression thread with glowing violet-halo active node (`UI-0006` v1.1).
+ * Segmented architectural exercise progress strip (`done` Pine, `active` Persimmon, `pending` Warm Parchment).
+ */
+@Composable
+internal fun MeridianExerciseSegmentsBar(
+    totalCount: Int,
+    activeIndex: Int,
+    completedFlags: List<Boolean>,
+    modifier: Modifier = Modifier,
+) {
+    val ext = FitBudThemeTokens.extended
+    val count = totalCount.coerceAtLeast(1)
+    Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        for (i in 0 until count) {
+            val isDone = completedFlags.getOrNull(i) == true
+            val isCurrent = i == activeIndex
+            val fill =
+                when {
+                    isCurrent -> ext.signalPersimmon
+                    isDone -> ext.pineInk
+                    else -> ext.surfaceParchmentWarm
+                }
+            Box(
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(fill)
+                        .border(1.2.dp, ext.borderStrong, RoundedCornerShape(4.dp)),
+            )
+        }
+    }
+}
+
+/**
+ * Compact horizontal exercise thread selector matching Meridian keycap grammar.
  */
 @Composable
 internal fun ExerciseThreadRow(
@@ -75,250 +108,268 @@ internal fun ExerciseThreadRow(
     Row(
         modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.Top,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         entries.forEachIndexed { idx, entry ->
-            ExerciseThreadNode(
-                exerciseDef = exercisesById[entry.exerciseId],
-                fallbackLabel = entry.exerciseId,
-                isActive = idx == activeIndex,
-                hasCompleted = entry.sets.any { it.isCompleted },
-                onClick = { onSelectIndex(idx) },
-            )
-            if (idx < entries.lastIndex) {
+            val isActive = idx == activeIndex
+            val hasDone = entry.sets.any { it.isCompleted }
+            val def = exercisesById[entry.exerciseId]
+            val bg =
+                when {
+                    isActive -> ext.pineInk
+                    hasDone -> ext.electricLichen
+                    else -> ext.surfaceParchment
+                }
+            val fg =
+                when {
+                    isActive -> ext.electricLichen
+                    hasDone -> Color(0xFF11241E)
+                    else -> ext.inkPrimary
+                }
+            val shape = RoundedCornerShape(8.dp)
+            Row(
+                modifier =
+                    Modifier
+                        .clip(shape)
+                        .background(bg)
+                        .border(1.2.dp, ext.borderStrong, shape)
+                        .clickable { onSelectIndex(idx) }
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = iconForExercise(def),
+                    contentDescription = null,
+                    tint = fg,
+                    modifier = Modifier.size(13.dp),
+                )
                 Text(
-                    text = "→",
-                    color = if (idx < activeIndex) ext.violetSecondary else ext.inkDim,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(top = 14.dp),
+                    text = "%02d".format(idx + 1),
+                    fontFamily = MonoFontFamily,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = fg,
                 )
             }
         }
     }
 }
 
-private data class ThreadNodeStyle(
-    val accent: Color,
-    val borderColor: Color,
-    val iconTint: Color,
-    val statusText: String,
-)
-
-@Composable
-private fun resolveThreadNodeStyle(
-    isActive: Boolean,
-    hasCompleted: Boolean,
-): ThreadNodeStyle {
-    val ext = FitBudThemeTokens.extended
-    val accent =
-        when {
-            isActive -> ext.violetSecondary
-            hasCompleted -> ext.mintPrimary
-            else -> ext.inkDim
-        }
-    val borderColor =
-        when {
-            isActive -> accent
-            hasCompleted -> accent.copy(alpha = 0.55f)
-            else -> ext.borderSubtle
-        }
-    val statusText =
-        when {
-            isActive -> "• Actual"
-            hasCompleted -> "✓"
-            else -> "·"
-        }
-    return ThreadNodeStyle(
-        accent = accent,
-        borderColor = borderColor,
-        iconTint = if (isActive || hasCompleted) Color.White else ext.inkSecondary,
-        statusText = statusText,
-    )
-}
-
-@Composable
-private fun ExerciseThreadNode(
-    exerciseDef: ExerciseDefinition?,
-    fallbackLabel: String,
-    isActive: Boolean,
-    hasCompleted: Boolean,
-    onClick: () -> Unit,
-) {
-    val ext = FitBudThemeTokens.extended
-    val style = resolveThreadNodeStyle(isActive = isActive, hasCompleted = hasCompleted)
-    val title = (exerciseDef?.name ?: fallbackLabel).substringBefore(" (")
-    val nodeShape = RoundedCornerShape(12.dp)
-
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.width(74.dp).clickable(onClick = onClick),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .size(width = 50.dp, height = 42.dp)
-                    .drawBehind {
-                        if (isActive) {
-                            drawRoundRect(
-                                Brush.radialGradient(listOf(style.accent.copy(alpha = 0.52f), Color.Transparent)),
-                                cornerRadius = CornerRadius(18f, 18f),
-                            )
-                        }
-                    }.clip(nodeShape)
-                    .background(if (isActive) style.accent.copy(alpha = 0.16f) else ext.surfaceGlass)
-                    .border(BorderStroke(if (isActive) 1.5.dp else 1.dp, style.borderColor), nodeShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = iconForExercise(exerciseDef),
-                contentDescription = exerciseDef?.name ?: fallbackLabel,
-                tint = style.iconTint,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        Text(
-            text = title,
-            fontSize = 9.5.sp,
-            lineHeight = 11.sp,
-            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-            color = if (isActive) ext.inkPrimary else ext.inkSecondary,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(text = style.statusText, fontSize = 8.5.sp, color = style.accent, maxLines = 1)
-    }
-}
-
 /**
- * Collapsible dark `#070B14` stage showcasing the realistic sculpted Dual Ecorché (`UI-0006` v1.1).
+ * Compact split Pine / Porcelain dual-anatomy viewfinder card (`03 · FUERZA`, `UI-0007 v1.1.0`).
+ * Fixed compact height (`126.dp` expanded / `50.dp` collapsed) eliminates empty dead space while
+ * showing BOTH anterior and posterior views side-by-side.
  */
 @Composable
 internal fun SplitHorizonStageCard(
     liveIntensities: Map<MuscleGroup, Float>,
-    dominantSummary: String? = null,
+    activeExercise: ExerciseDefinition? = null,
+    targetLabel: String = "OBJ 4×10",
+    liveHeartRateBpm: Int? = null,
     expanded: Boolean = true,
     onToggleExpanded: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    AnimatedContent(
-        targetState = expanded,
-        label = "splitHorizonCollapse",
-        modifier = modifier.fillMaxWidth(),
-    ) { isExpanded ->
-        if (isExpanded) {
-            ExpandedStageCard(
-                liveIntensities = liveIntensities,
-                dominantSummary = dominantSummary,
-                onCollapse = onToggleExpanded,
-            )
-        } else {
-            CollapsedStageBar(
-                hasLoad = liveIntensities.isNotEmpty(),
-                dominantSummary = dominantSummary,
-                onExpand = onToggleExpanded,
-            )
-        }
-    }
-}
+    val muscleText = activeExercise?.primaryMuscle?.let(::muscleLabelEs) ?: "Tren Superior"
+    val equipText = activeExercise?.equipment?.let(::equipmentLabelEs) ?: "Fuerza"
+    val titleText = activeExercise?.name ?: "Sesión de Fuerza"
+    val secondaryText =
+        activeExercise
+            ?.secondaryMuscles
+            ?.takeIf { it.isNotEmpty() }
+            ?.take(2)
+            ?.joinToString(", ", prefix = "Sec: ") { muscleLabelEs(it) }
+    val stageHighlights = computeStageMuscleHighlights(liveIntensities, activeExercise)
 
-@Composable
-private fun ExpandedStageCard(
-    liveIntensities: Map<MuscleGroup, Float>,
-    dominantSummary: String?,
-    onCollapse: () -> Unit,
-) {
-    val ext = FitBudThemeTokens.extended
-    val shape = RoundedCornerShape(18.dp)
-    Box(
+    MeridianFieldModule(
         modifier =
-            Modifier
-                .fillMaxWidth()
-                .height(208.dp)
-                .clip(shape)
-                .background(Color(0xFF070B14))
-                .border(BorderStroke(1.dp, ext.borderSubtle), shape)
-                .clickable(onClick = onCollapse)
-                .padding(horizontal = FitBudDimens.SpaceSm, vertical = FitBudDimens.SpaceSm),
-    ) {
-        DualMuscleEcorcheCanvas(
-            intensities = liveIntensities,
-            modifier = Modifier.fillMaxWidth().fillMaxHeight(),
-        )
-        Surface(
-            shape = RoundedCornerShape(FitBudDimens.CornerFull),
-            color = Color(0xCC0D1626),
-            border = BorderStroke(1.dp, ext.borderHighlight),
-            modifier = Modifier.align(Alignment.TopEnd),
-        ) {
-            Text(
-                text = dominantSummary?.let { "$it · Ocultar ▴" } ?: "Ocultar ▴",
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                style = MaterialTheme.typography.labelSmall,
-                color = ext.inkPrimary,
-            )
-        }
-    }
+            modifier
+                .animateContentSize(
+                    spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow,
+                    ),
+                ).clickable(onClick = onToggleExpanded),
+        content = null,
+        footerGrid = {
+            AnimatedContent(
+                targetState = expanded,
+                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                label = "stageExpandTransition",
+            ) { isExpanded ->
+                if (isExpanded) {
+                    Row(modifier = Modifier.fillMaxWidth().height(126.dp)) {
+                        SplitStagePineDetails(
+                            kicker = "$muscleText · $equipText".uppercase(),
+                            titleText = titleText,
+                            secondaryText = secondaryText,
+                            targetLabel = targetLabel,
+                            liveHeartRateBpm = liveHeartRateBpm,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
+                        SplitStagePorcelainWindow(
+                            intensities = stageHighlights,
+                            modifier = Modifier.width(148.dp).fillMaxHeight(),
+                        )
+                    }
+                } else {
+                    SplitStageCollapsedBar(
+                        muscleText = muscleText,
+                        titleText = titleText,
+                        targetLabel = targetLabel,
+                    )
+                }
+            }
+        },
+    )
 }
 
 @Composable
-private fun CollapsedStageBar(
-    hasLoad: Boolean,
-    dominantSummary: String?,
-    onExpand: () -> Unit,
+private fun SplitStageCollapsedBar(
+    muscleText: String,
+    titleText: String,
+    targetLabel: String,
 ) {
     val ext = FitBudThemeTokens.extended
-    val shape = RoundedCornerShape(14.dp)
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 44.dp)
-                .clip(shape)
-                .background(Color(0xFF0C1422))
-                .border(
-                    BorderStroke(1.dp, if (hasLoad) ext.coralEffort.copy(alpha = 0.42f) else ext.borderSubtle),
-                    shape,
-                )
-                .clickable(onClick = onExpand)
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+                .height(50.dp)
+                .background(ext.pineInk)
+                .padding(horizontal = 13.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(if (hasLoad) ext.coralEffort else ext.inkDim),
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = muscleText.uppercase(),
+                fontFamily = MonoFontFamily,
+                fontSize = 8.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = ext.electricLichen,
+                maxLines = 1,
             )
             Text(
-                text = "Mapa muscular",
-                style = MaterialTheme.typography.labelLarge,
-                color = ext.inkPrimary,
-            )
-            Text(
-                text = dominantSummary ?: "Sin carga aún",
-                style = MaterialTheme.typography.bodySmall,
-                color = if (hasLoad) ext.coralSoftText else ext.inkSecondary,
+                text = titleText,
+                fontFamily = DisplayFontFamily,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
+        MeridianStampBadge(text = targetLabel, style = MeridianStampStyle.LICHEN)
         Text(
-            text = "Ver ▾",
-            style = MaterialTheme.typography.labelMedium,
-            color = ext.mintPrimary,
-            fontWeight = FontWeight.Bold,
+            text = "MAPA ▾",
+            fontFamily = MonoFontFamily,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = Color(0xFF9BB0A8),
         )
     }
 }
 
+@Composable
+private fun SplitStagePineDetails(
+    kicker: String,
+    titleText: String,
+    secondaryText: String?,
+    targetLabel: String,
+    liveHeartRateBpm: Int?,
+    modifier: Modifier = Modifier,
+) {
+    val ext = FitBudThemeTokens.extended
+    Column(
+        modifier = modifier.background(ext.pineInk).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = kicker,
+                fontFamily = MonoFontFamily,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = ext.electricLichen,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "▴",
+                fontFamily = MonoFontFamily,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF9BB0A8),
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = titleText,
+                fontFamily = DisplayFontFamily,
+                fontSize = 15.5.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = Color.White,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            secondaryText?.let { sec ->
+                Text(
+                    text = sec,
+                    fontFamily = MonoFontFamily,
+                    fontSize = 9.sp,
+                    color = Color(0xFF9BB0A8),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            MeridianStampBadge(text = targetLabel, style = MeridianStampStyle.LICHEN)
+            liveHeartRateBpm?.let { bpm ->
+                MeridianStampBadge(text = "♥ $bpm", style = MeridianStampStyle.PAPER)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SplitStagePorcelainWindow(
+    intensities: Map<MuscleGroup, Float>,
+    modifier: Modifier = Modifier,
+) {
+    val ext = FitBudThemeTokens.extended
+    Row(modifier = modifier) {
+        Box(
+            modifier =
+                Modifier
+                    .width(FitBudDimens.BorderArchitectural)
+                    .fillMaxHeight()
+                    .background(ext.borderStrong),
+        )
+        MeridianViewfinderBox(
+            modifier = Modifier.weight(1f).fillMaxHeight().background(Color.White),
+            cornerRadius = 0.dp,
+            backgroundColor = Color.White,
+        ) {
+            DualMuscleEcorcheCanvas(
+                intensities = intensities,
+                compactDual = true,
+                modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 4.dp),
+            )
+        }
+    }
+}
+
 /**
- * Pulsating translucent dark-glass bottom rest pill matching the Strength Logger reference.
+ * Legacy helper retained for fallback preview/callers.
  */
 @Composable
 internal fun StrengthRestFloatingPill(
@@ -329,52 +380,38 @@ internal fun StrengthRestFloatingPill(
 ) {
     val ext = FitBudThemeTokens.extended
     val running = restTimerState as? RestTimerState.Running ?: return
-    val transition = rememberInfiniteTransition(label = "restPill60")
-    val pulse by transition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 0.65f,
-        animationSpec = infiniteRepeatable(tween(1000, easing = LinearEasing), RepeatMode.Reverse),
-        label = "restPillAlpha",
-    )
-    val shape = RoundedCornerShape(28.dp)
+    val shape = RoundedCornerShape(14.dp)
     Row(
         modifier =
             modifier
-                .drawBehind {
-                    drawRoundRect(
-                        Brush.radialGradient(listOf(ext.mintPrimary.copy(alpha = 0.30f * pulse), Color.Transparent)),
-                        cornerRadius = CornerRadius(48f, 48f),
-                    )
-                }.clip(shape)
-                .background(Color(0xF0182336))
-                .border(BorderStroke(1.dp, ext.borderHighlight.copy(alpha = 0.65f + 0.35f * pulse)), shape)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                .clip(shape)
+                .background(ext.pineInk)
+                .border(FitBudDimens.BorderArchitectural, ext.borderStrong, shape)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = "-15",
-            style = MaterialTheme.typography.labelMedium.tabular(),
-            color = ext.inkSecondary,
-            modifier = Modifier.clickable { onAdjustRest(-15) }.padding(4.dp),
+            "-15S",
+            fontFamily = MonoFontFamily,
+            fontSize = 10.sp,
+            color = Color(0xFFA5B8B0),
+            modifier = Modifier.clickable { onAdjustRest(-15) },
         )
-        Column(
-            modifier = Modifier.clickable(onClick = onSkipRest),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = "DESCANSO ${formatDurationSeconds(running.remainingSeconds.toLong())}",
-                style = MaterialTheme.typography.titleMedium.tabular(),
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-            )
-            Text(text = "Toca p/ saltar", fontSize = 9.sp, color = ext.inkSecondary)
-        }
         Text(
-            text = "+15",
-            style = MaterialTheme.typography.labelMedium.tabular(),
-            color = ext.mintPrimary,
-            modifier = Modifier.clickable { onAdjustRest(15) }.padding(4.dp),
+            text = "DESCANSO ${formatDurationSeconds(running.remainingSeconds.toLong())}",
+            fontFamily = MonoFontFamily,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = ext.electricLichen,
+            modifier = Modifier.clickable(onClick = onSkipRest),
+        )
+        Text(
+            "+15S",
+            fontFamily = MonoFontFamily,
+            fontSize = 10.sp,
+            color = Color.White,
+            modifier = Modifier.clickable { onAdjustRest(15) },
         )
     }
 }
@@ -390,61 +427,65 @@ private fun iconForExercise(def: ExerciseDefinition?): ImageVector =
         else -> FitBudIcons.RailTrain
     }
 
+private const val SESSION_PROGRESS_MIN_SETS = 4.0f
+private const val WORKOUT_BASE_HEAT = 0.24f
+private const val SECONDARY_MUSCLE_WEIGHT = 0.5f
+private const val ACTIVE_PREVIEW_PRIMARY = 0.16f
+private const val ACTIVE_PREVIEW_SECONDARY = 0.09f
+
+/**
+ * Computes anatomy highlights for the active strength stage card: preserves full progressive
+ * session fatigue accumulated from completed sets and applies only a subtle target preview glow
+ * on the active exercise's unworked muscles (`CHG-0038`).
+ */
+internal fun computeStageMuscleHighlights(
+    liveIntensities: Map<MuscleGroup, Float>,
+    activeExercise: ExerciseDefinition?,
+): Map<MuscleGroup, Float> {
+    val result = liveIntensities.mapValues { (_, v) -> v.coerceIn(0f, 1f) }.toMutableMap()
+    if (activeExercise != null) {
+        val primary = activeExercise.primaryMuscle
+        result[primary] = maxOf(result[primary] ?: 0f, ACTIVE_PREVIEW_PRIMARY)
+        activeExercise.secondaryMuscles
+            .filterNot { it == primary }
+            .forEach { sec ->
+                result[sec] = maxOf(result[sec] ?: 0f, ACTIVE_PREVIEW_SECONDARY)
+            }
+    }
+    return result
+}
+
 internal fun computeLiveMuscleIntensities(
     entries: List<StrengthExerciseEntry>,
     exercisesById: Map<String, ExerciseDefinition>,
 ): Map<MuscleGroup, Float> {
-    val raw = mutableMapOf<MuscleGroup, Float>()
+    val plannedRaw = mutableMapOf<MuscleGroup, Float>()
+    val completedRaw = mutableMapOf<MuscleGroup, Float>()
     entries.forEach { entry ->
-        val completedCount = entry.sets.count { it.isCompleted }
-        if (completedCount > 0) {
-            val def = exercisesById[entry.exerciseId]
-            def?.primaryMuscle?.let { raw[it] = (raw[it] ?: 0f) + completedCount }
-            def?.secondaryMuscles?.forEach { raw[it] = (raw[it] ?: 0f) + completedCount * 0.45f }
+        val def = exercisesById[entry.exerciseId] ?: return@forEach
+        val workingSets = entry.sets.filter { it.setType != StrengthSetType.WARMUP }
+        val plannedCount = workingSets.size.toFloat()
+        val completedCount = workingSets.count { it.isCompleted }.toFloat()
+        if (plannedCount > 0f) {
+            plannedRaw[def.primaryMuscle] = (plannedRaw[def.primaryMuscle] ?: 0f) + plannedCount
+            def.secondaryMuscles
+                .filterNot { it == def.primaryMuscle }
+                .forEach { sec ->
+                    plannedRaw[sec] = (plannedRaw[sec] ?: 0f) + plannedCount * SECONDARY_MUSCLE_WEIGHT
+                }
+        }
+        if (completedCount > 0f) {
+            completedRaw[def.primaryMuscle] = (completedRaw[def.primaryMuscle] ?: 0f) + completedCount
+            def.secondaryMuscles
+                .filterNot { it == def.primaryMuscle }
+                .forEach { sec ->
+                    completedRaw[sec] = (completedRaw[sec] ?: 0f) + completedCount * SECONDARY_MUSCLE_WEIGHT
+                }
         }
     }
-    val maxVal = raw.values.maxOrNull()?.coerceAtLeast(1f) ?: 1f
-    return raw.mapValues { (_, v) -> (v / maxVal).coerceIn(0f, 1f) }
-}
-
-internal fun computeDominantMuscleSets(
-    entries: List<StrengthExerciseEntry>,
-    exercisesById: Map<String, ExerciseDefinition>,
-): Pair<MuscleGroup, Int>? {
-    val counts = mutableMapOf<MuscleGroup, Int>()
-    entries.forEach { entry ->
-        val completed = entry.sets.count { it.isCompleted }
-        if (completed > 0) {
-            exercisesById[entry.exerciseId]?.primaryMuscle?.let { muscle ->
-                counts[muscle] = (counts[muscle] ?: 0) + completed
-            }
-        }
-    }
-    return counts.maxByOrNull { it.value }?.let { it.key to it.value }
-}
-
-@Preview(widthDp = 360, heightDp = 640, showBackground = true)
-@Preview(widthDp = 412, heightDp = 915, showBackground = true)
-@Composable
-internal fun SplitHorizonStagePreview() {
-    FitBudTheme(darkTheme = true) {
-        Surface(color = FitBudThemeTokens.extended.canvasBottom) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SplitHorizonStageCard(
-                    liveIntensities = mapOf(MuscleGroup.CHEST to 0.95f, MuscleGroup.SHOULDERS to 0.65f),
-                    dominantSummary = "Pecho · 4 ser.",
-                    expanded = false,
-                )
-                SplitHorizonStageCard(
-                    liveIntensities = mapOf(MuscleGroup.CHEST to 0.95f, MuscleGroup.SHOULDERS to 0.65f),
-                    dominantSummary = "Pecho · 4 ser.",
-                    expanded = true,
-                )
-                StrengthRestFloatingPill(
-                    restTimerState = RestTimerState.Running("bench", totalSeconds = 90, remainingSeconds = 75),
-                    onSkipRest = {},
-                )
-            }
-        }
+    return completedRaw.mapValues { (muscle, done) ->
+        val denom = maxOf(plannedRaw[muscle] ?: 0f, SESSION_PROGRESS_MIN_SETS)
+        val ratio = (done / denom).coerceIn(0f, 1f)
+        (WORKOUT_BASE_HEAT + (1f - WORKOUT_BASE_HEAT) * ratio).coerceIn(0f, 1f)
     }
 }

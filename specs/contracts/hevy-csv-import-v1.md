@@ -1,11 +1,11 @@
 # [CONT-HEVY-CSV-001] Contrato de Importación CSV Hevy (`workout_data.csv` y `measurement_data.csv`)
 
 - **ID:** `CONT-HEVY-CSV-001`
-- **Versión:** `1.0.0`
+- **Versión:** `1.1.0`
 - **Estado:** `Approved`
-- **Fecha:** `2026-12-07`
-- **Módulos derivados:** `android/core/data` (`HevyCsvParser.kt`, `HevyCsvImporter.kt`), `android/feature/workout-history`
-- **Referencias:** [`CONST-0001`](../constitution.md), [`DOM-0001`](../domain/canonical-domain-model.md), [`DOM-0003`](../domain/training-programs-and-strength-model.md), [`SPEC-0004`](../features/workout-history/SPEC-0004-unified-history-and-analytics.md), [`CHG-0012`](../changes/CHG-0012-proform-telemetry-unlock-and-hevy-csv-import.md), [`CHG-0015`](../changes/CHG-0015-hevy-plans-persistence-calendar-drive-icon-and-ux-polish.md)
+- **Fecha:** `2026-12-29`
+- **Módulos derivados:** `android/core/data` (`HevyCsvParser.kt`, `HevyCsvImporter.kt`, `HevyCsvModels.kt`), `android/core/ui` (`ExternalImportOverlay.kt`), `android/feature/workout-history`, `android/app`
+- **Referencias:** [`CONST-0001`](../constitution.md), [`DOM-0001`](../domain/canonical-domain-model.md), [`DOM-0003`](../domain/training-programs-and-strength-model.md), [`SPEC-0004`](../features/workout-history/SPEC-0004-unified-history-and-analytics.md), [`CHG-0012`](../changes/CHG-0012-proform-telemetry-unlock-and-hevy-csv-import.md), [`CHG-0015`](../changes/CHG-0015-hevy-plans-persistence-calendar-drive-icon-and-ux-polish.md), [`CHG-0037`](../changes/CHG-0037-external-import-blocking-progress-and-dismissal.md)
 
 ---
 
@@ -53,3 +53,11 @@ date,weight_kg,fat_percent,neck_cm,shoulder_cm,chest_cm,left_bicep_cm,right_bice
 - `verification/fixtures/hevy/hevy_workouts_sample.csv`
 - `verification/fixtures/hevy/hevy_workouts_edge_cases.csv`
 - `verification/fixtures/hevy/hevy_measurements_sample.csv`
+
+---
+
+## 4. Progreso bloqueante y descarte único del resumen (`CHG-0037`)
+
+- `HevyCsvImporter.importCsv` y `WorkoutPersistenceRepository.importHevyCsv` aceptan un callback opcional `onProgress: (ExternalImportProgress) -> Unit = {}` y reportan avance por etapa y por registro en `Dispatchers.IO`.
+- Mientras dura la lectura o la importación, la UI bloquea la app en segundo plano mediante `ExternalImportBlockingOverlay` (sin descarte por toque exterior, botón Atrás ni teclas de volumen).
+- Al finalizar, el overlay se retira y, si se importaron nuevos entrenamientos (`workoutsImported > 0`), `HevyImportAhaModal` se muestra una sola vez; su descarte ejecuta `dismissHevyImportSummary()` limpiando `lastHevyImportSummary = null` para que no vuelva a reaparecer.

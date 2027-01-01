@@ -1,7 +1,0 @@
-All `.glb` 3D models in this directory are sourced from Kenney (https://kenney.nl) under the
-Creative Commons Zero (CC0 1.0 Universal) Public Domain Dedication:
-- Nature Kit (trees, bushes, grass, water lilies, logs, rocks, cacti, tent)
-- Watercraft Pack (rowboat, sailboat, buoys)
-- City Kit Commercial (commercial buildings, skyscrapers)
-- City Kit Suburban (cabin-style houses)
-- City Kit Roads (curved streetlamps)

@@ -276,7 +276,19 @@ private fun recomputeHistoryState(
                     completedAtUtcMillis = set.completedAtUtcMillis ?: set.updatedAtUtcMillis,
                 )
             }
-    val heatmap = MuscleHeatmapEngine.compute(heatmapSamples, catalogById, nowUtcMillis)
+    val minFullScale =
+        when (state.timeWindow) {
+            HistoryTimeWindow.WEEK_1 -> WEEK_HEATMAP_FULL_SCALE_SETS
+            HistoryTimeWindow.MONTH_1 -> MONTH_HEATMAP_FULL_SCALE_SETS
+            else -> 0.0
+        }
+    val heatmap =
+        MuscleHeatmapEngine.compute(
+            samples = heatmapSamples,
+            catalogById = catalogById,
+            nowUtcMillis = nowUtcMillis,
+            minFullScaleSets = minFullScale,
+        )
     val bodyTrend =
         computeBodyTrendSeries(state.bodyMeasurements, state.selectedBodyMetric, state.timeWindow, nowUtcMillis)
     return state.copy(
@@ -434,3 +446,5 @@ private fun computeZoneDurationsMillis(
 
 private const val MIN_PAIR_SAMPLES = 2
 private const val YEAR_DAYS_FALLBACK = 365L
+private const val WEEK_HEATMAP_FULL_SCALE_SETS = 10.0
+private const val MONTH_HEATMAP_FULL_SCALE_SETS = 24.0

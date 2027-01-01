@@ -168,4 +168,47 @@ class HevyCsvImporterTest {
         assertEquals(10, firstAct.sets[0].reps)
         assertEquals(123_456L, lunes.updatedAtUtcEpochMillis)
     }
+
+    @Test
+    fun `computeImportStageFraction clamps monotonically across edge cases`() {
+        assertEquals(0.82f, computeImportStageFraction(processed = 0, total = 0, 0.15f, 0.82f), 0.0001f)
+        assertEquals(0.15f, computeImportStageFraction(processed = -5, total = 10, 0.15f, 0.82f), 0.0001f)
+        assertEquals(0.485f, computeImportStageFraction(processed = 5, total = 10, 0.15f, 0.82f), 0.0001f)
+        assertEquals(0.82f, computeImportStageFraction(processed = 10, total = 10, 0.15f, 0.82f), 0.0001f)
+        assertEquals(0.82f, computeImportStageFraction(processed = 99, total = 10, 0.15f, 0.82f), 0.0001f)
+
+        val progress = ExternalImportProgress(stageLabel = "Importando...", processedItems = 3, totalItems = 10)
+        assertEquals("Hevy", progress.sourceLabel)
+        assertNull(progress.fraction)
+        assertEquals(3, progress.processedItems)
+        assertEquals(10, progress.totalItems)
+    }
+
+    @Test
+    fun `classifier prioritizes multi-word rules over generic muscle tokens`() {
+        val sample =
+            listOf(
+                ParsedHevyWorkoutRow(
+                    title = "Espalda",
+                    startTimeMillis = 0L,
+                    endTimeMillis = 1000L,
+                    description = "",
+                    exerciseTitle = "Jalón al pecho agarre cerrado",
+                    setIndex = 0,
+                    setType = StrengthSetType.NORMAL,
+                    weightKg = 50.0,
+                    reps = 10,
+                    distanceKm = null,
+                    durationSeconds = null,
+                    rpe = null,
+                ),
+            )
+        val lat = HevyExerciseClassifier.resolveOrCreateExercise("Jalón al pecho agarre cerrado", sample, emptyList())
+        val squat = HevyExerciseClassifier.resolveOrCreateExercise("Sentadilla libre", sample, emptyList())
+        val deadlift = HevyExerciseClassifier.resolveOrCreateExercise("Peso muerto rumano", sample, emptyList())
+
+        assertEquals(MuscleGroup.LATS, lat.primaryMuscle)
+        assertEquals(MuscleGroup.QUADRICEPS, squat.primaryMuscle)
+        assertEquals(MuscleGroup.HAMSTRINGS, deadlift.primaryMuscle)
+    }
 }

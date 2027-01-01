@@ -280,4 +280,87 @@ class WorkoutHistoryTest {
         coordinator.selectBodyMetricTrend(BodyMetricTrendKind.WAIST, nowUtcMillis = now)
         assertEquals(84.5, coordinator.uiState.value.bodyTrendSeries.latestValue)
     }
+
+    @Test
+    fun `muscle heatmap updates dynamically across time windows`() {
+        val now = 1_750_000_000_000L
+        val coordinator = buildMultiWindowHeatmapCoordinator(now)
+
+        coordinator.selectTimeWindow(HistoryTimeWindow.WEEK_1, nowUtcMillis = now)
+        val week = coordinator.uiState.value.muscleHeatmap
+        assertEquals(1.0, week.weightedSetsByMuscle[MuscleGroup.CHEST])
+        assertEquals(0.1f, week.normalizedIntensityByMuscle[MuscleGroup.CHEST] ?: 0f, 0.001f)
+        assertEquals(0.0, week.pullSets)
+
+        coordinator.selectTimeWindow(HistoryTimeWindow.MONTH_1, nowUtcMillis = now)
+        assertEquals(2.0, coordinator.uiState.value.muscleHeatmap.weightedSetsByMuscle[MuscleGroup.CHEST])
+
+        coordinator.selectTimeWindow(HistoryTimeWindow.MONTH_3, nowUtcMillis = now)
+        assertEquals(3.0, coordinator.uiState.value.muscleHeatmap.weightedSetsByMuscle[MuscleGroup.CHEST])
+
+        coordinator.selectTimeWindow(HistoryTimeWindow.YEAR_1, nowUtcMillis = now)
+        assertEquals(4.0, coordinator.uiState.value.muscleHeatmap.weightedSetsByMuscle[MuscleGroup.CHEST])
+        assertEquals(0.0, coordinator.uiState.value.muscleHeatmap.pullSets)
+
+        coordinator.selectTimeWindow(HistoryTimeWindow.ALL, nowUtcMillis = now)
+        val all = coordinator.uiState.value.muscleHeatmap
+        assertEquals(4.0, all.weightedSetsByMuscle[MuscleGroup.CHEST])
+        assertEquals(1.0, all.weightedSetsByMuscle[MuscleGroup.LATS])
+        assertTrue(all.pullSets > 0.0)
+    }
+
+    private fun buildMultiWindowHeatmapCoordinator(now: Long): WorkoutHistoryCoordinator {
+        val dayMs = 86_400_000L
+        val bench =
+            ExerciseDefinition(
+                exerciseId = "ex_barbell_bench_press",
+                name = "Bench Press",
+                primaryMuscle = MuscleGroup.CHEST,
+                secondaryMuscles = setOf(MuscleGroup.TRICEPS),
+                equipment = EquipmentType.BARBELL,
+                trackingType = ExerciseTrackingType.WEIGHT_REPS,
+                isCustom = false,
+            )
+        val latPull =
+            ExerciseDefinition(
+                exerciseId = "ex_lat_pull",
+                name = "Lat Pulldown",
+                primaryMuscle = MuscleGroup.LATS,
+                secondaryMuscles = setOf(MuscleGroup.BICEPS),
+                equipment = EquipmentType.CABLE,
+                trackingType = ExerciseTrackingType.WEIGHT_REPS,
+                isCustom = false,
+            )
+        val sessions =
+            listOf(
+                sessionEntity("s-week", WorkoutModality.STRENGTH, now - 2 * dayMs, volumeKg = 500.0),
+                sessionEntity("s-month", WorkoutModality.STRENGTH, now - 15 * dayMs, volumeKg = 500.0),
+                sessionEntity("s-quarter", WorkoutModality.STRENGTH, now - 60 * dayMs, volumeKg = 500.0),
+                sessionEntity("s-year", WorkoutModality.STRENGTH, now - 200 * dayMs, volumeKg = 500.0),
+                sessionEntity("s-old", WorkoutModality.STRENGTH, now - 500 * dayMs, volumeKg = 500.0),
+            )
+        val sets =
+            listOf(
+                completedBenchSet("b1", "s-week", 80.0, 10, now - 2 * dayMs),
+                completedBenchSet("b2", "s-month", 80.0, 10, now - 15 * dayMs),
+                completedBenchSet("b3", "s-quarter", 80.0, 10, now - 60 * dayMs),
+                completedBenchSet("b4", "s-year", 80.0, 10, now - 200 * dayMs),
+                StrengthSetLogEntity(
+                    setId = "l-old",
+                    sessionId = "s-old",
+                    exerciseId = latPull.exerciseId,
+                    orderIndex = 0,
+                    setType = StrengthSetType.NORMAL.name,
+                    weightKg = 60.0,
+                    reps = 10,
+                    isCompleted = true,
+                    completedAtUtcMillis = now - 500 * dayMs,
+                    updatedAtUtcMillis = now - 500 * dayMs,
+                ),
+            )
+        return WorkoutHistoryCoordinator().apply {
+            loadSessions(sessions, nowUtcMillis = now)
+            updateMuscleHeatmapInputs(sets, listOf(bench, latPull), nowUtcMillis = now)
+        }
+    }
 }

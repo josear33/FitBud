@@ -110,7 +110,7 @@ private fun HevyAhaModalBody(data: HevyAhaModalData) {
                 unitSystem = data.unitSystem,
             )
         }
-        MuscleHeatmapCard(snapshot = data.muscleHeatmap)
+        MuscleHeatmapCard(snapshot = data.muscleHeatmap, periodLabel = "IMPORTADO")
     }
 }
 

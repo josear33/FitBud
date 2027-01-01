@@ -46,7 +46,9 @@ class HevyCsvImporter
             csvText: String,
             nowUtcMillis: Long = System.currentTimeMillis(),
             zoneId: ZoneId = ZoneId.systemDefault(),
+            onProgress: (ExternalImportProgress) -> Unit = {},
         ): HevyImportSummary {
+            onProgress(ExternalImportProgress(stageLabel = "Analizando archivo CSV...", fraction = STAGE_PARSE_FRAC))
             val records = HevyCsvReader.parseRecords(csvText)
             if (records.size < 2) {
                 return HevyImportSummary(
@@ -55,8 +57,8 @@ class HevyCsvImporter
                 )
             }
             return when (HevyCsvReader.detectCsvType(records.first())) {
-                HevyCsvType.WORKOUTS -> importWorkoutsRecords(records, nowUtcMillis, zoneId)
-                HevyCsvType.MEASUREMENTS -> importMeasurementRecords(records, nowUtcMillis, zoneId)
+                HevyCsvType.WORKOUTS -> importWorkoutsRecords(records, nowUtcMillis, zoneId, onProgress)
+                HevyCsvType.MEASUREMENTS -> importMeasurementRecords(records, nowUtcMillis, zoneId, onProgress)
                 HevyCsvType.UNKNOWN ->
                     HevyImportSummary(
                         type = HevyCsvType.UNKNOWN,
@@ -69,31 +71,38 @@ class HevyCsvImporter
             records: List<List<String>>,
             nowUtcMillis: Long,
             zoneId: ZoneId,
+            onProgress: (ExternalImportProgress) -> Unit,
         ): HevyImportSummary {
             val sessions = parseWorkoutSessionsFromRecords(records, zoneId)
+            onProgress(
+                ExternalImportProgress(
+                    stageLabel = "Procesando entrenamientos...",
+                    totalItems = sessions.size,
+                    fraction = STAGE_WORKOUT_PARSED_FRAC,
+                ),
+            )
             val existingIds = workoutSessionDao.getAllActiveSessionIdsOnce().toSet()
             val catalog = exerciseCatalogDao.getAllActiveOnce().map { it.toDomain() }.toMutableList()
             val newExercises = mutableListOf<com.fitbud.core.data.db.ExerciseDefinitionEntity>()
             val resolvedExerciseIdByTitle = mutableMapOf<String, String>()
-
-            var importedWorkouts = 0
-            var importedSets = 0
-            var skipped = 0
-
-            for (session in sessions) {
-                val (entities, createdExercises, sessionExerciseMap) =
-                    buildSessionSets(session, catalog, nowUtcMillis)
-                newExercises.addAll(createdExercises)
-                resolvedExerciseIdByTitle.putAll(sessionExerciseMap)
-                if (session.sessionId in existingIds) {
-                    skipped += 1
-                    continue
-                }
-                workoutSessionDao.upsertSession(toSessionEntity(session, nowUtcMillis))
-                strengthLogDao.upsertSets(entities)
-                importedWorkouts += 1
-                importedSets += entities.size
-            }
+            val counts =
+                persistWorkoutSessions(
+                    sessions = sessions,
+                    existingIds = existingIds,
+                    catalog = catalog,
+                    newExercises = newExercises,
+                    resolvedExerciseIdByTitle = resolvedExerciseIdByTitle,
+                    nowUtcMillis = nowUtcMillis,
+                    onProgress = onProgress,
+                )
+            onProgress(
+                ExternalImportProgress(
+                    stageLabel = "Guardando ejercicios y rutinas...",
+                    processedItems = sessions.size,
+                    totalItems = sessions.size,
+                    fraction = STAGE_PLANS_FRAC,
+                ),
+            )
             if (newExercises.isNotEmpty()) {
                 exerciseCatalogDao.upsertAll(newExercises)
             }
@@ -101,25 +110,94 @@ class HevyCsvImporter
             val extractedPlans = extractWorkoutPlans(sessions, resolvedExerciseIdByTitle, nowUtcMillis)
             val newPlans = extractedPlans.filter { it.planId !in existingPlanIds }
             newPlans.forEach { plan -> savedWorkoutPlanDao.upsertPlan(plan.toEntity(nowUtcMillis)) }
-
+            onProgress(
+                ExternalImportProgress(
+                    stageLabel = "Importación finalizada",
+                    processedItems = sessions.size,
+                    totalItems = sessions.size,
+                    fraction = 1.0f,
+                ),
+            )
             return HevyImportSummary(
                 type = HevyCsvType.WORKOUTS,
-                workoutsImported = importedWorkouts,
-                setsImported = importedSets,
+                workoutsImported = counts.importedWorkouts,
+                setsImported = counts.importedSets,
                 exercisesCreated = newExercises.size,
                 plansImported = newPlans.size,
-                skippedDuplicates = skipped,
+                skippedDuplicates = counts.skipped,
             )
+        }
+
+        private data class WorkoutImportCounts(
+            val importedWorkouts: Int,
+            val importedSets: Int,
+            val skipped: Int,
+        )
+
+        @Suppress("LongParameterList")
+        private suspend fun persistWorkoutSessions(
+            sessions: List<ParsedHevyWorkoutSession>,
+            existingIds: Set<String>,
+            catalog: MutableList<ExerciseDefinition>,
+            newExercises: MutableList<com.fitbud.core.data.db.ExerciseDefinitionEntity>,
+            resolvedExerciseIdByTitle: MutableMap<String, String>,
+            nowUtcMillis: Long,
+            onProgress: (ExternalImportProgress) -> Unit,
+        ): WorkoutImportCounts {
+            var importedWorkouts = 0
+            var importedSets = 0
+            var skipped = 0
+            sessions.forEachIndexed { idx, session ->
+                val (entities, createdExercises, sessionExerciseMap) =
+                    buildSessionSets(session, catalog, nowUtcMillis)
+                newExercises.addAll(createdExercises)
+                resolvedExerciseIdByTitle.putAll(sessionExerciseMap)
+                if (session.sessionId in existingIds) {
+                    skipped += 1
+                } else {
+                    workoutSessionDao.upsertSession(toSessionEntity(session, nowUtcMillis))
+                    strengthLogDao.upsertSets(entities)
+                    importedWorkouts += 1
+                    importedSets += entities.size
+                }
+                val step = idx + 1
+                onProgress(
+                    ExternalImportProgress(
+                        stageLabel = "Importando entrenamientos ($step/${sessions.size})...",
+                        processedItems = step,
+                        totalItems = sessions.size,
+                        fraction =
+                            computeImportStageFraction(step, sessions.size, STAGE_LOOP_START_FRAC, STAGE_LOOP_END_FRAC),
+                    ),
+                )
+            }
+            return WorkoutImportCounts(importedWorkouts, importedSets, skipped)
         }
 
         private suspend fun importMeasurementRecords(
             records: List<List<String>>,
             nowUtcMillis: Long,
             zoneId: ZoneId,
+            onProgress: (ExternalImportProgress) -> Unit,
         ): HevyImportSummary {
             val parsed = parseMeasurementsFromRecords(records, zoneId)
+            onProgress(
+                ExternalImportProgress(
+                    stageLabel = "Procesando mediciones corporales...",
+                    totalItems = parsed.entries.size,
+                    fraction = STAGE_MEAS_PARSED_FRAC,
+                ),
+            )
             val existingIds = bodyMeasurementDao.getExistingEntryIds().toSet()
             val toInsert = parsed.entries.filter { it.entryId !in existingIds }
+            onProgress(
+                ExternalImportProgress(
+                    stageLabel = "Guardando mediciones (${toInsert.size})...",
+                    processedItems = toInsert.size,
+                    totalItems = parsed.entries.size,
+                    fraction = STAGE_MEAS_SAVE_FRAC,
+                ),
+            )
             if (toInsert.isNotEmpty()) {
                 bodyMeasurementDao.upsertEntries(toInsert.map { it.toEntity(nowUtcMillis) })
             }
@@ -127,6 +205,14 @@ class HevyCsvImporter
             if (allEntries.isNotEmpty()) {
                 mergeLatestMeasurementsIntoProfile(allEntries, nowUtcMillis)
             }
+            onProgress(
+                ExternalImportProgress(
+                    stageLabel = "Importación finalizada",
+                    processedItems = parsed.entries.size,
+                    totalItems = parsed.entries.size,
+                    fraction = 1.0f,
+                ),
+            )
             return HevyImportSummary(
                 type = HevyCsvType.MEASUREMENTS,
                 measurementsImported = toInsert.size,
@@ -223,6 +309,13 @@ class HevyCsvImporter
             private const val BYTE_MASK = 0xFF
             private const val HEX_RADIX = 16
             private const val HEX_PAD = 2
+            private const val STAGE_PARSE_FRAC = 0.05f
+            private const val STAGE_WORKOUT_PARSED_FRAC = 0.12f
+            private const val STAGE_LOOP_START_FRAC = 0.15f
+            private const val STAGE_LOOP_END_FRAC = 0.82f
+            private const val STAGE_PLANS_FRAC = 0.90f
+            private const val STAGE_MEAS_PARSED_FRAC = 0.30f
+            private const val STAGE_MEAS_SAVE_FRAC = 0.70f
 
             fun parseWorkouts(
                 csvText: String,

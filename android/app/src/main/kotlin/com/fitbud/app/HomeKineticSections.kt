@@ -1,497 +1,455 @@
-@file:Suppress("MagicNumber", "MatchingDeclarationName", "TooManyFunctions")
+@file:Suppress("MagicNumber", "MatchingDeclarationName")
 
 package com.fitbud.app
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.fitbud.core.ui.components.KineticGlassCard
-import com.fitbud.core.ui.components.kineticRailTopSafePadding
-import com.fitbud.core.ui.icons.FitBudIcons
+import com.fitbud.core.domain.analytics.ReadinessLevel
+import com.fitbud.core.domain.analytics.ReadinessSnapshot
+import com.fitbud.core.ui.components.MeridianCellGrid3
+import com.fitbud.core.ui.components.MeridianFieldModule
+import com.fitbud.core.ui.components.MeridianKeycapButton
+import com.fitbud.core.ui.components.MeridianKeycapStyle
+import com.fitbud.core.ui.components.MeridianMetricCell
+import com.fitbud.core.ui.components.MeridianModuleConfig
+import com.fitbud.core.ui.components.MeridianViewfinderBox
 import com.fitbud.core.ui.theme.DisplayFontFamily
-import com.fitbud.core.ui.theme.FitBudDimens
 import com.fitbud.core.ui.theme.FitBudThemeTokens
+import com.fitbud.core.ui.theme.MonoFontFamily
 import com.fitbud.core.ui.theme.tabular
 import kotlin.math.roundToInt
 
-/**
- * Compact top header clearing only the organic corner rail (`UI-0006`).
- */
-@Composable
-fun HomeKineticHeader(
-    userName: String,
-    bleStatusLabel: String,
-    bleConnected: Boolean,
-    onAvatarClick: () -> Unit,
-    onBleClick: () -> Unit,
-) {
-    val ext = FitBudThemeTokens.extended
-    val display = userName.ifBlank { "Atleta FitBud" }.uppercase()
-    Row(
-        modifier = Modifier.fillMaxWidth().kineticRailTopSafePadding(extraPadding = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceMd),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        HeaderAvatarBadge(userName = userName, onClick = onAvatarClick)
-        Column(modifier = Modifier.weight(1f).clickable(onClick = onBleClick)) {
-            Text(
-                text = display,
-                fontFamily = DisplayFontFamily,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.6.sp,
-                color = ext.inkPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (bleConnected) {
-                    Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(ext.mintPrimary))
-                }
-                Text(
-                    text = "READINESS DIARIO · $bleStatusLabel",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (bleConnected) ext.mintPrimary else ext.inkSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun HeaderAvatarBadge(
-    userName: String,
-    onClick: () -> Unit,
-) {
-    val ext = FitBudThemeTokens.extended
-    val initials =
-        userName
-            .trim()
-            .split(' ')
-            .filter { it.isNotBlank() }
-            .take(2)
-            .mapNotNull { it.firstOrNull()?.uppercaseChar() }
-            .joinToString("")
-            .ifEmpty { "FB" }
-    Box(
-        modifier =
-            Modifier
-                .size(42.dp)
-                .drawBehind {
-                    drawCircle(
-                        brush =
-                            Brush.radialGradient(
-                                listOf(ext.mintPrimary.copy(alpha = 0.36f), Color.Transparent),
-                            ),
-                        radius = size.maxDimension * 0.72f,
-                    )
-                }.clip(CircleShape)
-                .background(ext.surfaceGlassRail)
-                .border(1.5.dp, ext.mintPrimary.copy(alpha = 0.65f), CircleShape)
-                .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text = initials, style = MaterialTheme.typography.titleSmall, color = ext.inkPrimary)
-    }
-}
-
-@Composable
-fun HomeQuickLaunchCarousel(
-    onStartRowing: () -> Unit,
-    onStartStrength: () -> Unit,
-    onStartHybrid: () -> Unit,
-    onStartHiit: () -> Unit,
-) {
-    val ext = FitBudThemeTokens.extended
-    Column(verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm)) {
-        Text(
-            text = "Lanzamiento rápido",
-            style = MaterialTheme.typography.titleMedium,
-            color = ext.inkSecondary,
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceMd),
-        ) {
-            RowingHeroLaunchCard(onClick = onStartRowing)
-            StrengthBarbellLaunchCard(onClick = onStartStrength)
-            CompactLaunchTile(
-                spec = LaunchTileSpec("Híbrido", "Remo + Fuerza", FitBudIcons.ExRow, ext.mintPrimary, "35m"),
-                onClick = onStartHybrid,
-            )
-            CompactLaunchTile(
-                spec = LaunchTileSpec("HIIT", "Intervalos", FitBudIcons.FlameKcal, ext.coralEffort, "20m"),
-                onClick = onStartHiit,
-            )
-        }
-    }
-}
-
-@Composable
-private fun RowingHeroLaunchCard(onClick: () -> Unit) {
-    val ext = FitBudThemeTokens.extended
-    val transition = rememberInfiniteTransition(label = "oarWake")
-    val wave by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Reverse),
-        label = "wave",
-    )
-    KineticGlassCard(
-        modifier = Modifier.width(204.dp).height(184.dp).clickable(onClick = onClick),
-        cornerRadius = 18.dp,
-        borderColor = ext.borderHighlight,
-        contentPadding = PaddingValues(14.dp),
-    ) {
-        Text(
-            "REMO 3D",
-            fontFamily = DisplayFontFamily,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
-            color = ext.inkPrimary,
-        )
-        Text("Lago Alpino", style = MaterialTheme.typography.bodySmall, color = ext.inkSecondary)
-        Canvas(modifier = Modifier.fillMaxWidth().weight(1f)) {
-            drawGlowingCrossedOars(ext.mintPrimary, ext.coralEffort, wave)
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            DarkMetaPill(label = "5.000 m")
-            Box(
-                modifier =
-                    Modifier
-                        .drawBehind {
-                            drawRoundRect(
-                                brush =
-                                    Brush.radialGradient(
-                                        listOf(ext.coralEffort.copy(alpha = 0.50f), Color.Transparent),
-                                    ),
-                                cornerRadius = CornerRadius(40f, 40f),
-                            )
-                        }.clip(RoundedCornerShape(FitBudDimens.CornerFull))
-                        .background(Brush.horizontalGradient(listOf(ext.coralEffort, ext.coralDeep)))
-                        .padding(horizontal = 16.dp, vertical = 7.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("EMPEZAR", style = MaterialTheme.typography.labelSmall, color = Color.White)
-            }
-        }
-    }
-}
-
-private fun DrawScope.drawGlowingCrossedOars(
-    mint: Color,
-    coral: Color,
-    wave: Float,
-) {
-    val w = size.width
-    val h = size.height
-    val shift = wave * 4f
-    val cyanTrail =
-        Path().apply {
-            moveTo(0f, h * 0.72f + shift)
-            cubicTo(w * 0.35f, h * 0.25f, w * 0.65f, h * 0.85f, w, h * 0.38f - shift)
-        }
-    val coralTrail =
-        Path().apply {
-            moveTo(0f, h * 0.38f - shift)
-            cubicTo(w * 0.30f, h * 0.78f, w * 0.68f, h * 0.18f, w, h * 0.68f + shift)
-        }
-    drawPath(cyanTrail, mint.copy(alpha = 0.28f), style = Stroke(8.dp.toPx(), cap = StrokeCap.Round))
-    drawPath(cyanTrail, mint.copy(alpha = 0.72f), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
-    drawPath(coralTrail, coral.copy(alpha = 0.26f), style = Stroke(8.dp.toPx(), cap = StrokeCap.Round))
-    drawPath(coralTrail, coral.copy(alpha = 0.72f), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
-
-    // Crossed oar shafts + sleek elongated hydrodynamic oar blades
-    val leftBlade =
-        Path().apply {
-            moveTo(w * 0.34f, h * 0.72f)
-            lineTo(w * 0.25f, h * 0.86f)
-            quadraticTo(w * 0.19f, h * 0.90f, w * 0.18f, h * 0.84f)
-            lineTo(w * 0.27f, h * 0.69f)
-            close()
-        }
-    val rightBlade =
-        Path().apply {
-            moveTo(w * 0.66f, h * 0.72f)
-            lineTo(w * 0.75f, h * 0.86f)
-            quadraticTo(w * 0.81f, h * 0.90f, w * 0.82f, h * 0.84f)
-            lineTo(w * 0.73f, h * 0.69f)
-            close()
-        }
-    drawLine(
-        Color(0xFFB7C8DE),
-        Offset(w * 0.30f, h * 0.74f),
-        Offset(w * 0.76f, h * 0.20f),
-        3.2.dp.toPx(),
-        StrokeCap.Round,
-    )
-    drawLine(
-        Color(0xFFB7C8DE),
-        Offset(w * 0.24f, h * 0.20f),
-        Offset(w * 0.70f, h * 0.74f),
-        3.2.dp.toPx(),
-        StrokeCap.Round,
-    )
-    drawPath(leftBlade, mint.copy(alpha = 0.90f))
-    drawPath(leftBlade, Color.White.copy(alpha = 0.35f), style = Stroke(1.dp.toPx()))
-    drawPath(rightBlade, coral.copy(alpha = 0.90f))
-    drawPath(rightBlade, Color.White.copy(alpha = 0.35f), style = Stroke(1.dp.toPx()))
-}
-
-@Composable
-private fun StrengthBarbellLaunchCard(onClick: () -> Unit) {
-    val ext = FitBudThemeTokens.extended
-    KineticGlassCard(
-        modifier = Modifier.width(164.dp).height(184.dp).clickable(onClick = onClick),
-        cornerRadius = 18.dp,
-        borderColor = ext.borderHighlight,
-        contentPadding = PaddingValues(14.dp),
-    ) {
-        Text(
-            "FUERZA",
-            fontFamily = DisplayFontFamily,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
-            color = ext.inkPrimary,
-        )
-        Text("Rutina del día", style = MaterialTheme.typography.bodySmall, color = ext.inkSecondary)
-        Canvas(modifier = Modifier.fillMaxWidth().weight(1f)) {
-            drawMetallicDumbbell(ext.violetSecondary)
-        }
-        DarkMetaPill(label = "45m")
-    }
-}
-
-private fun DrawScope.drawMetallicDumbbell(violetGlow: Color) {
-    val cx = size.width * 0.5f
-    val cy = size.height * 0.52f
-    drawCircle(
-        brush =
-            Brush.radialGradient(
-                listOf(violetGlow.copy(alpha = 0.24f), Color.Transparent),
-                Offset(cx, cy),
-                size.minDimension * 0.8f,
-            ),
-        radius = size.minDimension * 0.8f,
-        center = Offset(cx, cy),
-    )
-    val metal = Brush.verticalGradient(listOf(Color(0xFFD0DAE8), Color(0xFF53637A), Color(0xFF283447)))
-    drawLine(
-        Color(0xFFB5C4D9),
-        Offset(cx - 28.dp.toPx(), cy),
-        Offset(cx + 28.dp.toPx(), cy),
-        6.dp.toPx(),
-        StrokeCap.Round,
-    )
-    drawRoundRect(
-        metal,
-        Offset(cx - 38.dp.toPx(), cy - 18.dp.toPx()),
-        Size(10.dp.toPx(), 36.dp.toPx()),
-        CornerRadius(6f, 6f),
-    )
-    drawRoundRect(
-        metal,
-        Offset(cx - 26.dp.toPx(), cy - 24.dp.toPx()),
-        Size(11.dp.toPx(), 48.dp.toPx()),
-        CornerRadius(6f, 6f),
-    )
-    drawRoundRect(
-        metal,
-        Offset(cx + 15.dp.toPx(), cy - 24.dp.toPx()),
-        Size(11.dp.toPx(), 48.dp.toPx()),
-        CornerRadius(6f, 6f),
-    )
-    drawRoundRect(
-        metal,
-        Offset(cx + 28.dp.toPx(), cy - 18.dp.toPx()),
-        Size(10.dp.toPx(), 36.dp.toPx()),
-        CornerRadius(6f, 6f),
-    )
-}
-
-private data class LaunchTileSpec(
-    val title: String,
-    val subtitle: String,
-    val icon: ImageVector,
-    val accent: Color,
-    val metaLabel: String,
+data class QuickLaunchCallbacks(
+    val onStartStrength: () -> Unit,
+    val onStartRowing: () -> Unit,
+    val onStartHiit: () -> Unit,
+    val onStartHybrid: () -> Unit,
+    val onCreatePlan: () -> Unit,
+    val onDismiss: () -> Unit,
 )
 
+/**
+ * Deep-Pine Altimeter Readiness Hero module with Electric Lichen score, `-45°` hatched horizon bar,
+ * and 3-cell architectural vitals grid (`Sueño | VFC | FC Reposo`).
+ */
 @Composable
-private fun CompactLaunchTile(
-    spec: LaunchTileSpec,
-    onClick: () -> Unit,
-) {
-    val ext = FitBudThemeTokens.extended
-    KineticGlassCard(
-        modifier = Modifier.width(148.dp).height(184.dp).clickable(onClick = onClick),
-        cornerRadius = 18.dp,
-        borderColor = spec.accent.copy(alpha = 0.28f),
-        contentPadding = PaddingValues(14.dp),
-    ) {
-        Text(
-            spec.title.uppercase(),
-            fontFamily = DisplayFontFamily,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
-            color = ext.inkPrimary,
-        )
-        Text(spec.subtitle, style = MaterialTheme.typography.bodySmall, color = ext.inkSecondary, maxLines = 1)
-        Spacer(modifier = Modifier.weight(1f))
-        Box(
-            modifier =
-                Modifier
-                    .size(44.dp)
-                    .drawBehind {
-                        drawCircle(Brush.radialGradient(listOf(spec.accent.copy(alpha = 0.34f), Color.Transparent)))
-                    },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(spec.icon, contentDescription = null, tint = spec.accent, modifier = Modifier.size(26.dp))
-        }
-        Spacer(modifier = Modifier.weight(1f))
-        DarkMetaPill(label = spec.metaLabel)
-    }
-}
-
-@Composable
-private fun DarkMetaPill(label: String) {
-    val ext = FitBudThemeTokens.extended
-    Surface(
-        shape = RoundedCornerShape(FitBudDimens.CornerFull),
-        color = ext.surfaceGlassRail,
-        border = BorderStroke(1.dp, ext.borderSubtle),
-    ) {
-        Text(
-            text = label,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            style = MaterialTheme.typography.labelSmall.tabular(),
-            color = ext.inkPrimary,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-fun HomeWellnessStreamRow(
+fun MeridianAltimeterReadinessCard(
+    snapshot: ReadinessSnapshot,
     sleepMinutes: Int?,
     hrvMillis: Double?,
     rhrBpm: Int?,
+    modifier: Modifier = Modifier,
 ) {
-    val ext = FitBudThemeTokens.extended
     val sleepVal = sleepMinutes?.let { "${it / 60}h ${it % 60}m" } ?: "--"
     val hrvVal = hrvMillis?.let { "${it.roundToInt()} ms" } ?: "--"
-    val rhrVal = rhrBpm?.let { "$it bpm" } ?: "--"
-    Column(verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm)) {
-        Text("Bienestar diario", style = MaterialTheme.typography.titleMedium, color = ext.inkSecondary)
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm)) {
-            WellnessMiniCard("Sueño", sleepVal, FitBudIcons.SleepMoon, ext.violetSecondary, Modifier.weight(1f))
-            WellnessMiniCard("HRV", hrvVal, FitBudIcons.HrvWave, ext.coralEffort, Modifier.weight(1f))
-            WellnessMiniCard("RHR", rhrVal, FitBudIcons.HeartRhr, ext.coralDeep, Modifier.weight(1f))
+    val rhrVal = rhrBpm?.let { "$it ppm" } ?: "--"
+    val statusTitle =
+        when (snapshot.recoveryLevel) {
+            ReadinessLevel.OPTIMAL -> "Óptimo · Carga Alta"
+            ReadinessLevel.MODERATE -> "Moderado · Carga Media"
+            ReadinessLevel.LOW -> "Recuperación Activa"
+        }
+
+    MeridianFieldModule(
+        modifier = modifier,
+        pineDeck = {
+            AltimeterDeckHeader(
+                score = snapshot.score,
+                statusTitle = statusTitle,
+                subtitle = "Carga 7d: ${snapshot.acuteLoad7d.roundToInt()} · ACWR ${"%.2f".format(snapshot.acwr)}",
+            )
+            AltimeterHorizonBar(scoreFraction = snapshot.score.coerceIn(0, 100) / 100f)
+        },
+        footerGrid = {
+            MeridianCellGrid3(
+                cells =
+                    listOf(
+                        MeridianMetricCell(value = sleepVal, label = "Sueño"),
+                        MeridianMetricCell(value = hrvVal, label = "VFC"),
+                        MeridianMetricCell(value = rhrVal, label = "FC Reposo"),
+                    ),
+            )
+        },
+    )
+}
+
+@Composable
+private fun AltimeterDeckHeader(
+    score: Int,
+    statusTitle: String,
+    subtitle: String,
+) {
+    val ext = FitBudThemeTokens.extended
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "RECUPERACIÓN DIARIA",
+                fontFamily = MonoFontFamily,
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp,
+                color = ext.electricLichen,
+            )
+            Text(
+                text = statusTitle,
+                fontFamily = DisplayFontFamily,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall.tabular(),
+                fontSize = 11.sp,
+                color = Color(0xFFA5B8B0),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                text = "$score",
+                fontFamily = DisplayFontFamily,
+                fontSize = 40.sp,
+                lineHeight = 38.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = ext.electricLichen,
+            )
+            Text(
+                text = "/100",
+                fontFamily = MonoFontFamily,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF9BB0A8),
+                modifier = Modifier.padding(start = 2.dp, bottom = 4.dp),
+            )
         }
     }
 }
 
 @Composable
-private fun WellnessMiniCard(
-    label: String,
-    value: String,
-    icon: ImageVector,
-    accent: Color,
+private fun AltimeterHorizonBar(scoreFraction: Float) {
+    val ext = FitBudThemeTokens.extended
+    val animatedFraction by animateFloatAsState(
+        targetValue = scoreFraction.coerceIn(0.06f, 1f),
+        animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+        label = "altimeterProgress",
+    )
+    val shape = RoundedCornerShape(6.dp)
+    Canvas(
+        modifier =
+            Modifier
+                .padding(top = 10.dp)
+                .fillMaxWidth()
+                .height(11.dp)
+                .clip(shape)
+                .border(1.5.dp, Color(0xFF2F4D43), shape),
+    ) {
+        drawRect(color = Color(0xFF1A332B))
+        clipRect {
+            val total = size.width + size.height
+            var x = -size.height
+            while (x <= total) {
+                drawLine(
+                    color = Color.White.copy(alpha = 0.14f),
+                    start = Offset(x, size.height),
+                    end = Offset(x + size.height, 0f),
+                    strokeWidth = 1.5.dp.toPx(),
+                )
+                x += 7.dp.toPx()
+            }
+        }
+        val fillW = size.width * animatedFraction
+        drawRect(
+            brush = Brush.horizontalGradient(listOf(ext.glacierFjord, ext.electricLichen)),
+            size = Size(fillW, size.height),
+        )
+        drawLine(Color.White, Offset(fillW, 0f), Offset(fillW, size.height), strokeWidth = 2.dp.toPx())
+    }
+}
+
+/**
+ * Left column tile of the `01 · INICIO` asymmetric Bento grid: 3D Alpine Rowing viewfinder + `ZARPAR ↗`.
+ */
+@Composable
+fun MeridianRemoBentoTile(
+    courseTitle: String,
+    distanceLabel: String,
+    hasFtmsMachine: Boolean,
+    onLaunchRowing: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val ext = FitBudThemeTokens.extended
-    Surface(
-        modifier = modifier.height(104.dp),
-        shape = RoundedCornerShape(14.dp),
-        color = ext.surfaceGlass,
-        border = BorderStroke(1.dp, ext.borderSubtle),
+    MeridianFieldModule(
+        modifier = modifier.fillMaxHeight(),
+        config =
+            MeridianModuleConfig(
+                headerLeft = "REMO 3D",
+                headerRight = if (hasFtmsMachine) "● CONECTADO" else "● LIBRE",
+                headerRightColor = ext.glacierFjord,
+                bodyPadding = PaddingValues(10.dp),
+            ),
     ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(26.dp)
-                        .drawBehind {
-                            drawCircle(
-                                brush = Brush.radialGradient(listOf(accent.copy(alpha = 0.42f), Color.Transparent)),
-                                radius = size.maxDimension * 0.85f,
-                            )
-                        },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(imageVector = icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+        Column(modifier = Modifier.fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
+            MeridianViewfinderBox(modifier = Modifier.fillMaxWidth().height(128.dp)) {
+                MeridianAlpineSceneGraphic(modifier = Modifier.fillMaxSize())
+                Box(
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(6.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(Color(0xE011241E))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = distanceLabel,
+                        fontFamily = MonoFontFamily,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = ext.electricLichen,
+                    )
+                }
             }
+            RemoBentoFooter(
+                courseTitle = courseTitle,
+                hasFtmsMachine = hasFtmsMachine,
+                onLaunchRowing = onLaunchRowing,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RemoBentoFooter(
+    courseTitle: String,
+    hasFtmsMachine: Boolean,
+    onLaunchRowing: () -> Unit,
+) {
+    val ext = FitBudThemeTokens.extended
+    Column(modifier = Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = courseTitle,
+            fontFamily = DisplayFontFamily,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = ext.inkPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = if (hasFtmsMachine) "MÁQUINA LISTA" else "4 ESCENARIOS 3D",
+            fontFamily = MonoFontFamily,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold,
+            color = ext.inkSecondary,
+            maxLines = 1,
+        )
+        MeridianKeycapButton("ZARPAR ↗", onLaunchRowing, Modifier.fillMaxWidth(), MeridianKeycapStyle.FJORD)
+    }
+}
+
+/**
+ * Vector painterly low-poly Alpine Lake illustration (shaded clouds, misty distant peaks,
+ * 3 forest layers, wooden KM arch, and mirror water) matching the approved Meridian mockups.
+ */
+@Composable
+fun MeridianAlpineSceneGraphic(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val horizonY = h * 0.58f
+        drawRect(
+            brush = Brush.verticalGradient(listOf(Color(0xFFDCE5DF), Color(0xFFF3ECDA)), 0f, horizonY),
+            size = Size(w, horizonY),
+        )
+        drawFacetedCloudsAndPeaks(w, h, horizonY)
+        drawRect(
+            brush = Brush.verticalGradient(listOf(Color(0xFF7CB7B8), Color(0xFF287C80)), horizonY, h),
+            topLeft = Offset(0f, horizonY),
+            size = Size(w, h - horizonY),
+        )
+        drawLayeredConiferBanksAndArch(w, h, horizonY)
+    }
+}
+
+private fun DrawScope.drawFacetedCloudsAndPeaks(
+    w: Float,
+    h: Float,
+    horizonY: Float,
+) {
+    val cloudLit =
+        Path().apply {
+            moveTo(w * 0.14f, h * 0.18f)
+            lineTo(w * 0.28f, h * 0.08f)
+            lineTo(w * 0.42f, h * 0.16f)
+            close()
+        }
+    val cloudShade =
+        Path().apply {
+            moveTo(w * 0.14f, h * 0.18f)
+            lineTo(w * 0.42f, h * 0.16f)
+            lineTo(w * 0.36f, h * 0.22f)
+            close()
+        }
+    drawPath(cloudLit, Color(0xFFFCF7EA))
+    drawPath(cloudShade, Color(0xFFD3D6CE))
+    val farPeak =
+        Path().apply {
+            moveTo(w * 0.18f, horizonY)
+            lineTo(w * 0.38f, h * 0.22f)
+            lineTo(w * 0.55f, h * 0.45f)
+            lineTo(w * 0.76f, h * 0.17f)
+            lineTo(w * 0.96f, horizonY)
+            close()
+        }
+    drawPath(farPeak, Color(0xFFC2CEC9))
+    val leftRidge =
+        Path().apply {
+            moveTo(0f, horizonY)
+            lineTo(0f, h * 0.14f)
+            lineTo(w * 0.34f, horizonY)
+            close()
+        }
+    val rightRidge =
+        Path().apply {
+            moveTo(w, horizonY)
+            lineTo(w, h * 0.16f)
+            lineTo(w * 0.66f, horizonY)
+            close()
+        }
+    drawPath(leftRidge, Color(0xFFA7B7B0))
+    drawPath(rightRidge, Color(0xFF9FB0A9))
+}
+
+private fun DrawScope.drawLayeredConiferBanksAndArch(
+    w: Float,
+    h: Float,
+    horizonY: Float,
+) {
+    val treeXs = floatArrayOf(0.09f, 0.20f, 0.30f, 0.70f, 0.80f, 0.91f)
+    val treeScales = floatArrayOf(1.0f, 0.78f, 0.52f, 0.52f, 0.78f, 1.0f)
+    for (i in treeXs.indices) {
+        val cx = w * treeXs[i]
+        val sc = treeScales[i]
+        val base = horizonY + (1f - sc) * 2f + sc * h * 0.08f
+        val th = h * 0.34f * sc
+        val tw = w * 0.085f * sc
+        val col = if (sc < 0.6f) Color(0xFF6B8E6E) else Color(0xFF3E6E3B)
+        val tri =
+            Path().apply {
+                moveTo(cx, base - th)
+                lineTo(cx - tw, base)
+                lineTo(cx + tw, base)
+                close()
+            }
+        drawPath(tri, col)
+    }
+    val postCol = Color(0xFF6E4B32)
+    val archTop = horizonY - h * 0.16f
+    val archBot = horizonY + h * 0.08f
+    drawRect(postCol, Offset(w * 0.39f, archTop), Size(w * 0.022f, archBot - archTop))
+    drawRect(postCol, Offset(w * 0.59f, archTop), Size(w * 0.022f, archBot - archTop))
+    drawRect(postCol, Offset(w * 0.37f, archTop), Size(w * 0.26f, h * 0.032f))
+    drawRect(Color(0xFF9C724C), Offset(w * 0.44f, archTop + h * 0.045f), Size(w * 0.12f, h * 0.06f))
+    for (r in 1..4) {
+        val ry = horizonY + (h - horizonY) * (r * 0.20f)
+        drawLine(Color.White.copy(alpha = 0.24f), Offset(w * 0.32f, ry), Offset(w * 0.68f, ry), 1.2.dp.toPx())
+    }
+}
+
+/**
+ * Modal launched by the Signal Persimmon `+` keycap on `MeridianFieldDock`.
+ */
+@Composable
+fun MeridianQuickLaunchDialog(callbacks: QuickLaunchCallbacks) {
+    val ext = FitBudThemeTokens.extended
+    AlertDialog(
+        onDismissRequest = callbacks.onDismiss,
+        shape = RoundedCornerShape(18.dp),
+        containerColor = ext.surfaceParchment,
+        title = {
             Column {
-                Text(label, style = MaterialTheme.typography.bodySmall, color = ext.inkSecondary, maxLines = 1)
                 Text(
-                    text = value,
-                    style = MaterialTheme.typography.titleMedium.tabular(),
-                    fontSize = 16.sp,
+                    text = "INICIAR ENTRENAMIENTO",
+                    fontFamily = MonoFontFamily,
+                    fontSize = 9.5.sp,
                     fontWeight = FontWeight.Bold,
+                    color = ext.inkSecondary,
+                )
+                Text(
+                    text = "NUEVA SESIÓN",
+                    fontFamily = DisplayFontFamily,
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.ExtraBold,
                     color = ext.inkPrimary,
-                    maxLines = 1,
                 )
             }
-        }
+        },
+        text = { QuickLaunchActionsColumn(callbacks) },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = callbacks.onDismiss) {
+                Text("CERRAR", fontFamily = MonoFontFamily, fontWeight = FontWeight.Bold, color = ext.inkSecondary)
+            }
+        },
+    )
+}
+
+@Composable
+private fun QuickLaunchActionsColumn(callbacks: QuickLaunchCallbacks) {
+    val full = Modifier.fillMaxWidth()
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        MeridianKeycapButton("FUERZA LIBRE →", callbacks.onStartStrength, full, MeridianKeycapStyle.PERSIMMON)
+        MeridianKeycapButton("REMO 3D LIBRE ↗", callbacks.onStartRowing, full, MeridianKeycapStyle.FJORD)
+        MeridianKeycapButton("INTERVALOS HIIT / TABATA →", callbacks.onStartHiit, full, MeridianKeycapStyle.PINE)
+        MeridianKeycapButton(
+            label = "SESIÓN HÍBRIDA (REMO + FUERZA)",
+            onClick = callbacks.onStartHybrid,
+            modifier = full,
+            style = MeridianKeycapStyle.LICHEN,
+        )
+        MeridianKeycapButton("+ CREAR NUEVO PLAN", callbacks.onCreatePlan, full, MeridianKeycapStyle.PARCHMENT)
     }
 }

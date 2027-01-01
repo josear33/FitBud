@@ -74,3 +74,24 @@ data class HevyImportSummary(
 data class HevyParsedMeasurements(
     val entries: List<BodyMeasurementEntry>,
 )
+
+data class ExternalImportProgress(
+    val sourceLabel: String = "Hevy",
+    val stageLabel: String = "Preparando importación...",
+    val processedItems: Int = 0,
+    val totalItems: Int = 0,
+    val fraction: Float? = null,
+)
+
+fun computeImportStageFraction(
+    processed: Int,
+    total: Int,
+    startFraction: Float,
+    endFraction: Float,
+): Float {
+    val start = startFraction.coerceIn(0f, 1f)
+    val end = endFraction.coerceIn(start, 1f)
+    if (total <= 0) return end
+    val ratio = (processed.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+    return start + (end - start) * ratio
+}

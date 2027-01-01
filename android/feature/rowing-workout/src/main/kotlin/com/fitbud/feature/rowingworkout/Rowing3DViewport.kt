@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import com.fitbud.feature.rowingworkout.engine3d.DeterministicSnapshotConfig
 import com.fitbud.feature.rowingworkout.engine3d.FilamentWorldController
 import com.fitbud.feature.rowingworkout.engine3d.FilamentWorldDeps
 import com.fitbud.feature.rowingworkout.engine3d.WorkoutSkyPhase
@@ -35,6 +36,7 @@ import io.github.sceneview.rememberView
  * Full-screen hybrid PBR 3D rowing viewport powered by Google Filament + SceneView.
  * Preserves its public signature so higher-level navigation and domain wiring remain untouched.
  */
+@Suppress("LongParameterList")
 @Composable
 fun Rowing3DViewport(
     biome: Rowing3DBiome,
@@ -43,6 +45,7 @@ fun Rowing3DViewport(
     modifier: Modifier = Modifier,
     skyPhase: WorkoutSkyPhase = WorkoutSkyPhase.MAIN_WORK,
     ghostDeltaMeters: Float? = null,
+    deterministicSnapshot: DeterministicSnapshotConfig? = null,
 ) {
     val context = LocalContext.current
     val engine = rememberEngine()
@@ -55,7 +58,7 @@ fun Rowing3DViewport(
     val cameraNode = rememberCameraNode(engine)
 
     val deps =
-        remember(context, engine, scene, view, renderer, cameraNode, materialLoader, environmentLoader, modelLoader) {
+        remember(context, engine, scene, view, renderer, cameraNode, materialLoader, environmentLoader) {
             FilamentWorldDeps(
                 context = context,
                 engine = engine,
@@ -65,10 +68,9 @@ fun Rowing3DViewport(
                 cameraNode = cameraNode,
                 materialLoader = materialLoader,
                 environmentLoader = environmentLoader,
-                modelLoader = modelLoader,
             )
         }
-    val controller = remember(deps) { FilamentWorldController(deps) }
+    val controller = remember(deps, deterministicSnapshot) { FilamentWorldController(deps, deterministicSnapshot) }
 
     DisposableEffect(controller) {
         onDispose { controller.destroy() }
@@ -79,6 +81,7 @@ fun Rowing3DViewport(
 
     RowingSceneSurface(
         deps = deps,
+        modelLoader = modelLoader,
         controller = controller,
         biome = biome,
         speedFactor = speedFactor,
@@ -92,6 +95,7 @@ fun Rowing3DViewport(
 @Composable
 private fun RowingSceneSurface(
     deps: FilamentWorldDeps,
+    modelLoader: io.github.sceneview.loaders.ModelLoader,
     controller: FilamentWorldController,
     biome: Rowing3DBiome,
     speedFactor: Float,
@@ -126,7 +130,7 @@ private fun RowingSceneSurface(
         Scene(
             modifier = Modifier.fillMaxSize(),
             engine = deps.engine,
-            modelLoader = deps.modelLoader,
+            modelLoader = modelLoader,
             materialLoader = deps.materialLoader,
             environmentLoader = deps.environmentLoader,
             view = deps.view,

@@ -13,8 +13,9 @@ import com.google.android.filament.Scene
 import io.github.sceneview.loaders.MaterialLoader
 
 /**
- * Manages the `820 m` distant biome horizon silhouette ring and `1200 m` active `sky_clouds.filamat`
- * volumetric sky dome centered around the camera with zero per-frame heap allocations.
+ * Manages the multi-layered distant horizon (`780 m` mountain range + `350 m` interlocking valley
+ * spurs & misty distant treeline curtain) and the `1200 m` atmospheric sky dome with layered
+ * sunlit cumulus & high cirrus clouds (`UI-0005 v5.1.0` / `CHG-0034`) — zero floating cloud blobs.
  */
 class HorizonAndSkyController(
     private val context: Context,
@@ -25,6 +26,10 @@ class HorizonAndSkyController(
     private var horizonEntity: Int = 0
     private var horizonBuffers: GpuMeshBuffers? = null
     private var horizonMaterial: MaterialInstance? = null
+
+    private var midValleyEntity: Int = 0
+    private var midValleyBuffers: GpuMeshBuffers? = null
+    private var midValleyMaterial: MaterialInstance? = null
 
     private var skyEntity: Int = 0
     private var skyBuffers: GpuMeshBuffers? = null
@@ -37,26 +42,15 @@ class HorizonAndSkyController(
         biome: Rowing3DBiome,
         physics: BoatPhysicsController,
     ) {
-        rebuildHorizon(biome, physics)
+        rebuildHorizonLayers(biome, physics)
         rebuildSkyDome(biome, physics)
     }
 
     fun update(physics: BoatPhysicsController) {
         val tm = engine.transformManager
-        if (horizonEntity != 0) {
-            val inst = tm.getInstance(horizonEntity)
-            if (inst != 0) {
-                fillTranslation(matrixScratch, physics.camX, -2f, physics.camZ)
-                tm.setTransform(inst, matrixScratch)
-            }
-        }
-        if (skyEntity != 0) {
-            val inst = tm.getInstance(skyEntity)
-            if (inst != 0) {
-                fillTranslation(matrixScratch, physics.camX, 0f, physics.camZ)
-                tm.setTransform(inst, matrixScratch)
-            }
-        }
+        setEntityTranslation(tm, horizonEntity, physics.camX, -2f, physics.camZ)
+        setEntityTranslation(tm, midValleyEntity, physics.camX, -1f, physics.camZ)
+        setEntityTranslation(tm, skyEntity, physics.camX, 0f, physics.camZ)
         skyMaterial?.let { mat ->
             if (mat.material.hasParameter("time")) {
                 mat.setParameter("time", physics.elapsedSec)
@@ -71,35 +65,30 @@ class HorizonAndSkyController(
     }
 
     fun destroy() {
-        clearHorizon()
+        clearHorizonLayers()
         clearSkyDome()
         skyCompiledMat?.let { materialLoader.destroyMaterial(it) }
         skyCompiledMat = null
     }
 
-    private fun rebuildHorizon(
+    private fun rebuildHorizonLayers(
         biome: Rowing3DBiome,
         physics: BoatPhysicsController,
     ) {
-        clearHorizon()
-        val mesh = ProceduralPlaceholderMeshes.buildHorizonSilhouetteMesh(biome, 820f)
-        val buf = ProceduralTerrainMeshBuilder.uploadMesh(engine, mesh, Vec3(0f, 40f, 0f), Vec3(840f, 180f, 840f))
-        val mat = ProceduralTerrainMeshBuilder.createPbrVertexColorInstance(materialLoader, true, 0f, 0.95f)
-        horizonBuffers = buf
-        horizonMaterial = mat
-        val entity = EntityManager.get().create()
-        fillTranslation(matrixScratch, physics.camX, -2f, physics.camZ)
-        engine.transformManager.create(entity, 0, matrixScratch)
-        RenderableManager
-            .Builder(1)
-            .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, buf.vertexBuffer, buf.indexBuffer)
-            .material(0, mat)
-            .culling(false)
-            .castShadows(false)
-            .receiveShadows(false)
-            .build(engine, entity)
-        scene.addEntity(entity)
-        horizonEntity = entity
+        clearHorizonLayers()
+        val farMesh = ProceduralPlaceholderMeshes.buildHorizonSilhouetteMesh(biome, 780f)
+        val farBuf = ProceduralTerrainMeshBuilder.uploadMesh(engine, farMesh, Vec3(0f, 60f, 0f), Vec3(820f, 240f, 820f))
+        val farMat = ProceduralTerrainMeshBuilder.createPbrVertexColorInstance(materialLoader, true, 0f, 0.96f)
+        horizonBuffers = farBuf
+        horizonMaterial = farMat
+        horizonEntity = createCenteredEntity(farBuf, farMat, Vec3(physics.camX, -2f, physics.camZ), true)
+
+        val midMesh = ProceduralPlaceholderMeshes.buildMidValleyAndDistantTreelineMesh(biome)
+        val midBuf = ProceduralTerrainMeshBuilder.uploadMesh(engine, midMesh, Vec3(0f, 35f, 0f), Vec3(460f, 160f, 460f))
+        val midMat = ProceduralTerrainMeshBuilder.createPbrVertexColorInstance(materialLoader, true, 0f, 0.95f)
+        midValleyBuffers = midBuf
+        midValleyMaterial = midMat
+        midValleyEntity = createCenteredEntity(midBuf, midMat, Vec3(physics.camX, -1f, physics.camZ), true)
     }
 
     private fun rebuildSkyDome(
@@ -129,7 +118,13 @@ class HorizonAndSkyController(
         skyMaterial = matInst
 
         val domeMesh = ProceduralPlaceholderMeshes.buildSkyDomeMesh(1200f)
-        val buf = ProceduralTerrainMeshBuilder.uploadMesh(engine, domeMesh, Vec3(0f, 0f, 0f), Vec3(1220f, 1220f, 1220f))
+        val buf =
+            ProceduralTerrainMeshBuilder.uploadMesh(
+                engine,
+                domeMesh,
+                Vec3(0f, 0f, 0f),
+                Vec3(1220f, 1220f, 1220f),
+            )
         skyBuffers = buf
         val entity = EntityManager.get().create()
         fillTranslation(matrixScratch, physics.camX, 0f, physics.camZ)
@@ -138,6 +133,7 @@ class HorizonAndSkyController(
             .Builder(1)
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, buf.vertexBuffer, buf.indexBuffer)
             .material(0, matInst)
+            .boundingBox(buf.bounds)
             .priority(6)
             .fog(false)
             .culling(false)
@@ -148,30 +144,73 @@ class HorizonAndSkyController(
         skyEntity = entity
     }
 
-    private fun clearHorizon() {
-        if (horizonEntity != 0) {
-            scene.removeEntity(horizonEntity)
-            engine.destroyEntity(horizonEntity)
-            EntityManager.get().destroy(horizonEntity)
-            horizonEntity = 0
+    private fun createCenteredEntity(
+        buf: GpuMeshBuffers,
+        mat: MaterialInstance,
+        origin: Vec3,
+        applyFog: Boolean,
+    ): Int {
+        val entity = EntityManager.get().create()
+        fillTranslation(matrixScratch, origin.x, origin.y, origin.z)
+        engine.transformManager.create(entity, 0, matrixScratch)
+        RenderableManager
+            .Builder(1)
+            .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, buf.vertexBuffer, buf.indexBuffer)
+            .material(0, mat)
+            .fog(applyFog)
+            .culling(false)
+            .castShadows(false)
+            .receiveShadows(false)
+            .build(engine, entity)
+        scene.addEntity(entity)
+        return entity
+    }
+
+    private fun setEntityTranslation(
+        tm: com.google.android.filament.TransformManager,
+        entity: Int,
+        tx: Float,
+        ty: Float,
+        tz: Float,
+    ) {
+        if (entity == 0) return
+        val inst = tm.getInstance(entity)
+        if (inst != 0) {
+            fillTranslation(matrixScratch, tx, ty, tz)
+            tm.setTransform(inst, matrixScratch)
         }
-        horizonBuffers?.destroy(engine)
+    }
+
+    private fun clearHorizonLayers() {
+        destroySingleLayer(horizonEntity, horizonBuffers, horizonMaterial)
+        horizonEntity = 0
         horizonBuffers = null
-        horizonMaterial?.let { materialLoader.destroyMaterialInstance(it) }
         horizonMaterial = null
+        destroySingleLayer(midValleyEntity, midValleyBuffers, midValleyMaterial)
+        midValleyEntity = 0
+        midValleyBuffers = null
+        midValleyMaterial = null
     }
 
     private fun clearSkyDome() {
-        if (skyEntity != 0) {
-            scene.removeEntity(skyEntity)
-            engine.destroyEntity(skyEntity)
-            EntityManager.get().destroy(skyEntity)
-            skyEntity = 0
-        }
-        skyBuffers?.destroy(engine)
+        destroySingleLayer(skyEntity, skyBuffers, skyMaterial)
+        skyEntity = 0
         skyBuffers = null
-        skyMaterial?.let { materialLoader.destroyMaterialInstance(it) }
         skyMaterial = null
+    }
+
+    private fun destroySingleLayer(
+        entity: Int,
+        buffers: GpuMeshBuffers?,
+        material: MaterialInstance?,
+    ) {
+        if (entity != 0) {
+            scene.removeEntity(entity)
+            engine.destroyEntity(entity)
+            EntityManager.get().destroy(entity)
+        }
+        buffers?.destroy(engine)
+        material?.let { materialLoader.destroyMaterialInstance(it) }
     }
 
     private fun setRgb(

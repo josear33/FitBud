@@ -72,16 +72,3 @@ fun formatSetsEs(sets: Double): String {
         String.format(Locale("es", "ES"), "%.1f", sets)
     }
 }
-
-private const val SECONDS_PER_HOUR = 3600L
-private const val SECONDS_PER_MINUTE = 60L
-
-fun formatHumanDuration(totalSeconds: Long): String {
-    val safeSeconds = totalSeconds.coerceAtLeast(0L)
-    if (safeSeconds < SECONDS_PER_HOUR) {
-        return formatDurationSeconds(safeSeconds)
-    }
-    val hours = safeSeconds / SECONDS_PER_HOUR
-    val minutes = (safeSeconds % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE
-    return "${hours}h ${"%02d".format(minutes)}m"
-}

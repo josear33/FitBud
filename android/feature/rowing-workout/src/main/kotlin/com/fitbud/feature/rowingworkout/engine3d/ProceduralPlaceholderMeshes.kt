@@ -8,44 +8,38 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 enum class PropArchetype(
-    val glbAssetName: String,
     val baseMetallic: Float = 0f,
-    val baseRoughness: Float = 0.85f,
-    val emissiveHex: Int = 0,
+    val baseRoughness: Float = 0.88f,
 ) {
-    PINE_SPRUCE("pine_spruce.glb"),
-    PINE_SCOTS("pine_scots.glb"),
-    OAK_BROADLEAF("oak_broadleaf.glb"),
-    SILVER_BIRCH("silver_birch.glb"),
-    WEEPING_WILLOW("weeping_willow.glb"),
-    SHRUB_JUNIPER("shrub_juniper.glb"),
-    CANYON_SCRUB("canyon_scrub.glb", baseRoughness = 0.88f),
-    REEDS_CATTAIL("reeds_cattail.glb", baseRoughness = 0.82f),
-    MEADOW_GRASS_TUFT("meadow_grass_tuft.glb", baseRoughness = 0.82f),
-    DRY_GRASS_TUFT("dry_grass_tuft.glb", baseRoughness = 0.86f),
-    RIVER_FERN("river_fern.glb", baseRoughness = 0.82f),
-    WATER_LILIES("water_lilies.glb", baseRoughness = 0.72f),
-    MOSSY_DRIFTWOOD("mossy_driftwood.glb", baseRoughness = 0.88f),
-    BOULDER_SMOOTH("boulder_smooth.glb", baseRoughness = 0.84f),
-    BOULDER_CRAG("boulder_crag.glb", baseRoughness = 0.86f),
-    WOODEN_DOCK("wooden_dock.glb", baseRoughness = 0.84f),
-    ALPINE_CABIN("alpine_cabin.glb", baseRoughness = 0.84f),
-    CAMP_TENT("camp_tent.glb", baseRoughness = 0.85f),
-    SAILBOAT("sailboat.glb", baseRoughness = 0.78f),
-    ROWBOAT_MOORED("rowboat_moored.glb", baseRoughness = 0.82f),
-    CANYON_CACTUS("canyon_cactus.glb", baseRoughness = 0.86f),
-    URBAN_BUILDING("urban_building_a.glb", baseMetallic = 0.12f, baseRoughness = 0.68f),
-    URBAN_BUILDING_ALT("urban_building_b.glb", baseMetallic = 0.12f, baseRoughness = 0.68f),
-    URBAN_TOWER_TALL("urban_tower_tall.glb", baseMetallic = 0.16f, baseRoughness = 0.62f),
-    URBAN_TOWER_ALT("urban_tower_alt.glb", baseMetallic = 0.16f, baseRoughness = 0.62f),
-    PROMENADE_RAILING("promenade_railing.glb", baseMetallic = 0.25f, baseRoughness = 0.68f),
-    PROMENADE_LAMP("promenade_lamp.glb", baseMetallic = 0.30f, baseRoughness = 0.58f),
-    REGATTA_BUOY_VOLT("regatta_buoy_volt.glb", baseMetallic = 0.10f, baseRoughness = 0.55f),
-    REGATTA_BUOY_CYAN("regatta_buoy_cyan.glb", baseMetallic = 0.10f, baseRoughness = 0.55f),
-    BRIDGE_ALPINE("bridge_alpine.glb", baseMetallic = 0.0f, baseRoughness = 0.86f),
-    BRIDGE_CANYON("bridge_canyon.glb", baseMetallic = 0.0f, baseRoughness = 0.86f),
-    BRIDGE_URBAN("bridge_urban.glb", baseMetallic = 0.18f, baseRoughness = 0.68f),
-    WOODEN_ARCH_BUNTING("wooden_arch_bunting.glb", baseMetallic = 0.0f, baseRoughness = 0.86f),
+    PINE_SPRUCE,
+    PINE_SCOTS,
+    FJORD_SPRUCE,
+    OAK_BROADLEAF,
+    SILVER_BIRCH,
+    SHRUB_JUNIPER,
+    CANYON_SCRUB(baseRoughness = 0.90f),
+    CANYON_CACTUS(baseRoughness = 0.88f),
+    REEDS_CATTAIL(baseRoughness = 0.85f),
+    MEADOW_GRASS_TUFT(baseRoughness = 0.85f),
+    DRY_GRASS_TUFT(baseRoughness = 0.88f),
+    RIVER_PEBBLE_CLUSTER(baseRoughness = 0.84f),
+    BOULDER_SMOOTH(baseRoughness = 0.84f),
+    BOULDER_FJORD_SLAB(baseRoughness = 0.82f),
+    BOULDER_CRAG(baseRoughness = 0.87f),
+    WOODEN_DOCK(baseRoughness = 0.85f),
+    ALPINE_CABIN(baseRoughness = 0.85f),
+    FJORD_RORBU_CABIN(baseRoughness = 0.85f),
+    ROWBOAT_MOORED(baseRoughness = 0.82f),
+    URBAN_BUILDING(baseMetallic = 0.04f, baseRoughness = 0.78f),
+    URBAN_BUILDING_ALT(baseMetallic = 0.04f, baseRoughness = 0.78f),
+    URBAN_TOWER_TALL(baseMetallic = 0.08f, baseRoughness = 0.72f),
+    PROMENADE_RAILING(baseMetallic = 0.18f, baseRoughness = 0.72f),
+    PROMENADE_LAMP(baseMetallic = 0.22f, baseRoughness = 0.65f),
+    BRIDGE_ALPINE(baseRoughness = 0.86f),
+    BRIDGE_FJORD(baseRoughness = 0.86f),
+    BRIDGE_CANYON(baseRoughness = 0.86f),
+    BRIDGE_URBAN(baseMetallic = 0.10f, baseRoughness = 0.74f),
+    CHANNEL_MARKER(baseRoughness = 0.72f),
 }
 
 class IndexedMeshData(
@@ -62,73 +56,112 @@ class IndexedMeshData(
 }
 
 /**
- * Generates 100% flat-shaded faceted low-poly geometry sculpted to match the exact visual style
- * of the FitBud reference video: chunky icosahedral broadleaf trees on Y-forked trunks, wide
- * hexagonal pyramid pines, angular grey shoreline boulders, jagged horizon mountains, and rustic
- * wooden milestone/bunting river arches.
+ * Generates 100% flat-shaded editorial low-poly geometry across all 4 biomes (`UI-0005 v5.0.0`):
+ * multi-tiered flared conifers without artificial zebra striping, planar-cut limestone/sandstone/basalt
+ * boulders, pebble shore clusters, proportional `KM` portals with shoreline 2-rail fences and hanging
+ * straps, 3D shaded low-poly cloud puffs, interlocking valley spurs, and misty distant treelines.
  */
 object ProceduralPlaceholderMeshes {
     private val archetypeBuilders: Map<PropArchetype, (FlatLowPolyMeshBuilder) -> Unit> =
         mapOf(
-            PropArchetype.PINE_SPRUCE to { b -> buildHeroPine(b, tiers = 5, scale = 1.0f) },
-            PropArchetype.PINE_SCOTS to { b -> buildHeroPine(b, tiers = 4, scale = 0.86f) },
-            PropArchetype.OAK_BROADLEAF to
-                {
-                        b ->
-                    buildHeroBroadleaf(b, Rgb(0.42f, 0.26f, 0.15f), Rgb(0.53f, 0.78f, 0.24f), Rgb(0.30f, 0.58f, 0.18f))
-                },
-            PropArchetype.SILVER_BIRCH to
-                {
-                        b ->
-                    buildHeroBroadleaf(b, Rgb(0.46f, 0.29f, 0.17f), Rgb(0.62f, 0.82f, 0.28f), Rgb(0.38f, 0.64f, 0.22f))
-                },
-            PropArchetype.WEEPING_WILLOW to
-                {
-                        b ->
-                    buildHeroBroadleaf(b, Rgb(0.38f, 0.24f, 0.14f), Rgb(0.45f, 0.72f, 0.24f), Rgb(0.24f, 0.48f, 0.18f))
-                },
-            PropArchetype.SHRUB_JUNIPER to {
-                    b ->
-                buildFlatShrub(b, Rgb(0.48f, 0.74f, 0.24f), Rgb(0.26f, 0.52f, 0.18f))
+            PropArchetype.PINE_SPRUCE to { b -> buildHeroPine(b, tiers = 6, scale = 0.90f, slender = true) },
+            PropArchetype.PINE_SCOTS to { b -> buildHeroPine(b, tiers = 5, scale = 0.78f, slender = true) },
+            PropArchetype.FJORD_SPRUCE to { b -> buildHeroPine(b, tiers = 6, scale = 0.88f, slender = true) },
+            PropArchetype.OAK_BROADLEAF to { b ->
+                buildParkBroadleaf(
+                    b,
+                    srgbRgb(0.40f, 0.27f, 0.18f),
+                    srgbRgb(0.46f, 0.62f, 0.30f),
+                    srgbRgb(0.24f, 0.40f, 0.18f),
+                )
             },
-            PropArchetype.CANYON_SCRUB to {
-                    b ->
-                buildFlatShrub(b, Rgb(0.56f, 0.58f, 0.26f), Rgb(0.36f, 0.34f, 0.16f))
+            PropArchetype.SILVER_BIRCH to { b ->
+                buildParkBroadleaf(
+                    b,
+                    srgbRgb(0.80f, 0.78f, 0.73f),
+                    srgbRgb(0.54f, 0.65f, 0.32f),
+                    srgbRgb(0.32f, 0.44f, 0.20f),
+                )
             },
-            PropArchetype.REEDS_CATTAIL to {
-                    b ->
-                b.addFlatGrassCluster(Vec3(0f, 0f, 0f), 8, 1.35f, Rgb(0.40f, 0.68f, 0.20f))
+            PropArchetype.SHRUB_JUNIPER to { b ->
+                buildFlatShrub(b, srgbRgb(0.42f, 0.56f, 0.28f), srgbRgb(0.22f, 0.34f, 0.16f))
             },
-            PropArchetype.MEADOW_GRASS_TUFT to
-                { b -> b.addFlatGrassCluster(Vec3(0f, 0f, 0f), 7, 1.05f, Rgb(0.46f, 0.74f, 0.22f)) },
-            PropArchetype.DRY_GRASS_TUFT to
-                { b -> b.addFlatGrassCluster(Vec3(0f, 0f, 0f), 6, 0.90f, Rgb(0.70f, 0.58f, 0.28f)) },
-            PropArchetype.RIVER_FERN to
-                { b -> b.addFlatGrassCluster(Vec3(0f, 0f, 0f), 9, 0.88f, Rgb(0.34f, 0.64f, 0.20f)) },
-            PropArchetype.WATER_LILIES to { b -> buildFlatWaterLilies(b) },
-            PropArchetype.MOSSY_DRIFTWOOD to { b -> buildFlatDriftwood(b) },
-            PropArchetype.BOULDER_SMOOTH to
-                { b -> buildFlatBoulderCluster(b, Rgb(0.70f, 0.74f, 0.78f), Rgb(0.42f, 0.46f, 0.50f), 1) },
-            PropArchetype.BOULDER_CRAG to
-                { b -> buildFlatBoulderCluster(b, Rgb(0.76f, 0.44f, 0.26f), Rgb(0.48f, 0.24f, 0.15f), 2) },
+            PropArchetype.CANYON_SCRUB to { b ->
+                buildFlatShrub(b, srgbRgb(0.50f, 0.50f, 0.26f), srgbRgb(0.30f, 0.30f, 0.16f))
+            },
+            PropArchetype.CANYON_CACTUS to { b -> buildFlatCactus(b) },
+            PropArchetype.REEDS_CATTAIL to { b ->
+                b.addFlatGrassCluster(Vec3(0f, 0f, 0f), 6, 1.05f, srgbRgb(0.36f, 0.52f, 0.24f))
+            },
+            PropArchetype.MEADOW_GRASS_TUFT to { b ->
+                b.addFlatGrassCluster(Vec3(0f, 0f, 0f), 5, 0.75f, srgbRgb(0.42f, 0.55f, 0.26f))
+            },
+            PropArchetype.DRY_GRASS_TUFT to { b ->
+                b.addFlatGrassCluster(Vec3(0f, 0f, 0f), 5, 0.70f, srgbRgb(0.66f, 0.52f, 0.30f))
+            },
+            PropArchetype.RIVER_PEBBLE_CLUSTER to { b -> buildShorePebbleCluster(b) },
+            PropArchetype.BOULDER_SMOOTH to { b ->
+                val recipe = RowingSceneRecipe.currentAlpine()
+                buildFlatBoulderCluster(
+                    b,
+                    hexToLinearRgb(recipe.boulderTopHex),
+                    hexToLinearRgb(recipe.boulderSideHex),
+                    1,
+                )
+            },
+            PropArchetype.BOULDER_FJORD_SLAB to { b ->
+                buildFlatBoulderCluster(b, srgbRgb(0.50f, 0.54f, 0.60f), srgbRgb(0.30f, 0.34f, 0.41f), 3)
+            },
+            PropArchetype.BOULDER_CRAG to { b ->
+                buildFlatBoulderCluster(b, srgbRgb(0.76f, 0.43f, 0.28f), srgbRgb(0.50f, 0.26f, 0.18f), 2)
+            },
             PropArchetype.WOODEN_DOCK to { b -> buildFlatDock(b) },
             PropArchetype.ALPINE_CABIN to { b -> buildAlpineCabin(b) },
-            PropArchetype.CAMP_TENT to { b -> buildCampTent(b) },
-            PropArchetype.SAILBOAT to { b -> buildFlatSailboat(b) },
+            PropArchetype.FJORD_RORBU_CABIN to { b -> buildFjordRorbuCabin(b) },
             PropArchetype.ROWBOAT_MOORED to { b -> buildFlatRowboat(b) },
-            PropArchetype.CANYON_CACTUS to { b -> buildFlatCactus(b) },
-            PropArchetype.URBAN_BUILDING to { b -> buildFlatBuilding(b, tall = false, warmAccent = true) },
-            PropArchetype.URBAN_BUILDING_ALT to { b -> buildFlatBuilding(b, tall = false, warmAccent = false) },
-            PropArchetype.URBAN_TOWER_TALL to { b -> buildFlatBuilding(b, tall = true, warmAccent = true) },
-            PropArchetype.URBAN_TOWER_ALT to { b -> buildFlatBuilding(b, tall = true, warmAccent = false) },
+            PropArchetype.URBAN_BUILDING to { b -> buildStylizedWaterfrontHouse(b, warmPlaster = true) },
+            PropArchetype.URBAN_BUILDING_ALT to { b -> buildStylizedWaterfrontHouse(b, warmPlaster = false) },
+            PropArchetype.URBAN_TOWER_TALL to { b -> buildStylizedUrbanTower(b) },
             PropArchetype.PROMENADE_RAILING to { b -> buildFlatRailing(b) },
             PropArchetype.PROMENADE_LAMP to { b -> buildFlatLamp(b) },
-            PropArchetype.REGATTA_BUOY_VOLT to { b -> buildFlatBuoy(b, Rgb(0.831f, 1.0f, 0.0f)) },
-            PropArchetype.REGATTA_BUOY_CYAN to { b -> buildFlatBuoy(b, Rgb(0.0f, 0.898f, 1.0f)) },
-            PropArchetype.BRIDGE_ALPINE to { b -> buildWoodenArchFrame(b, bunting = false, urban = false) },
-            PropArchetype.BRIDGE_CANYON to { b -> buildWoodenArchFrame(b, bunting = false, urban = false) },
-            PropArchetype.BRIDGE_URBAN to { b -> buildWoodenArchFrame(b, bunting = false, urban = true) },
-            PropArchetype.WOODEN_ARCH_BUNTING to { b -> buildWoodenArchFrame(b, bunting = true, urban = false) },
+            PropArchetype.BRIDGE_ALPINE to { b ->
+                val recipe = RowingSceneRecipe.currentAlpine()
+                buildMilestonePortal(
+                    b = b,
+                    beamRgb = hexToLinearRgb(recipe.portalWoodHex),
+                    accentRgb = hexToLinearRgb(recipe.portalAccentHex),
+                    stonePiers = false,
+                    includeSideFences = false,
+                )
+            },
+            PropArchetype.BRIDGE_FJORD to { b ->
+                buildMilestonePortal(
+                    b = b,
+                    beamRgb = srgbRgb(0.52f, 0.20f, 0.17f),
+                    accentRgb = srgbRgb(0.34f, 0.20f, 0.14f),
+                    stonePiers = false,
+                    includeSideFences = true,
+                )
+            },
+            PropArchetype.BRIDGE_CANYON to { b ->
+                buildMilestonePortal(
+                    b = b,
+                    beamRgb = srgbRgb(0.46f, 0.30f, 0.19f),
+                    accentRgb = srgbRgb(0.60f, 0.32f, 0.20f),
+                    stonePiers = true,
+                    includeSideFences = false,
+                )
+            },
+            PropArchetype.BRIDGE_URBAN to { b ->
+                buildMilestonePortal(
+                    b = b,
+                    beamRgb = srgbRgb(0.24f, 0.33f, 0.37f),
+                    accentRgb = srgbRgb(0.72f, 0.70f, 0.66f),
+                    stonePiers = true,
+                    includeSideFences = false,
+                )
+            },
+            PropArchetype.CHANNEL_MARKER to { b -> buildChannelMarkerBuoy(b) },
         )
 
     fun buildArchetypeMesh(archetype: PropArchetype): IndexedMeshData {
@@ -137,8 +170,17 @@ object ProceduralPlaceholderMeshes {
         return b.build()
     }
 
+    fun buildGhostPacerMesh(): IndexedMeshData {
+        val b = FlatLowPolyMeshBuilder(32)
+        val hull = srgbRgb(0.18f, 0.64f, 0.68f)
+        val deck = srgbRgb(0.90f, 0.93f, 0.92f)
+        b.addFlatBox(Vec3(0f, 0.12f, 0f), Vec3(0.52f, 0.20f, 4.4f), hull)
+        b.addFlatPyramidCone(Vec3(0f, 0.22f, 0f), 0.32f, 0.24f, 4, deck, hull, 0.785f)
+        return b.build()
+    }
+
     fun buildSkyDomeMesh(radius: Float = 1200f): IndexedMeshData {
-        val b = FlatLowPolyMeshBuilder()
+        val b = FlatLowPolyMeshBuilder(640)
         val latSteps = 14
         val lonSteps = 22
         val white = Rgb(1f, 1f, 1f)
@@ -160,40 +202,113 @@ object ProceduralPlaceholderMeshes {
 
     fun buildHorizonSilhouetteMesh(
         biome: Rowing3DBiome,
-        radius: Float = 820f,
+        radius: Float = 780f,
     ): IndexedMeshData {
-        val b = FlatLowPolyMeshBuilder()
-        val peakCount = 36
-        val leftFaceRgb =
-            when (biome) {
-                Rowing3DBiome.ALPINE_LAKE -> Rgb(0.68f, 0.74f, 0.80f)
-                Rowing3DBiome.CANYON_RIVER -> Rgb(0.84f, 0.56f, 0.36f)
-                Rowing3DBiome.URBAN_WATERFRONT -> Rgb(0.32f, 0.36f, 0.48f)
-            }
-        val rightFaceRgb =
-            when (biome) {
-                Rowing3DBiome.ALPINE_LAKE -> Rgb(0.50f, 0.58f, 0.66f)
-                Rowing3DBiome.CANYON_RIVER -> Rgb(0.68f, 0.38f, 0.24f)
-                Rowing3DBiome.URBAN_WATERFRONT -> Rgb(0.22f, 0.26f, 0.38f)
-            }
+        val b = FlatLowPolyMeshBuilder(320)
+        val peakCount = 32
+        val (sunFaceRgb, shadeFaceRgb) = distantMassifColors(biome, farLayer = true)
+        val hasSnowCaps = biome == Rowing3DBiome.ALPINE_LAKE || biome == Rowing3DBiome.NORDIC_FJORD
+        val snowRgb = filamentBiomeConfig(biome).snowColor
         for (i in 0 until peakCount) {
             val aCenter = (i.toFloat() / peakCount) * 2f * PI.toFloat()
-            val halfSpan = (PI.toFloat() / peakCount) * 1.45f
-            val h = 76f + ((i * 29) % 5) * 26f + (i % 2) * 18f
-            val left = Vec3(cos(aCenter - halfSpan) * radius, -16f, sin(aCenter - halfSpan) * radius)
-            val right = Vec3(cos(aCenter + halfSpan) * radius, -16f, sin(aCenter + halfSpan) * radius)
-            val center = Vec3(cos(aCenter) * (radius - 26f), -16f, sin(aCenter) * (radius - 26f))
-            val apex = Vec3(cos(aCenter) * radius, h, sin(aCenter) * radius)
-            b.addFlatTriangle(left, center, apex, leftFaceRgb)
-            b.addFlatTriangle(center, right, apex, rightFaceRgb)
+            val halfSpan = (PI.toFloat() / peakCount) * 1.95f
+            val dirZ = sin(aCenter)
+            val dirX = cos(aCenter)
+            // V-shaped valley opening strictly along -Z so luminous sky stays clear behind KM 1.0
+            val valleyFactor =
+                if (dirZ < -0.15f) {
+                    smoothstep(0.08f, 0.56f, kotlin.math.abs(dirX)) * 0.78f + 0.22f
+                } else {
+                    0.88f
+                }
+            val hBase = if (biome == Rowing3DBiome.URBAN_WATERFRONT) 38f else 84f
+            val hVar = if (biome == Rowing3DBiome.URBAN_WATERFRONT) 12f else 22f
+            val h = (hBase + ((i * 29) % 4) * hVar + (i % 3) * 10f) * valleyFactor
+            val ridgeShift = ((i % 3) - 1) * (halfSpan * 0.22f)
+            val left = Vec3(cos(aCenter - halfSpan) * radius, -18f, sin(aCenter - halfSpan) * radius)
+            val right = Vec3(cos(aCenter + halfSpan) * radius, -18f, sin(aCenter + halfSpan) * radius)
+            val ridgeToe =
+                Vec3(
+                    cos(aCenter + ridgeShift) * (radius - 36f),
+                    -18f,
+                    sin(aCenter + ridgeShift) * (radius - 36f),
+                )
+            val apex = Vec3(cos(aCenter + ridgeShift * 0.5f) * radius, h, sin(aCenter + ridgeShift * 0.5f) * radius)
+            if (hasSnowCaps && h > 72f) {
+                val capL = lerpVec3(left, apex, 0.68f)
+                val capR = lerpVec3(right, apex, 0.68f)
+                val capM = lerpVec3(ridgeToe, apex, 0.64f)
+                b.addFlatTriangle(left, ridgeToe, capM, shadeFaceRgb)
+                b.addFlatTriangle(left, capM, capL, shadeFaceRgb)
+                b.addFlatTriangle(ridgeToe, right, capR, sunFaceRgb)
+                b.addFlatTriangle(ridgeToe, capR, capM, sunFaceRgb)
+                b.addFlatTriangle(capL, capM, apex, shadeFaceRgb.mixedWith(snowRgb, 0.58f))
+                b.addFlatTriangle(capM, capR, apex, snowRgb)
+            } else {
+                b.addFlatTriangle(left, ridgeToe, apex, shadeFaceRgb)
+                b.addFlatTriangle(ridgeToe, right, apex, sunFaceRgb)
+            }
+        }
+        return b.build()
+    }
+
+    /**
+     * Builds the mid-distant (`385 m`) interlocking valley spurs shaped into a V-notch behind the
+     * portal, plus the continuous misty distant treeline silhouette belt (`248 m`).
+     */
+    fun buildMidValleyAndDistantTreelineMesh(biome: Rowing3DBiome): IndexedMeshData {
+        val b = FlatLowPolyMeshBuilder(384)
+        val (sunSpur, shadeSpur) = distantMassifColors(biome, farLayer = false)
+        val spurCount = 24
+        val spurRadius = 385f
+        for (i in 0 until spurCount) {
+            val a = (i.toFloat() / spurCount) * 2f * PI.toFloat() + 0.13f
+            val span = (PI.toFloat() / spurCount) * 1.48f
+            val dirZ = sin(a)
+            val dirX = cos(a)
+            val valleyFactor =
+                if (dirZ < -0.10f) {
+                    smoothstep(0.08f, 0.60f, kotlin.math.abs(dirX)) * 0.85f + 0.15f
+                } else {
+                    0.85f
+                }
+            val h =
+                (
+                    if (biome == Rowing3DBiome.URBAN_WATERFRONT) {
+                        22f + (i % 4) * 8f
+                    } else {
+                        58f + ((i * 17) % 5) * 18f
+                    }
+                ) * valleyFactor
+            val left = Vec3(cos(a - span) * spurRadius, -12f, sin(a - span) * spurRadius)
+            val right = Vec3(cos(a + span) * spurRadius, -12f, sin(a + span) * spurRadius)
+            val mid = Vec3(cos(a) * (spurRadius - 24f), -12f, sin(a) * (spurRadius - 24f))
+            val apex = Vec3(cos(a) * spurRadius, h, sin(a) * spurRadius)
+            b.addFlatTriangle(left, mid, apex, shadeSpur)
+            b.addFlatTriangle(mid, right, apex, sunSpur)
+        }
+
+        val treeBeltCount = 72
+        val beltRadius = 248f
+        val (treeLit, treeShade) = distantTreelineColors(biome)
+        for (i in 0 until treeBeltCount) {
+            val a = (i.toFloat() / treeBeltCount) * 2f * PI.toFloat()
+            val span = (PI.toFloat() / treeBeltCount) * 1.35f
+            val h = 10.5f + ((i * 13) % 5) * 2.8f
+            val pL = Vec3(cos(a - span) * beltRadius, -1.5f, sin(a - span) * beltRadius)
+            val pR = Vec3(cos(a + span) * beltRadius, -1.5f, sin(a + span) * beltRadius)
+            val pM = Vec3(cos(a) * (beltRadius - 6f), -1.5f, sin(a) * (beltRadius - 6f))
+            val top = Vec3(cos(a) * beltRadius, h, sin(a) * beltRadius)
+            b.addFlatTriangle(pL, pM, top, treeShade)
+            b.addFlatTriangle(pM, pR, top, treeLit)
         }
         return b.build()
     }
 
     fun buildBirdFlockMesh(): IndexedMeshData {
-        val b = FlatLowPolyMeshBuilder()
-        val dark = Rgb(0.14f, 0.16f, 0.20f)
-        for (i in 0 until 7) {
+        val b = FlatLowPolyMeshBuilder(64)
+        val dark = srgbRgb(0.24f, 0.27f, 0.30f)
+        for (i in 0 until 5) {
             val rank = (i + 1) / 2
             val side =
                 if (i == 0) {
@@ -203,60 +318,87 @@ object ProceduralPlaceholderMeshes {
                 } else {
                     1f
                 }
-            val c = Vec3(side * rank * 3.4f, rank * 0.5f, -rank * 3.2f)
-            b.addFlatBox(c, Vec3(0.4f, 0.18f, 1.3f), dark)
-            b.addFlatBox(c + Vec3(-1.2f, 0.2f, 0f), Vec3(2.0f, 0.08f, 0.4f), dark, yawRad = 0.24f)
-            b.addFlatBox(c + Vec3(1.2f, 0.2f, 0f), Vec3(2.0f, 0.08f, 0.4f), dark, yawRad = -0.24f)
+            val c = Vec3(side * rank * 3.2f, rank * 0.45f, -rank * 3.0f)
+            b.addFlatBox(c, Vec3(0.36f, 0.14f, 1.1f), dark)
+            b.addFlatBox(c + Vec3(-1.1f, 0.16f, 0f), Vec3(1.8f, 0.07f, 0.36f), dark, yawRad = 0.22f)
+            b.addFlatBox(c + Vec3(1.1f, 0.16f, 0f), Vec3(1.8f, 0.07f, 0.36f), dark, yawRad = -0.22f)
         }
         return b.build()
     }
 
-    fun buildAirplaneMesh(): IndexedMeshData {
-        val b = FlatLowPolyMeshBuilder()
-        val body = Rgb(0.92f, 0.94f, 0.96f)
-        b.addFlatBox(Vec3(0f, 0f, 0f), Vec3(0.6f, 0.6f, 6.0f), body)
-        b.addFlatBox(Vec3(0f, 0f, -0.4f), Vec3(6.6f, 0.14f, 1.2f), body)
-        b.addFlatBox(Vec3(0f, 0.55f, 2.5f), Vec3(0.16f, 1.0f, 0.85f), body)
-        return b.build()
-    }
+    private fun distantMassifColors(
+        biome: Rowing3DBiome,
+        farLayer: Boolean,
+    ): Pair<Rgb, Rgb> =
+        when (biome) {
+            Rowing3DBiome.ALPINE_LAKE ->
+                if (farLayer) {
+                    srgbRgb(0.80f, 0.78f, 0.74f) to srgbRgb(0.61f, 0.66f, 0.72f)
+                } else {
+                    srgbRgb(0.73f, 0.69f, 0.64f) to srgbRgb(0.51f, 0.56f, 0.63f)
+                }
+            Rowing3DBiome.NORDIC_FJORD ->
+                if (farLayer) {
+                    srgbRgb(0.64f, 0.71f, 0.79f) to srgbRgb(0.45f, 0.53f, 0.63f)
+                } else {
+                    srgbRgb(0.51f, 0.58f, 0.66f) to srgbRgb(0.33f, 0.40f, 0.49f)
+                }
+            Rowing3DBiome.CANYON_RIVER ->
+                if (farLayer) {
+                    srgbRgb(0.88f, 0.64f, 0.48f) to srgbRgb(0.70f, 0.46f, 0.35f)
+                } else {
+                    srgbRgb(0.82f, 0.51f, 0.34f) to srgbRgb(0.60f, 0.33f, 0.24f)
+                }
+            Rowing3DBiome.URBAN_WATERFRONT ->
+                if (farLayer) {
+                    srgbRgb(0.76f, 0.69f, 0.66f) to srgbRgb(0.58f, 0.55f, 0.58f)
+                } else {
+                    srgbRgb(0.66f, 0.61f, 0.59f) to srgbRgb(0.48f, 0.48f, 0.52f)
+                }
+        }
 
-    private fun buildHeroBroadleaf(
-        b: FlatLowPolyMeshBuilder,
-        bark: Rgb,
-        lightLeaf: Rgb,
-        shadeLeaf: Rgb,
-    ) {
-        val midLeaf =
-            Rgb(
-                (lightLeaf.r + shadeLeaf.r) * 0.5f,
-                (lightLeaf.g + shadeLeaf.g) * 0.5f,
-                (lightLeaf.b + shadeLeaf.b) * 0.5f,
-            )
-        b.addFlatTaperedTrunk(Vec3(0f, 0f, 0f), 0.48f, 0.26f, 3.8f, 6, bark)
-        b.addFlatTaperedTrunk(Vec3(0f, 2.4f, 0f), 0.24f, 0.14f, 1.85f, 5, bark, leanX = -1.1f, leanZ = 0.45f)
-        b.addFlatTaperedTrunk(Vec3(0f, 2.5f, 0f), 0.22f, 0.14f, 1.75f, 5, bark, leanX = 1.05f, leanZ = -0.35f)
-
-        b.addFlatIcosahedron(Vec3(0f, 5.2f, 0f), 2.55f, 2.15f, 2.45f, lightLeaf, midLeaf, shadeLeaf, 11)
-        b.addFlatIcosahedron(Vec3(-1.55f, 4.35f, 0.65f), 1.85f, 1.60f, 1.80f, lightLeaf, midLeaf, shadeLeaf, 23)
-        b.addFlatIcosahedron(Vec3(1.50f, 4.45f, -0.55f), 1.75f, 1.55f, 1.70f, lightLeaf, midLeaf, shadeLeaf, 37)
-        b.addFlatIcosahedron(Vec3(0.15f, 6.25f, 0.15f), 1.50f, 1.35f, 1.50f, lightLeaf, midLeaf, shadeLeaf, 49)
-    }
+    private fun distantTreelineColors(biome: Rowing3DBiome): Pair<Rgb, Rgb> =
+        when (biome) {
+            Rowing3DBiome.ALPINE_LAKE -> srgbRgb(0.48f, 0.57f, 0.42f) to srgbRgb(0.35f, 0.45f, 0.36f)
+            Rowing3DBiome.NORDIC_FJORD -> srgbRgb(0.36f, 0.47f, 0.46f) to srgbRgb(0.27f, 0.37f, 0.39f)
+            Rowing3DBiome.CANYON_RIVER -> srgbRgb(0.74f, 0.50f, 0.36f) to srgbRgb(0.58f, 0.37f, 0.27f)
+            Rowing3DBiome.URBAN_WATERFRONT -> srgbRgb(0.50f, 0.55f, 0.46f) to srgbRgb(0.39f, 0.44f, 0.40f)
+        }
 
     private fun buildHeroPine(
         b: FlatLowPolyMeshBuilder,
         tiers: Int,
         scale: Float,
+        slender: Boolean,
     ) {
-        val bark = Rgb(0.38f, 0.23f, 0.13f)
-        b.addFlatTaperedTrunk(Vec3(0f, 0f, 0f), 0.38f * scale, 0.14f * scale, 5.2f * scale, 6, bark)
-        val lightPine = Rgb(0.34f, 0.62f, 0.22f)
-        val shadePine = Rgb(0.18f, 0.40f, 0.16f)
+        val recipe = RowingSceneRecipe.currentAlpine()
+        val bark = hexToLinearRgb(recipe.trunkHex)
+        val litBase = hexToLinearRgb(recipe.pineLitHex)
+        val litTop = hexToLinearRgb(recipe.pineTopHex)
+        val under = hexToLinearRgb(recipe.pineUnderHex)
+        b.addFlatTaperedTrunk(Vec3(0f, 0f, 0f), 0.32f * scale, 0.12f * scale, 4.4f * scale, 6, bark)
+        val widthMul = if (slender) 0.84f else 1.0f
         for (i in 0 until tiers) {
-            val baseY = (1.65f + i * 1.45f) * scale
-            val rad = (2.85f - i * 0.42f).coerceAtLeast(0.85f) * scale
-            val h = (2.70f - i * 0.15f) * scale
-            b.addFlatPyramidCone(Vec3(0f, baseY, 0f), rad, h, 6, lightPine, shadePine, i * 0.42f)
+            val frac = i.toFloat() / (tiers - 1).coerceAtLeast(1)
+            val baseY = (1.30f + i * 1.24f) * scale
+            val rad = (2.42f - i * 0.32f).coerceAtLeast(0.68f) * scale * widthMul
+            val h = (2.28f - i * 0.12f) * scale
+            val tierRgb = litBase.mixedWith(litTop, frac)
+            b.addFlatPyramidCone(Vec3(0f, baseY, 0f), rad, h, 8, tierRgb, under, i * 0.39f)
         }
+    }
+
+    private fun buildParkBroadleaf(
+        b: FlatLowPolyMeshBuilder,
+        bark: Rgb,
+        lightLeaf: Rgb,
+        shadeLeaf: Rgb,
+    ) {
+        val midLeaf = lightLeaf.mixedWith(shadeLeaf, 0.5f)
+        b.addFlatTaperedTrunk(Vec3(0f, 0f, 0f), 0.36f, 0.20f, 3.4f, 6, bark)
+        b.addFlatIcosahedron(Vec3(0f, 4.8f, 0f), 2.15f, 1.95f, 2.10f, lightLeaf, midLeaf, shadeLeaf, 11)
+        b.addFlatIcosahedron(Vec3(-1.15f, 4.1f, 0.5f), 1.45f, 1.35f, 1.45f, lightLeaf, midLeaf, shadeLeaf, 23)
+        b.addFlatIcosahedron(Vec3(1.15f, 4.2f, -0.4f), 1.40f, 1.30f, 1.40f, lightLeaf, midLeaf, shadeLeaf, 37)
     }
 
     private fun buildFlatShrub(
@@ -264,9 +406,9 @@ object ProceduralPlaceholderMeshes {
         topRgb: Rgb,
         botRgb: Rgb,
     ) {
-        val midRgb = Rgb((topRgb.r + botRgb.r) * 0.5f, (topRgb.g + botRgb.g) * 0.5f, (topRgb.b + botRgb.b) * 0.5f)
-        b.addFlatIcosahedron(Vec3(0f, 0.68f, 0f), 1.15f, 0.85f, 1.10f, topRgb, midRgb, botRgb, 5)
-        b.addFlatIcosahedron(Vec3(0.75f, 0.50f, 0.40f), 0.82f, 0.65f, 0.80f, topRgb, midRgb, botRgb, 19)
+        val midRgb = topRgb.mixedWith(botRgb, 0.5f)
+        b.addFlatIcosahedron(Vec3(0f, 0.58f, 0f), 1.05f, 0.72f, 1.00f, topRgb, midRgb, botRgb, 5)
+        b.addFlatIcosahedron(Vec3(0.68f, 0.42f, 0.34f), 0.72f, 0.52f, 0.70f, topRgb, midRgb, botRgb, 19)
     }
 
     private fun buildFlatBoulderCluster(
@@ -275,170 +417,181 @@ object ProceduralPlaceholderMeshes {
         sideRgb: Rgb,
         seed: Int,
     ) {
-        b.addFlatRockPolyhedron(Vec3(0f, 0f, 0f), 1.45f, 0.92f, 1.30f, topRgb, sideRgb, seed * 13)
-        b.addFlatRockPolyhedron(Vec3(1.1f, -0.08f, 0.45f), 0.85f, 0.58f, 0.80f, topRgb, sideRgb, seed * 29)
+        b.addFlatRockPolyhedron(Vec3(0f, 0f, 0f), 1.55f, 1.02f, 1.35f, topRgb, sideRgb, seed * 13)
+        b.addFlatRockPolyhedron(Vec3(1.15f, 0f, 0.42f), 0.88f, 0.58f, 0.82f, topRgb, sideRgb, seed * 29)
     }
 
-    private fun buildWoodenArchFrame(
+    private fun buildShorePebbleCluster(b: FlatLowPolyMeshBuilder) {
+        val recipe = RowingSceneRecipe.currentAlpine()
+        val top = hexToLinearRgb(recipe.boulderTopHex)
+        val side = hexToLinearRgb(recipe.boulderSideHex)
+        b.addFlatRockPolyhedron(Vec3(-0.45f, 0f, 0.12f), 0.78f, 0.36f, 0.64f, top, side, 41)
+        b.addFlatRockPolyhedron(Vec3(0.48f, 0f, -0.15f), 0.64f, 0.30f, 0.55f, top, side, 59)
+        b.addFlatRockPolyhedron(Vec3(0.05f, 0f, 0.55f), 0.52f, 0.25f, 0.46f, top, side, 73)
+    }
+
+    /**
+     * Proportional milestone portal (`~10.7 m` span, `4.82 m` beam) standing in shallow water with
+     * double bolster pilings, 45-degree knee braces, and 2 dark iron hanger straps below the
+     * crossbeam for the 3-plank `KM` sign. Wide side fences are optional and omitted for Alpine.
+     */
+    private fun buildMilestonePortal(
         b: FlatLowPolyMeshBuilder,
-        bunting: Boolean,
-        urban: Boolean,
+        beamRgb: Rgb,
+        accentRgb: Rgb,
+        stonePiers: Boolean,
+        includeSideFences: Boolean,
     ) {
-        val wood = if (urban) Rgb(0.28f, 0.32f, 0.38f) else Rgb(0.42f, 0.25f, 0.14f)
-        val woodDark = if (urban) Rgb(0.20f, 0.24f, 0.30f) else Rgb(0.32f, 0.19f, 0.10f)
-        val spanHalf = 9.0f
+        val spanHalf = 5.35f
+        val iron = srgbRgb(0.18f, 0.16f, 0.15f)
         for (sx in listOf(-spanHalf, spanHalf)) {
-            b.addFlatBox(Vec3(sx, 3.6f, 0f), Vec3(0.68f, 8.2f, 0.68f), wood)
-            b.addFlatBox(Vec3(sx, 0.25f, 0f), Vec3(1.15f, 0.65f, 1.15f), woodDark)
-            val braceDir = if (sx < 0f) 1f else -1f
+            val dir = if (sx < 0f) 1f else -1f
+            b.addFlatBox(Vec3(sx, 2.58f, 0f), Vec3(0.48f, 5.16f, 0.48f), beamRgb)
+            val footCol = if (stonePiers) accentRgb else Rgb(beamRgb.r * 0.76f, beamRgb.g * 0.76f, beamRgb.b * 0.76f)
+            b.addFlatBox(Vec3(sx - dir * 0.44f, 0.82f, 0f), Vec3(0.36f, 1.64f, 0.38f), footCol)
+            b.addFlatBox(Vec3(sx + dir * 0.38f, 0.62f, 0f), Vec3(0.30f, 1.24f, 0.34f), footCol)
+            b.addFlatBox(Vec3(sx, 4.82f, 0f), Vec3(0.62f, 0.54f, 0.60f), footCol)
             b.addFlatBox(
-                center = Vec3(sx + braceDir * 1.15f, 5.75f, 0f),
-                size = Vec3(2.8f, 0.40f, 0.40f),
-                rgb = woodDark,
-                tiltZRad = braceDir * 0.78f,
+                center = Vec3(sx + dir * 0.92f, 3.96f, 0f),
+                size = Vec3(2.15f, 0.30f, 0.30f),
+                rgb = footCol,
+                tiltZRad = dir * 0.78f,
             )
-        }
-        b.addFlatBox(Vec3(0f, 6.75f, 0f), Vec3(spanHalf * 2f + 1.4f, 0.58f, 0.58f), wood)
-        if (bunting) {
-            val colors =
-                listOf(
-                    Rgb(0.88f, 0.26f, 0.22f),
-                    Rgb(0.94f, 0.55f, 0.18f),
-                    Rgb(0.95f, 0.80f, 0.26f),
-                    Rgb(0.22f, 0.72f, 0.58f),
-                    Rgb(0.24f, 0.48f, 0.86f),
-                    Rgb(0.54f, 0.32f, 0.76f),
-                    Rgb(0.92f, 0.34f, 0.44f),
-                )
-            for (k in colors.indices) {
-                val fx = -5.4f + k * 1.8f
-                b.addFlatTriangle(
-                    Vec3(fx - 0.78f, 6.48f, 0.08f),
-                    Vec3(fx + 0.78f, 6.48f, 0.08f),
-                    Vec3(fx, 5.38f, 0.14f),
-                    colors[k],
-                )
-                b.addFlatTriangle(
-                    Vec3(fx + 0.78f, 6.48f, -0.08f),
-                    Vec3(fx - 0.78f, 6.48f, -0.08f),
-                    Vec3(fx, 5.38f, -0.14f),
-                    colors[k],
-                )
+            if (includeSideFences) {
+                val fenceMidX = sx - dir * 1.95f
+                val fenceEndX = sx - dir * 3.65f
+                b.addFlatBox(Vec3(fenceMidX, 1.06f, 0f), Vec3(3.40f, 0.14f, 0.12f), beamRgb, tiltZRad = -dir * 0.08f)
+                b.addFlatBox(Vec3(fenceMidX, 0.66f, 0f), Vec3(3.40f, 0.14f, 0.12f), beamRgb, tiltZRad = -dir * 0.08f)
+                b.addFlatBox(Vec3(fenceEndX, 0.88f, 0f), Vec3(0.26f, 1.48f, 0.26f), footCol)
             }
         }
+        b.addFlatBox(Vec3(0f, 4.82f, 0f), Vec3(spanHalf * 2f + 1.55f, 0.44f, 0.44f), beamRgb)
+        b.addFlatBox(Vec3(-1.32f, 4.35f, 0f), Vec3(0.07f, 0.54f, 0.07f), iron)
+        b.addFlatBox(Vec3(1.32f, 4.35f, 0f), Vec3(0.07f, 0.54f, 0.07f), iron)
     }
 
-    private fun buildFlatWaterLilies(b: FlatLowPolyMeshBuilder) {
-        val pad = Rgb(0.28f, 0.62f, 0.22f)
-        val flower = Rgb(0.98f, 0.90f, 0.94f)
-        b.addFlatPyramidCone(Vec3(0f, 0.03f, 0f), 0.58f, 0.05f, 6, pad, pad)
-        b.addFlatPyramidCone(Vec3(0.65f, 0.03f, 0.35f), 0.42f, 0.05f, 6, pad, pad)
-        b.addFlatBox(Vec3(0f, 0.10f, 0f), Vec3(0.18f, 0.12f, 0.18f), flower)
-    }
-
-    private fun buildFlatDriftwood(b: FlatLowPolyMeshBuilder) {
-        val wood = Rgb(0.42f, 0.30f, 0.20f)
-        b.addFlatBox(Vec3(0f, 0.22f, 0f), Vec3(2.8f, 0.38f, 0.42f), wood, yawRad = 0.25f)
+    /** Matte low-poly conical channel marker buoy (non-neon, non-emissive). */
+    private fun buildChannelMarkerBuoy(b: FlatLowPolyMeshBuilder) {
+        val buoyCol = hexToLinearRgb(RowingSceneRecipe.currentAlpine().buoyHex)
+        val buoyShade = Rgb(buoyCol.r * 0.72f, buoyCol.g * 0.72f, buoyCol.b * 0.72f)
+        val baseCol = srgbRgb(0.28f, 0.25f, 0.24f)
+        b.addFlatTaperedTrunk(Vec3(0f, -0.04f, 0f), 0.44f, 0.40f, 0.22f, 6, baseCol)
+        b.addFlatPyramidCone(Vec3(0f, 0.16f, 0f), 0.38f, 0.78f, 6, buoyCol, buoyShade, 0.2f)
+        b.addFlatBox(Vec3(0f, 0.94f, 0f), Vec3(0.10f, 0.18f, 0.10f), baseCol)
     }
 
     private fun buildFlatDock(b: FlatLowPolyMeshBuilder) {
-        val wood = Rgb(0.45f, 0.29f, 0.17f)
-        val plank = Rgb(0.56f, 0.37f, 0.22f)
-        val lantern = Rgb(1.0f, 0.85f, 0.48f)
-        for (px in listOf(-1.9f, 1.9f)) {
-            for (pz in listOf(-0.9f, 0.9f)) {
-                b.addFlatTaperedTrunk(Vec3(px, -1.2f, pz), 0.16f, 0.14f, 1.8f, 6, wood)
+        val wood = srgbRgb(0.36f, 0.24f, 0.15f)
+        val plank = srgbRgb(0.50f, 0.35f, 0.22f)
+        for (px in listOf(-1.8f, 1.8f)) {
+            for (pz in listOf(-0.85f, 0.85f)) {
+                b.addFlatTaperedTrunk(Vec3(px, 0f, pz), 0.15f, 0.13f, 0.76f, 6, wood)
             }
         }
-        b.addFlatBox(Vec3(0f, 0.42f, 0f), Vec3(4.8f, 0.24f, 2.2f), plank)
-        b.addFlatTaperedTrunk(Vec3(2.1f, 0.50f, -0.9f), 0.08f, 0.06f, 1.5f, 5, wood)
-        b.addFlatBox(Vec3(2.1f, 2.05f, -0.9f), Vec3(0.24f, 0.28f, 0.24f), lantern, ao = 2.6f)
+        b.addFlatBox(Vec3(0f, 0.46f, 0f), Vec3(4.6f, 0.20f, 2.0f), plank)
     }
 
     private fun buildAlpineCabin(b: FlatLowPolyMeshBuilder) {
-        val wall = Rgb(0.58f, 0.38f, 0.22f)
-        val roof = Rgb(0.68f, 0.24f, 0.18f)
-        val glow = Rgb(1.0f, 0.84f, 0.50f)
-        b.addFlatBox(Vec3(0f, 1.6f, 0f), Vec3(4.8f, 3.2f, 4.0f), wall)
-        b.addFlatPyramidCone(Vec3(0f, 3.2f, 0f), 3.65f, 2.2f, 4, roof, Rgb(0.52f, 0.18f, 0.14f), 0.785f)
-        b.addFlatBox(Vec3(2.44f, 1.7f, 0f), Vec3(0.08f, 0.95f, 1.15f), glow, ao = 2.1f)
+        val wall = srgbRgb(0.56f, 0.40f, 0.26f)
+        val roof = srgbRgb(0.36f, 0.24f, 0.17f)
+        val trim = srgbRgb(0.84f, 0.80f, 0.72f)
+        b.addFlatBox(Vec3(0f, 1.55f, 0f), Vec3(4.6f, 3.1f, 3.8f), wall)
+        b.addFlatPyramidCone(Vec3(0f, 3.1f, 0f), 3.55f, 2.1f, 4, roof, srgbRgb(0.24f, 0.16f, 0.11f), 0.785f)
+        b.addFlatBox(Vec3(2.33f, 1.65f, 0f), Vec3(0.08f, 0.85f, 1.05f), trim)
     }
 
-    private fun buildCampTent(b: FlatLowPolyMeshBuilder) {
-        b.addFlatPyramidCone(Vec3(0f, 0f, 0f), 1.8f, 2.1f, 4, Rgb(0.92f, 0.52f, 0.18f), Rgb(0.76f, 0.36f, 0.12f))
-    }
-
-    private fun buildFlatSailboat(b: FlatLowPolyMeshBuilder) {
-        val hull = Rgb(0.86f, 0.88f, 0.92f)
-        val mast = Rgb(0.44f, 0.28f, 0.16f)
-        val sail = Rgb(0.98f, 0.95f, 0.88f)
-        b.addFlatBox(Vec3(0f, 0.25f, 0f), Vec3(1.5f, 0.55f, 4.2f), hull)
-        b.addFlatTaperedTrunk(Vec3(0f, 0.5f, 0f), 0.08f, 0.06f, 4.4f, 5, mast)
-        b.addFlatTriangle(Vec3(0f, 1.2f, -1.3f), Vec3(0f, 1.2f, 0.2f), Vec3(0f, 4.8f, 0.2f), sail)
+    private fun buildFjordRorbuCabin(b: FlatLowPolyMeshBuilder) {
+        val falunRed = srgbRgb(0.54f, 0.18f, 0.15f)
+        val slateRoof = srgbRgb(0.24f, 0.28f, 0.33f)
+        val whiteTrim = srgbRgb(0.88f, 0.87f, 0.84f)
+        val deck = srgbRgb(0.42f, 0.30f, 0.20f)
+        b.addFlatBox(Vec3(0f, 0.22f, 0f), Vec3(5.2f, 0.24f, 4.2f), deck)
+        b.addFlatBox(Vec3(0f, 1.85f, 0f), Vec3(4.4f, 3.0f, 3.6f), falunRed)
+        b.addFlatPyramidCone(Vec3(0f, 3.35f, 0f), 3.45f, 2.15f, 4, slateRoof, srgbRgb(0.16f, 0.19f, 0.23f), 0.785f)
+        b.addFlatBox(Vec3(2.23f, 1.90f, -0.75f), Vec3(0.08f, 0.82f, 0.82f), whiteTrim)
+        b.addFlatBox(Vec3(2.23f, 1.90f, 0.75f), Vec3(0.08f, 0.82f, 0.82f), whiteTrim)
     }
 
     private fun buildFlatRowboat(b: FlatLowPolyMeshBuilder) {
-        b.addFlatBox(Vec3(0f, 0.16f, 0f), Vec3(1.0f, 0.36f, 2.8f), Rgb(0.52f, 0.32f, 0.18f))
+        b.addFlatBox(Vec3(0f, 0.16f, 0f), Vec3(0.95f, 0.32f, 2.7f), srgbRgb(0.48f, 0.31f, 0.18f))
     }
 
     private fun buildFlatCactus(b: FlatLowPolyMeshBuilder) {
-        val g = Rgb(0.28f, 0.58f, 0.24f)
-        b.addFlatTaperedTrunk(Vec3(0f, 0f, 0f), 0.34f, 0.28f, 3.6f, 6, g)
-        b.addFlatBox(Vec3(-0.68f, 1.85f, 0f), Vec3(1.1f, 0.42f, 0.42f), g)
-        b.addFlatTaperedTrunk(Vec3(-1.05f, 1.85f, 0f), 0.24f, 0.20f, 1.35f, 5, g)
-        b.addFlatBox(Vec3(0.64f, 2.25f, 0f), Vec3(1.0f, 0.40f, 0.40f), g)
-        b.addFlatTaperedTrunk(Vec3(0.98f, 2.25f, 0f), 0.22f, 0.18f, 1.15f, 5, g)
+        val g = srgbRgb(0.28f, 0.49f, 0.24f)
+        b.addFlatTaperedTrunk(Vec3(0f, 0f, 0f), 0.32f, 0.26f, 3.5f, 6, g)
+        b.addFlatBox(Vec3(-0.64f, 1.80f, 0f), Vec3(1.0f, 0.38f, 0.38f), g)
+        b.addFlatTaperedTrunk(Vec3(-0.98f, 1.80f, 0f), 0.22f, 0.18f, 1.30f, 5, g)
+        b.addFlatBox(Vec3(0.60f, 2.20f, 0f), Vec3(0.95f, 0.36f, 0.36f), g)
+        b.addFlatTaperedTrunk(Vec3(0.92f, 2.20f, 0f), 0.20f, 0.16f, 1.10f, 5, g)
     }
 
-    private fun buildFlatBuilding(
+    private fun buildStylizedWaterfrontHouse(
         b: FlatLowPolyMeshBuilder,
-        tall: Boolean,
-        warmAccent: Boolean,
+        warmPlaster: Boolean,
     ) {
-        val h = if (tall) 28f else 15f
-        val w = if (tall) 10.5f else 11.5f
-        val wall = if (warmAccent) Rgb(0.32f, 0.36f, 0.44f) else Rgb(0.26f, 0.30f, 0.38f)
-        val trim = Rgb(0.46f, 0.50f, 0.58f)
-        val win = if (warmAccent) Rgb(1.0f, 0.84f, 0.52f) else Rgb(0.44f, 0.90f, 1.0f)
-        b.addFlatBox(Vec3(0f, h * 0.5f, 0f), Vec3(w, h, w), wall)
-        b.addFlatBox(Vec3(0f, h + 0.6f, 0f), Vec3(w * 0.84f, 1.2f, w * 0.84f), trim)
-        val rows = if (tall) 6 else 3
-        val face = w * 0.5f + 0.08f
-        for (r in 1..rows) {
-            val wy = 2.4f + r * ((h - 3.2f) / rows)
+        val h = 11.5f
+        val w = 9.2f
+        val wall = if (warmPlaster) srgbRgb(0.82f, 0.76f, 0.67f) else srgbRgb(0.75f, 0.67f, 0.58f)
+        val roof = if (warmPlaster) srgbRgb(0.58f, 0.31f, 0.22f) else srgbRgb(0.32f, 0.39f, 0.45f)
+        val plinth = srgbRgb(0.62f, 0.60f, 0.57f)
+        val win = srgbRgb(0.30f, 0.40f, 0.47f)
+        b.addFlatBox(Vec3(0f, 0.9f, 0f), Vec3(w + 0.3f, 1.8f, w + 0.3f), plinth)
+        b.addFlatBox(Vec3(0f, h * 0.5f + 0.9f, 0f), Vec3(w, h, w), wall)
+        val roofShade = Rgb(roof.r * 0.70f, roof.g * 0.70f, roof.b * 0.70f)
+        b.addFlatPyramidCone(Vec3(0f, h + 0.9f, 0f), w * 0.76f, 3.4f, 4, roof, roofShade, 0.785f)
+        val face = w * 0.5f + 0.06f
+        for (r in 0..2) {
+            val wy = 3.4f + r * 3.1f
             for (c in -1..1) {
-                if ((r + c) % 2 == 0) {
-                    val wc = c * (w * 0.26f)
-                    b.addFlatBox(Vec3(face, wy, wc), Vec3(0.08f, 1.05f, 1.5f), win, ao = 2.2f)
-                    b.addFlatBox(Vec3(-face, wy, wc), Vec3(0.08f, 1.05f, 1.5f), win, ao = 2.2f)
-                    b.addFlatBox(Vec3(wc, wy, face), Vec3(1.5f, 1.05f, 0.08f), win, ao = 2.2f)
-                    b.addFlatBox(Vec3(wc, wy, -face), Vec3(1.5f, 1.05f, 0.08f), win, ao = 2.2f)
-                }
+                val wc = c * 2.4f
+                b.addFlatBox(Vec3(face, wy, wc), Vec3(0.08f, 1.35f, 1.1f), win)
+                b.addFlatBox(Vec3(-face, wy, wc), Vec3(0.08f, 1.35f, 1.1f), win)
             }
+        }
+    }
+
+    private fun buildStylizedUrbanTower(b: FlatLowPolyMeshBuilder) {
+        val h = 22.0f
+        val w = 9.8f
+        val limestone = srgbRgb(0.75f, 0.73f, 0.68f)
+        val spire = srgbRgb(0.34f, 0.45f, 0.46f)
+        val glass = srgbRgb(0.42f, 0.55f, 0.63f)
+        b.addFlatBox(Vec3(0f, h * 0.5f, 0f), Vec3(w, h, w), limestone)
+        b.addFlatBox(Vec3(0f, h + 1.4f, 0f), Vec3(w * 0.78f, 2.8f, w * 0.78f), limestone)
+        b.addFlatPyramidCone(Vec3(0f, h + 2.8f, 0f), w * 0.58f, 4.5f, 4, spire, srgbRgb(0.22f, 0.31f, 0.32f), 0.785f)
+        val face = w * 0.5f + 0.06f
+        for (r in 1..5) {
+            val wy = 2.6f + r * 3.3f
+            b.addFlatBox(Vec3(face, wy, 0f), Vec3(0.08f, 1.5f, w * 0.66f), glass)
+            b.addFlatBox(Vec3(-face, wy, 0f), Vec3(0.08f, 1.5f, w * 0.66f), glass)
         }
     }
 
     private fun buildFlatRailing(b: FlatLowPolyMeshBuilder) {
-        val metal = Rgb(0.34f, 0.38f, 0.44f)
-        b.addFlatBox(Vec3(0f, 0.14f, 0f), Vec3(0.30f, 0.28f, 8.0f), metal)
-        b.addFlatBox(Vec3(0f, 0.98f, 0f), Vec3(0.10f, 0.08f, 8.0f), metal)
+        val stone = srgbRgb(0.71f, 0.69f, 0.65f)
+        val iron = srgbRgb(0.27f, 0.32f, 0.35f)
+        b.addFlatBox(Vec3(0f, 0.16f, 0f), Vec3(0.34f, 0.32f, 8.0f), stone)
+        b.addFlatBox(Vec3(0f, 0.96f, 0f), Vec3(0.14f, 0.10f, 8.0f), iron)
         for (pz in listOf(-3.8f, 0f, 3.8f)) {
-            b.addFlatBox(Vec3(0f, 0.56f, pz), Vec3(0.08f, 0.86f, 0.08f), metal)
+            b.addFlatBox(Vec3(0f, 0.56f, pz), Vec3(0.24f, 0.84f, 0.24f), stone)
         }
     }
 
     private fun buildFlatLamp(b: FlatLowPolyMeshBuilder) {
-        val pole = Rgb(0.24f, 0.28f, 0.34f)
-        b.addFlatTaperedTrunk(Vec3(0f, 0f, 0f), 0.14f, 0.08f, 4.8f, 6, pole)
-        b.addFlatBox(Vec3(0.45f, 4.75f, 0f), Vec3(1.0f, 0.10f, 0.10f), pole)
-        b.addFlatBox(Vec3(0.88f, 4.52f, 0f), Vec3(0.28f, 0.32f, 0.28f), Rgb(1.0f, 0.84f, 0.48f), ao = 3.0f)
+        val pole = srgbRgb(0.24f, 0.28f, 0.31f)
+        b.addFlatTaperedTrunk(Vec3(0f, 0f, 0f), 0.14f, 0.08f, 4.4f, 6, pole)
+        b.addFlatBox(Vec3(0.38f, 4.35f, 0f), Vec3(0.86f, 0.10f, 0.10f), pole)
+        b.addFlatBox(Vec3(0.74f, 4.14f, 0f), Vec3(0.26f, 0.30f, 0.26f), srgbRgb(1.0f, 0.86f, 0.58f), ao = 2.2f)
     }
 
-    private fun buildFlatBuoy(
-        b: FlatLowPolyMeshBuilder,
-        bandRgb: Rgb,
-    ) {
-        b.addFlatTaperedTrunk(Vec3(0f, -0.25f, 0f), 0.34f, 0.30f, 0.55f, 6, Rgb(0.18f, 0.20f, 0.24f))
-        b.addFlatTaperedTrunk(Vec3(0f, 0.28f, 0f), 0.30f, 0.22f, 0.45f, 6, bandRgb, ao = 2.2f)
-    }
+    private fun lerpVec3(
+        a: Vec3,
+        b: Vec3,
+        t: Float,
+    ): Vec3 = Vec3(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t)
+
+    private fun Rgb.mixedWith(
+        other: Rgb,
+        t: Float,
+    ): Rgb = Rgb(r + (other.r - r) * t, g + (other.g - g) * t, b + (other.b - b) * t)
 }

@@ -1,34 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:pathData="M0,0h108v108h-108z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:startX="16"
-                android:startY="12"
-                android:endX="94"
-                android:endY="98"
-                android:type="linear">
-                <item android:offset="0.0" android:color="#121C2E" />
-                <item android:offset="0.55" android:color="#0B111E" />
-                <item android:offset="1.0" android:color="#070A12" />
-            </gradient>
-        </aapt:attr>
-    </path>
-    <path android:pathData="M54,54m-42,0a42,42 0,1 1,84 0a42,42 0,1 1,-84 0">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:centerX="54"
-                android:centerY="50"
-                android:gradientRadius="42"
-                android:type="radial">
-                <item android:offset="0.0" android:color="#2638E2C8" />
-                <item android:offset="0.55" android:color="#1A8364FF" />
-                <item android:offset="1.0" android:color="#00070A12" />
-            </gradient>
-        </aapt:attr>
-    </path>
+    <!-- Meridian Limestone Canvas (#E4DFD1) -->
+    <path
+        android:fillColor="#E4DFD1"
+        android:pathData="M0,0H108V108H0Z" />
+    <!-- Subtle topographic elevation contours -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#C9C2B0"
+        android:strokeWidth="1.2"
+        android:pathData="M-6,22 C20,8 46,34 74,18 C90,10 100,22 114,14" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#CFC8B7"
+        android:strokeWidth="1.1"
+        android:pathData="M-6,46 C22,30 50,62 82,42 C96,34 104,44 114,38" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#CFC8B7"
+        android:strokeWidth="1.1"
+        android:pathData="M-6,76 C18,62 48,90 78,72 C94,64 104,74 114,68" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#C9C2B0"
+        android:strokeWidth="1.0"
+        android:pathData="M-6,96 C26,84 56,104 86,90 C98,84 106,94 114,88" />
 </vector>

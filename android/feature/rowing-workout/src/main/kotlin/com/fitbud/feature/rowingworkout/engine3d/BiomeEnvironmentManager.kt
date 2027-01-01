@@ -22,8 +22,9 @@ import java.nio.ByteOrder
 private const val SKY_CUBEMAP_SIZE = 128
 
 /**
- * Manages PBR environment lighting (KTX IBL + procedural 3-band SH fallback), directional shadows,
- * height-based valley fog, ACES color grading, temporal dithering, FXAA, bloom, and dynamic resolution.
+ * Manages stylized GI environment lighting (4-biome KTX IBL + procedural 3-band SH fallback),
+ * `2048 px` directional sunlight shadows, multi-layer aerial valley fog, `ToneMapper.Agx()`
+ * pastel color grading, FXAA, subtle bloom, and dynamic resolution (`UI-0005 v5.0.0`).
  */
 class BiomeEnvironmentManager(
     private val engine: Engine,
@@ -37,6 +38,8 @@ class BiomeEnvironmentManager(
     private var ownsProceduralEnv: Boolean = false
     private var activeColorGrading: ColorGrading? = null
     private var currentBiome: Rowing3DBiome? = null
+    private val fogOptions = View.FogOptions()
+    private val fogColorBuf = FloatArray(3)
 
     fun applyBiome(biome: Rowing3DBiome): Environment {
         val existingEnv = activeEnvironment
@@ -49,6 +52,15 @@ class BiomeEnvironmentManager(
         applyDirectionalSun(cfg)
         currentBiome = biome
         return env
+    }
+
+    fun syncDynamicFogColor(fogRgb: FloatArray) {
+        if (!fogOptions.enabled) return
+        fogColorBuf[0] = fogRgb[0]
+        fogColorBuf[1] = fogRgb[1]
+        fogColorBuf[2] = fogRgb[2]
+        fogOptions.color = fogColorBuf
+        view.fogOptions = fogOptions
     }
 
     fun destroy() {
@@ -140,6 +152,8 @@ class BiomeEnvironmentManager(
 
     private fun applyViewPipeline(cfg: FilamentBiomeConfig) {
         view.isPostProcessingEnabled = true
+        view.setShadowingEnabled(true)
+        view.setShadowType(View.ShadowType.PCF)
         view.antiAliasing = View.AntiAliasing.FXAA
         view.dithering = View.Dithering.TEMPORAL
 
@@ -148,33 +162,36 @@ class BiomeEnvironmentManager(
             ColorGrading
                 .Builder()
                 .quality(ColorGrading.QualityLevel.MEDIUM)
-                .toneMapper(ToneMapper.ACES())
-                .contrast(1.06f)
-                .saturation(1.12f)
+                .toneMapper(ToneMapper.Agx())
+                .contrast(cfg.contrast)
+                .saturation(cfg.saturation)
                 .build(engine)
         view.colorGrading = newGrading
         activeColorGrading = newGrading
         oldGrading?.let { engine.destroyColorGrading(it) }
 
-        view.fogOptions =
-            View.FogOptions().apply {
-                enabled = true
-                distance = cfg.fogDistance
-                cutOffDistance = 980f
-                maximumOpacity = 0.58f
-                height = 28f
-                heightFalloff = cfg.fogHeightFalloff
-                color = floatArrayOf(cfg.fogColor.r, cfg.fogColor.g, cfg.fogColor.b)
-                density = cfg.fogDensity
-                inScatteringStart = 40f
-                inScatteringSize = 120f
-                fogColorFromIbl = false
-            }
+        fogColorBuf[0] = cfg.fogColor.r
+        fogColorBuf[1] = cfg.fogColor.g
+        fogColorBuf[2] = cfg.fogColor.b
+        fogOptions.apply {
+            enabled = true
+            distance = cfg.fogDistance
+            cutOffDistance = 980f
+            maximumOpacity = cfg.fogMaxOpacity
+            height = 18f
+            heightFalloff = cfg.fogHeightFalloff
+            color = fogColorBuf
+            density = cfg.fogDensity
+            inScatteringStart = 95f
+            inScatteringSize = 180f
+            fogColorFromIbl = false
+        }
+        view.fogOptions = fogOptions
 
         view.bloomOptions =
             View.BloomOptions().apply {
                 enabled = true
-                strength = 0.05f
+                strength = 0.04f
                 quality = View.QualityLevel.MEDIUM
                 blendMode = View.BloomOptions.BlendMode.ADD
             }
@@ -182,7 +199,7 @@ class BiomeEnvironmentManager(
         view.dynamicResolutionOptions =
             View.DynamicResolutionOptions().apply {
                 enabled = true
-                minScale = 0.70f
+                minScale = 0.75f
                 maxScale = 1.0f
                 quality = View.QualityLevel.MEDIUM
             }
@@ -200,9 +217,9 @@ class BiomeEnvironmentManager(
                 mapSize = 2048
                 shadowCascades = 2
                 cascadeSplitPositions = floatArrayOf(0.24f)
-                shadowFar = 125f
-                constantBias = 0.0012f
-                normalBias = 0.35f
+                shadowFar = cfg.shadowFar
+                constantBias = cfg.shadowConstantBias
+                normalBias = cfg.shadowNormalBias
                 stable = true
             }
         LightManager
@@ -234,17 +251,17 @@ class BiomeEnvironmentManager(
         val sky = cfg.zenithColor
         val horiz = cfg.horizonColor
         val ground = cfg.groundColor
-        val l00r = (sky.r * 0.45f + horiz.r * 0.40f + ground.r * 0.15f)
-        val l00g = (sky.g * 0.45f + horiz.g * 0.40f + ground.g * 0.15f)
-        val l00b = (sky.b * 0.45f + horiz.b * 0.40f + ground.b * 0.15f)
-        val l10r = (sky.r - ground.r) * 0.28f
-        val l10g = (sky.g - ground.g) * 0.28f
-        val l10b = (sky.b - ground.b) * 0.28f
+        val l00r = (sky.r * 0.44f + horiz.r * 0.42f + ground.r * 0.14f)
+        val l00g = (sky.g * 0.44f + horiz.g * 0.42f + ground.g * 0.14f)
+        val l00b = (sky.b * 0.44f + horiz.b * 0.42f + ground.b * 0.14f)
+        val l10r = (sky.r - ground.r) * 0.25f
+        val l10g = (sky.g - ground.g) * 0.25f
+        val l10b = (sky.b - ground.b) * 0.25f
         return floatArrayOf(
             l00r, l00g, l00b,
             l10r, l10g, l10b,
             0f, 0f, 0f,
-            cfg.sunColor.r * 0.12f, cfg.sunColor.g * 0.12f, cfg.sunColor.b * 0.12f,
+            cfg.sunColor.r * 0.10f, cfg.sunColor.g * 0.10f, cfg.sunColor.b * 0.10f,
             0f, 0f, 0f,
             0f, 0f, 0f,
             0f, 0f, 0f,
@@ -256,6 +273,7 @@ class BiomeEnvironmentManager(
     private fun biomeSlug(biome: Rowing3DBiome): String =
         when (biome) {
             Rowing3DBiome.ALPINE_LAKE -> "alpine"
+            Rowing3DBiome.NORDIC_FJORD -> "fjord"
             Rowing3DBiome.CANYON_RIVER -> "canyon"
             Rowing3DBiome.URBAN_WATERFRONT -> "urban"
         }

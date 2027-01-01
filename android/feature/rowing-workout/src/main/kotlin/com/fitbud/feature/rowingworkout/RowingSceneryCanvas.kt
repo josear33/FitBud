@@ -178,42 +178,42 @@ private fun paletteForTheme(theme: SceneryTheme): SceneryPalette =
     when (theme) {
         SceneryTheme.ALPINE_LAKE ->
             SceneryPalette(
-                skyTop = Color(0xFF112031),
-                skyBottom = Color(0xFF28527A),
-                mountainFar = Color(0xFF1C354D),
-                shoreSilhouette = Color(0xFF0E212E),
-                waterDeep = Color(0xFF0C2A3B),
-                waterHighlight = Color(0xFF2C6B82),
+                skyTop = Color(0xFF9AC0D8),
+                skyBottom = Color(0xFFF4ECDA),
+                mountainFar = Color(0xFFA9BAC4),
+                shoreSilhouette = Color(0xFF6B8654),
+                waterDeep = Color(0xFF1F6E79),
+                waterHighlight = Color(0xFF65B3BA),
             )
 
         SceneryTheme.NORDIC_FJORD ->
             SceneryPalette(
-                skyTop = Color(0xFF0F172A),
-                skyBottom = Color(0xFF164E63),
-                mountainFar = Color(0xFF1E293B),
-                shoreSilhouette = Color(0xFF0A141D),
-                waterDeep = Color(0xFF082F49),
-                waterHighlight = Color(0xFF14B8A6),
+                skyTop = Color(0xFF7CA2C2),
+                skyBottom = Color(0xFFDCE8EF),
+                mountainFar = Color(0xFF7B90A2),
+                shoreSilhouette = Color(0xFF4F6B4E),
+                waterDeep = Color(0xFF144257),
+                waterHighlight = Color(0xFF437E94),
             )
 
         SceneryTheme.CITY_RIVER ->
             SceneryPalette(
-                skyTop = Color(0xFF090D16),
-                skyBottom = Color(0xFF1F2937),
-                mountainFar = Color(0xFF111827),
-                shoreSilhouette = Color(0xFF06080F),
-                waterDeep = Color(0xFF0F172A),
-                waterHighlight = Color(0xFF38BDF8),
+                skyTop = Color(0xFF7695BA),
+                skyBottom = Color(0xFFF0CEB6),
+                mountainFar = Color(0xFFA79C9A),
+                shoreSilhouette = Color(0xFF7C8469),
+                waterDeep = Color(0xFF1C4F67),
+                waterHighlight = Color(0xFF4D889C),
                 isCitySkyline = true,
             )
 
         SceneryTheme.SUNSET_BAY ->
             SceneryPalette(
-                skyTop = Color(0xFF2E1035),
-                skyBottom = Color(0xFF9A3412),
-                mountainFar = Color(0xFF431426),
-                shoreSilhouette = Color(0xFF1F0D18),
-                waterDeep = Color(0xFF1E1B4B),
-                waterHighlight = Color(0xFFF59E0B),
+                skyTop = Color(0xFF7EA2CB),
+                skyBottom = Color(0xFFF8CCA2),
+                mountainFar = Color(0xFFC5825E),
+                shoreSilhouette = Color(0xFFA66640),
+                waterDeep = Color(0xFF1D625D),
+                waterHighlight = Color(0xFF539F90),
             )
     }

@@ -13,13 +13,13 @@ import com.google.android.filament.Texture
 import com.google.android.filament.View
 import com.google.android.filament.Viewport
 
-private const val REFLECTION_WIDTH = 512
-private const val REFLECTION_HEIGHT = 256
+private const val REFLECTION_WIDTH = 768
+private const val REFLECTION_HEIGHT = 384
 
 /**
  * Offscreen real-time planar reflection pass using Filament `RenderTarget` + `renderStandaloneView`.
- * Captures an inverted-Y mirror camera view BEFORE `Renderer.beginFrame()` in `onFrame` with
- * zero per-frame allocations, powering crisp water reflections of trees, rocks, arches, and sky.
+ * Captures an inverted-Y mirror camera view at `768x384` BEFORE `Renderer.beginFrame()` in `onFrame`
+ * with zero per-frame allocations, powering crisp water reflections of conifers, boulders, portals, and sky.
  */
 class PlanarReflectionController(
     private val engine: Engine,
@@ -56,6 +56,8 @@ class PlanarReflectionController(
 
     private val reflectionCamEntity: Int = EntityManager.get().create()
     private val reflectionCamera: Camera = engine.createCamera(reflectionCamEntity)
+    private val fogOptions = View.FogOptions()
+    private val fogColorBuf = FloatArray(3)
     private val reflectionView: View =
         engine.createView().apply {
             scene = mainScene
@@ -69,20 +71,32 @@ class PlanarReflectionController(
 
     fun applyBiome(biome: Rowing3DBiome) {
         val cfg = filamentBiomeConfig(biome)
-        reflectionView.fogOptions =
-            View.FogOptions().apply {
-                enabled = true
-                distance = cfg.fogDistance
-                cutOffDistance = 980f
-                maximumOpacity = 0.58f
-                height = 28f
-                heightFalloff = cfg.fogHeightFalloff
-                color = floatArrayOf(cfg.fogColor.r, cfg.fogColor.g, cfg.fogColor.b)
-                density = cfg.fogDensity
-                inScatteringStart = 40f
-                inScatteringSize = 120f
-                fogColorFromIbl = false
-            }
+        fogColorBuf[0] = cfg.fogColor.r
+        fogColorBuf[1] = cfg.fogColor.g
+        fogColorBuf[2] = cfg.fogColor.b
+        fogOptions.apply {
+            enabled = true
+            distance = cfg.fogDistance
+            cutOffDistance = 980f
+            maximumOpacity = cfg.fogMaxOpacity
+            height = 18f
+            heightFalloff = cfg.fogHeightFalloff
+            color = fogColorBuf
+            density = cfg.fogDensity
+            inScatteringStart = 95f
+            inScatteringSize = 180f
+            fogColorFromIbl = false
+        }
+        reflectionView.fogOptions = fogOptions
+    }
+
+    fun syncDynamicFogColor(fogRgb: FloatArray) {
+        if (!fogOptions.enabled) return
+        fogColorBuf[0] = fogRgb[0]
+        fogColorBuf[1] = fogRgb[1]
+        fogColorBuf[2] = fogRgb[2]
+        fogOptions.color = fogColorBuf
+        reflectionView.fogOptions = fogOptions
     }
 
     fun renderReflection(

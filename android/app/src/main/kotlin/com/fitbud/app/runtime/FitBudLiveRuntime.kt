@@ -33,6 +33,8 @@ import com.fitbud.core.data.google.GoogleAuthManager
 import com.fitbud.core.data.google.GoogleDriveSyncManager
 import com.fitbud.core.data.google.GoogleSignInOutcome
 import com.fitbud.core.data.google.HealthConnectReader
+import com.fitbud.core.data.hevy.ExternalImportProgress
+import com.fitbud.core.data.hevy.HevyCsvType
 import com.fitbud.core.data.hevy.HevyImportSummary
 import com.fitbud.core.data.preferences.ActiveSessionDraft
 import com.fitbud.core.data.preferences.AppPreferencesStore
@@ -317,6 +319,9 @@ class FitBudLiveRuntime
         private val mutableLastHevyImportSummary = MutableStateFlow<HevyImportSummary?>(null)
         val lastHevyImportSummary: StateFlow<HevyImportSummary?> = mutableLastHevyImportSummary.asStateFlow()
 
+        private val mutableExternalImportProgress = MutableStateFlow<ExternalImportProgress?>(null)
+        val externalImportProgress: StateFlow<ExternalImportProgress?> = mutableExternalImportProgress.asStateFlow()
+
         private val mutableActionFeedback = MutableStateFlow<ActionFeedbackNotice?>(null)
         val actionFeedback: StateFlow<ActionFeedbackNotice?> = mutableActionFeedback.asStateFlow()
 
@@ -379,8 +384,11 @@ class FitBudLiveRuntime
             }
             val weightUnit = runCatching { WeightUnit.valueOf(savedPrefs.weightUnit) }.getOrDefault(WeightUnit.KG)
             val theme =
-                runCatching { AppThemePreference.valueOf(savedPrefs.themePreference) }
-                    .getOrDefault(AppThemePreference.DARK)
+                when (savedPrefs.themePreference) {
+                    "MERIDIAN_DARK" -> AppThemePreference.DARK
+                    "SYSTEM" -> AppThemePreference.SYSTEM
+                    else -> AppThemePreference.LIGHT
+                }
             deviceDiscovery.updatePreferences(weightUnit, savedPrefs.autoPauseEnabled, theme)
             if (!savedPrefs.driveFolderUri.isNullOrBlank()) {
                 currentGoogleProfile =
@@ -518,7 +526,8 @@ class FitBudLiveRuntime
             appPreferencesStore.savePreferences(
                 weightUnit = ui.weightUnit.name,
                 autoPauseEnabled = ui.autoPauseEnabled,
-                themePreference = ui.themePreference.name,
+                themePreference =
+                    if (ui.themePreference == AppThemePreference.DARK) "MERIDIAN_DARK" else ui.themePreference.name,
             )
             appPreferencesStore.saveCustomRowingCourses(rowing.uiState.value.allCourses)
             appPreferencesStore.flushSync()
@@ -669,7 +678,12 @@ class FitBudLiveRuntime
             appPreferencesStore.savePreferences(
                 weightUnit = syncedWeightUnit.name,
                 autoPauseEnabled = currentPrefs.autoPauseEnabled,
-                themePreference = currentPrefs.themePreference.name,
+                themePreference =
+                    if (currentPrefs.themePreference == AppThemePreference.DARK) {
+                        "MERIDIAN_DARK"
+                    } else {
+                        currentPrefs.themePreference.name
+                    },
             )
             scope.launch {
                 repository.saveUserProfile(profile, System.currentTimeMillis())
@@ -691,7 +705,8 @@ class FitBudLiveRuntime
             appPreferencesStore.savePreferences(
                 weightUnit = weightUnit.name,
                 autoPauseEnabled = autoPauseEnabled,
-                themePreference = themePreference.name,
+                themePreference =
+                    if (themePreference == AppThemePreference.DARK) "MERIDIAN_DARK" else themePreference.name,
             )
             val targetUnitSystem =
                 if (weightUnit == WeightUnit.LB) MeasurementUnitSystem.IMPERIAL else MeasurementUnitSystem.METRIC
@@ -1100,18 +1115,57 @@ class FitBudLiveRuntime
 
         suspend fun exportHistoryJson(): String = repository.exportFullHistoryJson()
 
+        fun beginExternalImport(
+            sourceLabel: String = "Hevy",
+            stageLabel: String = "Leyendo archivo externo...",
+        ) {
+            mutableExternalImportProgress.value =
+                ExternalImportProgress(
+                    sourceLabel = sourceLabel,
+                    stageLabel = stageLabel,
+                    fraction = null,
+                )
+        }
+
+        fun dismissHevyImportSummary() {
+            mutableLastHevyImportSummary.value = null
+        }
+
         suspend fun importHevyCsv(csvText: String): HevyImportSummary {
-            val summary = repository.importHevyCsv(csvText)
-            mutableLastHevyImportSummary.value = summary
-            showActionFeedback(
-                title = if (summary.errorMessage == null) "Importación de Hevy completada" else "Error en Hevy CSV",
-                message = summary.toUserMessage(),
-                isError = summary.errorMessage != null,
-            )
+            mutableExternalImportProgress.value =
+                ExternalImportProgress(
+                    sourceLabel = "Hevy",
+                    stageLabel = "Analizando datos de Hevy...",
+                    fraction = IMPORT_START_FRACTION,
+                )
+            val summary =
+                try {
+                    repository.importHevyCsv(
+                        csvText = csvText,
+                        onProgress = { progress -> mutableExternalImportProgress.value = progress },
+                    )
+                } finally {
+                    mutableExternalImportProgress.value = null
+                }
+            val showAhaModal =
+                summary.errorMessage == null &&
+                    summary.type == HevyCsvType.WORKOUTS &&
+                    summary.workoutsImported > 0
+            if (showAhaModal) {
+                mutableLastHevyImportSummary.value = summary
+            } else {
+                mutableLastHevyImportSummary.value = null
+                showActionFeedback(
+                    title = if (summary.errorMessage == null) "Importación de Hevy completada" else "Error en Hevy CSV",
+                    message = summary.toUserMessage(),
+                    isError = summary.errorMessage != null,
+                )
+            }
             return summary
         }
 
         fun notifyHevyReadError(message: String) {
+            mutableExternalImportProgress.value = null
             showActionFeedback(title = "Importación de Hevy", message = message, isError = true)
         }
 
@@ -1197,7 +1251,7 @@ class FitBudLiveRuntime
                 }
             }
             scope.launch {
-                repository.observeRecentSessions().collectLatest { sessions ->
+                repository.observeAllActiveSessions().collectLatest { sessions ->
                     history.loadSessions(sessions, System.currentTimeMillis())
                     recomputeReadinessSnapshot()
                     if (mutableRecommendation.value == null) {
@@ -2045,6 +2099,7 @@ class FitBudLiveRuntime
             private const val SCAN_DURATION_SECONDS = 10
             private const val SCAN_COOLDOWN_SECONDS = 3
             private const val MILLIS_PER_DAY = 86_400_000L
+            private const val IMPORT_START_FRACTION = 0.05f
         }
     }
 

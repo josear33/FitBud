@@ -9,6 +9,8 @@
 
 ---
 
+> **Nota de evolución visual (histórico):** El sistema de diseño activo es [`UI-0007`](./UI-0007-meridian-alpine-field-os-design-system.md) (*FitBud Meridian — Alpine Field OS*). Este documento permanece `Approved` como referencia histórica de trazabilidad de olas 8–9.
+
 ## 1. Propósito y decisiones confirmadas
 
 Evolución visual integral de FitBud hacia **Kinetic Ribbon × Split Horizon**, manteniendo cero cambios en lógica de dominio (`core/domain`), persistencia de sesiones (`core/data`, salvo la preferencia `thumbRailSide`), protocolos BLE/FTMS (`core/ble`), Wear OS (`core/wearable`) y motor 3D Filament (`engine3d/`).

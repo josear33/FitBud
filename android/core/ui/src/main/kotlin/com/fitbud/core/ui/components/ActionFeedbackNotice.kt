@@ -18,8 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import com.fitbud.core.ui.theme.FitBudColors
 import com.fitbud.core.ui.theme.FitBudDimens
+import com.fitbud.core.ui.theme.FitBudThemeTokens
 import kotlinx.coroutines.delay
 
 data class ActionFeedbackNotice(
@@ -39,14 +39,15 @@ fun AutoDismissNotificationModal(
         delay(durationMillis)
         onDismiss()
     }
-    val accent = if (notice.isError) FitBudColors.DangerDark else FitBudColors.PrimaryEmerald
+    val ext = FitBudThemeTokens.extended
+    val accent = if (notice.isError) ext.danger else ext.glacierFjord
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             modifier = Modifier.fillMaxWidth().clickable(onClick = onDismiss),
-            shape = RoundedCornerShape(FitBudDimens.CornerMd),
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            border = BorderStroke(1.5.dp, accent),
-            tonalElevation = 6.dp,
+            shape = RoundedCornerShape(FitBudDimens.CornerLg),
+            color = ext.surfaceParchment,
+            border = BorderStroke(FitBudDimens.BorderArchitectural, ext.borderStrong),
+            tonalElevation = 0.dp,
         ) {
             Column(
                 modifier = Modifier.padding(FitBudDimens.SpaceLg),
@@ -61,7 +62,7 @@ fun AutoDismissNotificationModal(
                 Text(
                     text = notice.message,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = ext.inkPrimary,
                 )
             }
         }

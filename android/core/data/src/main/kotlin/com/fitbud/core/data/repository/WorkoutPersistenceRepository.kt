@@ -14,6 +14,7 @@ import com.fitbud.core.data.db.WorkoutSessionEntity
 import com.fitbud.core.data.db.toDomain
 import com.fitbud.core.data.db.toEntity
 import com.fitbud.core.data.export.HistoryJsonExporter
+import com.fitbud.core.data.hevy.ExternalImportProgress
 import com.fitbud.core.data.hevy.HevyCsvImporter
 import com.fitbud.core.data.hevy.HevyImportSummary
 import com.fitbud.core.data.performance.MetricSampleBatchBuffer
@@ -156,6 +157,8 @@ class WorkoutPersistenceRepository
         fun observeRecentSessions(limit: Int = DEFAULT_HISTORY_LIMIT): Flow<List<WorkoutSessionEntity>> =
             workoutSessionDao.observeRecentSessions(limit)
 
+        fun observeAllActiveSessions(): Flow<List<WorkoutSessionEntity>> = workoutSessionDao.observeAllActiveSessions()
+
         fun observeAllStrengthSets(): Flow<List<StrengthSetLogEntity>> = strengthLogDao.observeAllActiveSets()
 
         fun observeUserProfile(): Flow<UserPhysiologyProfile?> =
@@ -167,7 +170,13 @@ class WorkoutPersistenceRepository
         fun observeExercises(): Flow<List<ExerciseDefinition>> =
             exerciseCatalogDao.observeAllActive().map { list -> list.map { it.toDomain() } }
 
-        suspend fun importHevyCsv(csvText: String): HevyImportSummary = hevyCsvImporter.importCsv(csvText)
+        suspend fun importHevyCsv(
+            csvText: String,
+            onProgress: (ExternalImportProgress) -> Unit = {},
+        ): HevyImportSummary =
+            withContext(Dispatchers.IO) {
+                hevyCsvImporter.importCsv(csvText, onProgress = onProgress)
+            }
 
         companion object {
             const val DEFAULT_HISTORY_LIMIT = 500

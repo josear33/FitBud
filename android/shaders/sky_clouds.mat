@@ -3,7 +3,7 @@ material {
     shadingModel : unlit,
     vertexDomain : object,
     culling : none,
-    depthWrite : false,
+    depthWrite : true,
     depthCulling : true,
     parameters : [
         { type : float,  name : time },
@@ -19,43 +19,101 @@ material {
 }
 
 fragment {
-    float hash21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
-    float valueNoise(vec2 p) {
-        vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
-        return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x), mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x), u.y);
+    float hash21(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
     }
-    float fbmClouds(vec2 p) {
-        float v = 0.0, a = 0.55; mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
-        for (int i = 0; i < 4; i++) { v += a * valueNoise(p); p = rot * p * 2.02; a *= 0.45; }
-        return v;
+
+    float polyCircle(vec2 q, float sides, float radius, float phase) {
+        float a = atan(q.y, q.x) + phase;
+        float r = 6.2831853 / sides;
+        return cos(floor(0.5 + a / r) * r - a) * length(q) - radius;
     }
+
+    float facetCloudMask(vec2 p, vec2 center, vec2 scale, float drift) {
+        vec2 q = (p - vec2(center.x + drift, center.y)) / scale;
+        // Straight-edged angular polygons resemble hand-modeled low-poly cloud meshes
+        float p1 = polyCircle(vec2(q.x * 0.96, (q.y - 0.14) * 1.22), 7.0, 0.49, 0.25);
+        float p2 = polyCircle(vec2((q.x + 0.50) * 1.08, (q.y + 0.05) * 1.48), 6.0, 0.37, 0.52);
+        float p3 = polyCircle(vec2((q.x - 0.54) * 1.05, (q.y + 0.07) * 1.50), 6.0, 0.35, 0.18);
+        float p4 = polyCircle(vec2((q.x - 0.05) * 1.20, (q.y - 0.36) * 1.52), 5.0, 0.29, 0.40);
+        float d = min(min(p1, p4), min(p2, p3));
+        // Angular tilted underside facet
+        float baseLeft = (-0.21 + 0.10 * q.x) - q.y;
+        float baseRight = (-0.19 - 0.08 * q.x) - q.y;
+        return max(d, max(baseLeft, baseRight));
+    }
+
+    vec3 shadeFacetedCloud(vec2 p, vec2 center, vec2 scale, float drift, vec3 litCol, vec3 shadeCol) {
+        vec2 q = (p - vec2(center.x + drift, center.y)) / scale;
+        // Discrete triangular facets for authentic flat-shaded low-poly look
+        vec2 g = vec2(q.x * 3.8 + q.y * 1.1, q.y * 3.6);
+        vec2 cell = floor(g);
+        vec2 f = fract(g);
+        float tri = (f.x + f.y > 1.0) ? 1.0 : 0.0;
+        float cellRand = hash21(cell + vec2(tri * 17.3, tri * 7.1));
+        float plane = q.y * 1.35 - q.x * 0.24 + (cellRand - 0.5) * 0.55;
+        float band = floor(clamp(plane + 0.55, 0.0, 0.999) * 3.0) / 2.0;
+        vec3 midCol = mix(shadeCol, litCol, 0.56);
+        return (band < 0.25) ? shadeCol : ((band < 0.75) ? midCol : litCol);
+    }
+
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
         vec3 dir = normalize(getWorldPosition() - getWorldCameraPosition());
         vec3 sunD = normalize(materialParams.sunDir);
         float elev = clamp(dir.y, 0.0, 1.0);
-        vec3 sky = mix(materialParams.horizonColor, materialParams.zenithColor, pow(elev, 0.55));
 
+        // Airy pale cerulean zenith blending into warm golden-peach alpine valley glow
+        vec3 sky = mix(materialParams.horizonColor, materialParams.zenithColor, pow(elev, 0.48));
+        float valleyAlign = max(-dir.z, 0.0);
+        float valleyNotch = exp(-pow(dir.x / 0.42, 2.0)) * pow(valleyAlign, 1.5);
+        float horizonGlow = pow(1.0 - elev, 2.5);
+        sky = mix(sky, materialParams.horizonColor, horizonGlow * 0.56);
+        sky += materialParams.sunGlowColor * valleyNotch * pow(1.0 - elev, 1.8) * 0.48;
+
+        // Soft warm Mie scatter & sunlit haze in sun direction
         float sunDot = max(dot(dir, sunD), 0.0);
-        sky += materialParams.sunGlowColor * pow(sunDot, 8.0) * 0.25;
-        sky += materialParams.sunColor * smoothstep(0.9965, 0.9990, sunDot) * 1.4;
+        sky += materialParams.sunGlowColor * pow(sunDot, 4.0) * 0.20;
+        sky += materialParams.sunColor * smoothstep(0.9960, 0.9992, sunDot) * 0.55;
 
-        // Soft puffy creamy-peach clouds like the reference video
+        // Stylized low-poly faceted clouds matching the reference composition
         float cover = clamp(materialParams.cloudCover, 0.0, 1.0);
-        if (cover > 0.01 && dir.y > 0.03) {
+        if (cover > 0.05 && dir.y > 0.04 && dir.z < 0.05) {
             float t = materialParams.time;
-            vec2 cloudUV = dir.xz / (dir.y + 0.26) * 0.65 + vec2(t * 0.005, t * 0.003);
-            float baseN = fbmClouds(cloudUV);
-            float puffN = fbmClouds(cloudUV * 2.15 - vec2(t * 0.003, 0.0));
-            float shape = baseN * 0.76 + puffN * 0.24;
+            float drift = sin(t * 0.015) * 0.014;
+            vec2 skyXY = vec2(dir.x / max(valleyAlign, 0.25), dir.y / max(valleyAlign, 0.25));
+            float edgeSoft = 0.005;
 
-            float thresh = mix(0.82, 0.50, cover);
-            float density = smoothstep(thresh, thresh + 0.14, shape);
-            float litGrad = smoothstep(thresh + 0.02, thresh + 0.22, shape);
-            vec3 cloudCol = mix(materialParams.cloudShadowColor, materialParams.cloudLightColor, mix(0.30, 1.0, litGrad));
-            float horizonFade = smoothstep(0.03, 0.18, dir.y);
-            sky = mix(sky, cloudCol, density * horizonFade * 0.92);
+            // Upper-right hero low-poly cloud (crisp flat-shaded cream / warm taupe facets)
+            float d1 = facetCloudMask(skyXY, vec2(0.39, 0.29), vec2(0.185, 0.088), drift);
+            if (d1 < edgeSoft) {
+                float a1 = (1.0 - smoothstep(-0.004, edgeSoft, d1)) * 0.96;
+                vec3 c1 = shadeFacetedCloud(skyXY, vec2(0.39, 0.29), vec2(0.185, 0.088), drift,
+                    materialParams.cloudLightColor * 1.12, materialParams.cloudShadowColor * 0.78);
+                sky = mix(sky, c1, a1);
+            }
+
+            // Left-mid warm sunlit cloud above the left valley slope
+            float d2 = facetCloudMask(skyXY, vec2(-0.24, 0.205), vec2(0.125, 0.058), drift * 0.7);
+            if (d2 < edgeSoft) {
+                float a2 = (1.0 - smoothstep(-0.004, edgeSoft, d2)) * 0.90;
+                vec3 c2 = shadeFacetedCloud(skyXY, vec2(-0.24, 0.205), vec2(0.125, 0.058), drift * 0.7,
+                    materialParams.cloudLightColor * 1.08, mix(materialParams.cloudShadowColor * 0.85, materialParams.horizonColor, 0.30));
+                sky = mix(sky, c2, a2);
+            }
+
+            // Distant small cloud puff near center-right
+            float d3 = facetCloudMask(skyXY, vec2(0.12, 0.148), vec2(0.072, 0.036), -drift * 0.5);
+            if (d3 < edgeSoft) {
+                float a3 = (1.0 - smoothstep(-0.004, edgeSoft, d3)) * 0.84;
+                vec3 c3 = shadeFacetedCloud(skyXY, vec2(0.12, 0.148), vec2(0.072, 0.036), -drift * 0.5,
+                    materialParams.cloudLightColor * 1.06, mix(materialParams.cloudShadowColor * 0.88, materialParams.horizonColor, 0.42));
+                sky = mix(sky, c3, a3);
+            }
         }
-        material.baseColor = vec4(sky, 1.0);
+
+        // Balanced HDR linear radiance under AgX (luminous golden-hour sky without bleaching to grey)
+        material.baseColor = vec4(0.0, 0.0, 0.0, 1.0);
+        material.emissive = vec4(sky * 1.28, 0.0);
     }
 }

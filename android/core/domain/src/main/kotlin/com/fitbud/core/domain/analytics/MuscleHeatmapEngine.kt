@@ -63,6 +63,7 @@ object MuscleHeatmapEngine {
         samples: List<CompletedSetMuscleSample>,
         catalogById: Map<String, ExerciseDefinition>,
         nowUtcMillis: Long,
+        minFullScaleSets: Double = 0.0,
     ): MuscleHeatmapSnapshot {
         val weighted = mutableMapOf<MuscleGroup, Double>()
         val lastTrained = mutableMapOf<MuscleGroup, Long>()
@@ -79,8 +80,9 @@ object MuscleHeatmapEngine {
                     }
             }
 
-        val maxVolume = weighted.values.maxOrNull()?.takeIf { it > 0.0 } ?: 1.0
-        val normalized = weighted.mapValues { (_, v) -> (v / maxVolume).toFloat().coerceIn(0f, 1f) }
+        val maxVolume = weighted.values.maxOrNull()?.takeIf { it > 0.0 } ?: 0.0
+        val scaleDenom = maxOf(maxVolume, minFullScaleSets).takeIf { it > 0.0 } ?: 1.0
+        val normalized = weighted.mapValues { (_, v) -> (v / scaleDenom).toFloat().coerceIn(0f, 1f) }
         val fatigue =
             MuscleGroup.entries.associateWith { muscle ->
                 fatigueLevelFor(lastTrained[muscle], nowUtcMillis)

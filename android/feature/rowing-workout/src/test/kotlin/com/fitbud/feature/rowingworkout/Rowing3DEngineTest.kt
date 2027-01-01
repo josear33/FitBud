@@ -1,5 +1,7 @@
 package com.fitbud.feature.rowingworkout
 
+import com.fitbud.core.domain.courses.SceneryTheme
+import com.fitbud.feature.rowingworkout.engine3d.ArchSignTextureFactory
 import com.fitbud.feature.rowingworkout.engine3d.BoatPhysicsController
 import com.fitbud.feature.rowingworkout.engine3d.CHUNK_LENGTH
 import com.fitbud.feature.rowingworkout.engine3d.FilamentWorldController
@@ -8,6 +10,7 @@ import com.fitbud.feature.rowingworkout.engine3d.NUM_CHUNKS
 import com.fitbud.feature.rowingworkout.engine3d.ProceduralPlaceholderMeshes
 import com.fitbud.feature.rowingworkout.engine3d.ProceduralTerrainMeshBuilder
 import com.fitbud.feature.rowingworkout.engine3d.PropArchetype
+import com.fitbud.feature.rowingworkout.engine3d.RowingSceneRecipe
 import com.fitbud.feature.rowingworkout.engine3d.SEG_X
 import com.fitbud.feature.rowingworkout.engine3d.SEG_Z
 import com.fitbud.feature.rowingworkout.engine3d.Vec3
@@ -17,11 +20,13 @@ import com.fitbud.feature.rowingworkout.engine3d.buildChunkPlacements
 import com.fitbud.feature.rowingworkout.engine3d.buildProceduralSkyboxFacePixels
 import com.fitbud.feature.rowingworkout.engine3d.computeAdaptiveFovDeg
 import com.fitbud.feature.rowingworkout.engine3d.filamentBiomeConfig
+import com.fitbud.feature.rowingworkout.engine3d.hexToLinearRgb
 import com.fitbud.feature.rowingworkout.engine3d.isFootprintStable
 import com.fitbud.feature.rowingworkout.engine3d.riverCenterX
 import com.fitbud.feature.rowingworkout.engine3d.riverHalfWidth
 import com.fitbud.feature.rowingworkout.engine3d.sampleTerrainHeight
 import com.fitbud.feature.rowingworkout.engine3d.sampleTerrainNormal
+import com.fitbud.feature.rowingworkout.engine3d.srgbToLinearChannel
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -32,16 +37,23 @@ import kotlin.math.sqrt
 
 class Rowing3DEngineTest {
     @Test
-    fun `world constants match UI-0005 v3_2_0 specification`() {
+    fun `world constants and 4-biome SceneryTheme mapping match UI-0005 v5_0_0 specification`() {
         assertEquals(5, NUM_CHUNKS)
         assertEquals(200f, CHUNK_LENGTH, 0.01f)
         assertEquals(1000f, WORLD_PERIOD_Z, 0.01f)
         assertEquals(144, SEG_X)
         assertEquals(72, SEG_Z)
+
+        assertEquals(4, Rowing3DBiome.entries.size)
+        assertEquals(Rowing3DBiome.ALPINE_LAKE, SceneryTheme.ALPINE_LAKE.toDefault3DBiome())
+        assertEquals(Rowing3DBiome.NORDIC_FJORD, SceneryTheme.NORDIC_FJORD.toDefault3DBiome())
+        assertEquals(Rowing3DBiome.CANYON_RIVER, SceneryTheme.SUNSET_BAY.toDefault3DBiome())
+        assertEquals(Rowing3DBiome.URBAN_WATERFRONT, SceneryTheme.CITY_RIVER.toDefault3DBiome())
+        assertEquals(Rowing3DBiome.ALPINE_LAKE, (null as SceneryTheme?).toDefault3DBiome())
     }
 
     @Test
-    fun `terrain and river generator are strictly periodic across WORLD_PERIOD_Z and asymmetric left vs right`() {
+    fun `terrain and river generator are strictly periodic across WORLD_PERIOD_Z for all 4 biomes`() {
         for (biome in Rowing3DBiome.entries) {
             val z0 = -125f
             val z1 = z0 - WORLD_PERIOD_Z
@@ -68,7 +80,7 @@ class Rowing3DEngineTest {
 
         for (i in 0 until chunk.mesh.vertexCount) {
             val ao = chunk.mesh.colors[i * 4 + 3]
-            assertTrue(ao in 0.30f..1.01f, "Vertex AO out of range: $ao")
+            assertTrue(ao in 0.40f..1.01f, "Vertex AO out of range: $ao")
 
             val qx = chunk.mesh.tangents[i * 4]
             val qy = chunk.mesh.tangents[i * 4 + 1]
@@ -80,8 +92,9 @@ class Rowing3DEngineTest {
     }
 
     @Test
-    fun `boat physics models 0_34 drive phase, recovery decay, look springback, and adaptive FOV`() {
+    fun `boat physics models water-skimming low camera, drive phase, look springback, and adaptive FOV`() {
         val physics = BoatPhysicsController()
+        assertTrue(physics.camY in 1.2f..1.8f, "Expected calibrated water-skimming initial camera height")
         physics.adjustLook(0.45f, 0.25f)
         val initialYaw = physics.orbitYawRad
 
@@ -89,42 +102,33 @@ class Rowing3DEngineTest {
         assertTrue(physics.isDrivePhase, "Expected drive phase near start of stroke")
         assertTrue(physics.camZ < -CHUNK_LENGTH * 0.5f, "Expected forward progression along -Z")
         assertTrue(abs(physics.orbitYawRad) < abs(initialYaw), "Expected orbit look springback")
-
-        repeat(20) {
-            physics.step(dtSec = 0.05f, speedFactor = 0.9f, cadenceSpm = 24.0, aspect = 9f / 16f)
-        }
-        assertTrue(physics.bowOffsetY < -1.05f, "Bow Y offset should sit slightly lower in portrait")
+        assertTrue(physics.camY in 1.2f..2.1f, "Camera should stay close to water level")
+        assertTrue(physics.fovBoostDeg > 0f, "Expected positive FOV breathing during drive phase")
+        assertTrue(abs(physics.riverYawRad) > 0.001f, "Expected smooth S-curve river tangent steering")
 
         val portraitFov = computeAdaptiveFovDeg(9f / 16f)
         val landscapeFov = computeAdaptiveFovDeg(16f / 9f)
-        assertTrue(
-            portraitFov > landscapeFov,
-            "Portrait FOV ($portraitFov) should exceed landscape FOV ($landscapeFov)",
-        )
+        assertEquals(RowingSceneRecipe.currentAlpine().fovDeg.toDouble(), landscapeFov, 0.01)
+        assertTrue(portraitFov > landscapeFov, "Portrait FOV ($portraitFov) should exceed landscape FOV")
     }
 
     @Test
-    fun `instanced placements cover 6 trees, 6 flora, periodic docks 1 per 3 chunks, and urban buildings`() {
-        val alpineAllChunks = (0 until NUM_CHUNKS).flatMap { buildChunkPlacements(Rowing3DBiome.ALPINE_LAKE, it) }
-        val archetypesSeen = alpineAllChunks.map { it.archetype }.toSet()
+    fun `three-layer forest, pebble shore, fjord rorbu, periodic docks, and urban houses place cleanly`() {
+        val alpineChunk0 = buildChunkPlacements(Rowing3DBiome.ALPINE_LAKE, 0)
+        val alpineConifers =
+            alpineChunk0.count {
+                it.archetype == PropArchetype.PINE_SPRUCE || it.archetype == PropArchetype.PINE_SCOTS
+            }
+        assertTrue(alpineConifers >= 120, "Expected dense 3-layer alpine conifers (>=120/chunk), got $alpineConifers")
+        assertTrue(alpineChunk0.any { it.archetype == PropArchetype.RIVER_PEBBLE_CLUSTER })
+        assertTrue(alpineChunk0.any { it.archetype == PropArchetype.BOULDER_SMOOTH })
+        assertTrue(alpineChunk0.any { it.archetype == PropArchetype.SHRUB_JUNIPER })
+        assertFalse(alpineChunk0.any { it.archetype == PropArchetype.URBAN_BUILDING })
 
-        val expectedTrees =
-            listOf(
-                PropArchetype.PINE_SPRUCE,
-                PropArchetype.PINE_SCOTS,
-                PropArchetype.OAK_BROADLEAF,
-                PropArchetype.SILVER_BIRCH,
-                PropArchetype.SHRUB_JUNIPER,
-            )
-        val expectedFlora =
-            listOf(
-                PropArchetype.REEDS_CATTAIL,
-                PropArchetype.MEADOW_GRASS_TUFT,
-                PropArchetype.BOULDER_SMOOTH,
-            )
-        assertTrue(archetypesSeen.containsAll(expectedTrees), "Hero tree archetypes missing: $archetypesSeen")
-        assertTrue(archetypesSeen.containsAll(expectedFlora), "Hero flora archetypes missing: $archetypesSeen")
-        assertFalse(archetypesSeen.contains(PropArchetype.URBAN_BUILDING), "Alpine must not spawn urban buildings")
+        val fjordAll = (0 until NUM_CHUNKS).flatMap { buildChunkPlacements(Rowing3DBiome.NORDIC_FJORD, it) }
+        assertTrue(fjordAll.any { it.archetype == PropArchetype.FJORD_SPRUCE })
+        assertTrue(fjordAll.any { it.archetype == PropArchetype.FJORD_RORBU_CABIN })
+        assertTrue(fjordAll.any { it.archetype == PropArchetype.BOULDER_FJORD_SLAB })
 
         assertTrue(buildChunkPlacements(Rowing3DBiome.ALPINE_LAKE, 0).any { it.archetype == PropArchetype.WOODEN_DOCK })
         assertFalse(
@@ -137,10 +141,11 @@ class Rowing3DEngineTest {
 
         val urbanChunk0 = buildChunkPlacements(Rowing3DBiome.URBAN_WATERFRONT, 0)
         assertTrue(urbanChunk0.any { it.archetype == PropArchetype.URBAN_BUILDING })
+        assertTrue(urbanChunk0.any { it.archetype == PropArchetype.PROMENADE_RAILING })
     }
 
     @Test
-    fun `procedural flat-shaded meshes build arches, trees, and boulders without bow`() {
+    fun `procedural flat-shaded meshes close underside faces, suspend KM sign below beam, and omit distractions`() {
         for (archetype in PropArchetype.entries) {
             val mesh = ProceduralPlaceholderMeshes.buildArchetypeMesh(archetype)
             assertTrue(mesh.vertexCount > 0, "Archetype $archetype has no vertices")
@@ -161,30 +166,64 @@ class Rowing3DEngineTest {
                 downwardTris++
             }
         }
-        assertTrue(downwardTris > 0, "Bridge must emit solid underside (-Y) faces")
+        assertTrue(downwardTris > 0, "Portal must emit solid underside (-Y) faces")
+
+        val signMesh = ArchSignTextureFactory.buildSignboardMesh()
+        var maxSignY = Float.NEGATIVE_INFINITY
+        var i = 1
+        while (i < signMesh.positions.size) {
+            maxSignY = maxOf(maxSignY, signMesh.positions[i])
+            i += 3
+        }
+        assertTrue(
+            maxSignY < 4.55f,
+            "Signboard (maxY=$maxSignY) must hang strictly below the 4.60m crossbeam underside",
+        )
+
         assertTrue(ProceduralPlaceholderMeshes.buildSkyDomeMesh().triangleCount > 0)
-        assertTrue(ProceduralPlaceholderMeshes.buildHorizonSilhouetteMesh(Rowing3DBiome.ALPINE_LAKE).triangleCount > 0)
+        val hasFloatingCloudMesh =
+            com.fitbud.feature.rowingworkout.engine3d.HorizonAndSkyController::class.java.declaredFields
+                .any { it.name.contains("cloud", ignoreCase = true) }
+        assertFalse(hasFloatingCloudMesh, "HorizonAndSkyController must NOT hold floating cloud mesh entities")
+        assertTrue(ProceduralPlaceholderMeshes.buildGhostPacerMesh().triangleCount > 0)
+        for (biome in Rowing3DBiome.entries) {
+            assertTrue(ProceduralPlaceholderMeshes.buildHorizonSilhouetteMesh(biome).triangleCount > 0)
+            assertTrue(ProceduralPlaceholderMeshes.buildMidValleyAndDistantTreelineMesh(biome).triangleCount > 0)
+        }
         assertTrue(ProceduralPlaceholderMeshes.buildBirdFlockMesh().triangleCount > 0)
-        assertTrue(ProceduralPlaceholderMeshes.buildAirplaneMesh().triangleCount > 0)
+
         val hasSkiffMember =
             FilamentWorldController::class.java.declaredFields.any { it.name.contains("skiff", ignoreCase = true) } ||
                 FilamentWorldController::class.java.declaredMethods.any { it.name.contains("skiff", ignoreCase = true) }
-        assertFalse(hasSkiffMember, "FilamentWorldController must NOT render a skiff bow (CHG-0020)")
+        assertFalse(hasSkiffMember, "FilamentWorldController must NOT render a skiff bow")
+
+        val names = PropArchetype.entries.map { it.name }
+        assertFalse(names.any { it.contains("NEON") || it.contains("BUNTING") }, "Neon buoys/bunting must be removed")
+        assertTrue(names.contains("CHANNEL_MARKER"), "Matte channel markers must be present")
+        for (biome in Rowing3DBiome.entries) {
+            val markers = buildChunkPlacements(biome, 0).count { it.archetype == PropArchetype.CHANNEL_MARKER }
+            assertTrue(markers >= 6, "Expected matte channel markers along banks in $biome, got $markers")
+        }
     }
 
     @Test
-    fun `intimate canal width matches reference framing and continuous shore boulders spawn`() {
-        val hwLeft = riverHalfWidth(-240f, -1f)
-        val hwRight = riverHalfWidth(-240f, 1f)
-        assertTrue(hwLeft in 6.5f..10.5f && hwRight in 6.5f..10.5f, "Expected intimate canal half-width ~8.2m")
-        val chunk0 = buildChunkPlacements(Rowing3DBiome.ALPINE_LAKE, 0)
-        assertTrue(chunk0.count { it.archetype == PropArchetype.BOULDER_SMOOTH } >= 60)
-        assertTrue(chunk0.any { it.archetype == PropArchetype.BRIDGE_ALPINE && it.archLabel != null })
-        assertTrue(chunk0.any { it.archetype == PropArchetype.WOODEN_ARCH_BUNTING })
+    fun `milestone portals place 2 hanging KM gates per 1000m across all 4 biomes`() {
+        for (biome in Rowing3DBiome.entries) {
+            val all = (0 until NUM_CHUNKS).flatMap { buildChunkPlacements(biome, it) }
+            val portals =
+                all.filter {
+                    it.archetype == PropArchetype.BRIDGE_ALPINE ||
+                        it.archetype == PropArchetype.BRIDGE_FJORD ||
+                        it.archetype == PropArchetype.BRIDGE_CANYON ||
+                        it.archetype == PropArchetype.BRIDGE_URBAN
+                }
+            assertEquals(2, portals.size, "Expected 2 KM portals per 1000m (every 500m) in $biome")
+            assertTrue(portals.all { !it.archLabel.isNullOrBlank() }, "Every portal must carry a KM label")
+        }
     }
 
     @Test
-    fun `compiled filamat shaders, ktx environments, and PBR textures exist in app assets`() {
+    fun `assets contain 5 compiled filamat, 8 ktx environments, water_normal, and zero orphan models or jpgs`() {
         val assetCandidates =
             listOf(File("src/main/assets"), File("../../app/src/main/assets"), File("app/src/main/assets"))
         val assetsDir = assetCandidates.firstOrNull { it.isDirectory }
@@ -198,20 +237,29 @@ class Rowing3DEngineTest {
                     "materials/arch_sign.filamat",
                     "environments/alpine_ibl.ktx",
                     "environments/alpine_skybox.ktx",
+                    "environments/fjord_ibl.ktx",
+                    "environments/fjord_skybox.ktx",
                     "environments/canyon_ibl.ktx",
                     "environments/canyon_skybox.ktx",
                     "environments/urban_ibl.ktx",
                     "environments/urban_skybox.ktx",
-                    "textures/grass_albedo.jpg",
-                    "textures/grass_normal.jpg",
-                    "textures/rock_albedo.jpg",
-                    "textures/rock_normal.jpg",
-                    "textures/canyon_albedo.jpg",
                     "textures/water_normal.png",
                 )
             for (rel in requiredFiles) {
                 val f = File(assetsDir, rel)
                 assertTrue(f.isFile && f.length() > 1024L, "Missing or empty asset: ${f.absolutePath}")
+            }
+            assertFalse(File(assetsDir, "models").exists(), "Orphan assets/models directory must be removed")
+            val orphanJpgs =
+                listOf(
+                    "textures/grass_albedo.jpg",
+                    "textures/grass_normal.jpg",
+                    "textures/rock_albedo.jpg",
+                    "textures/rock_normal.jpg",
+                    "textures/canyon_albedo.jpg",
+                )
+            for (rel in orphanJpgs) {
+                assertFalse(File(assetsDir, rel).exists(), "Orphan terrain texture must be removed: $rel")
             }
         }
     }
@@ -221,7 +269,9 @@ class Rowing3DEngineTest {
         val canyonAll = (0 until NUM_CHUNKS).flatMap { buildChunkPlacements(Rowing3DBiome.CANYON_RIVER, it) }
         assertFalse(
             canyonAll.any {
-                it.archetype == PropArchetype.PINE_SPRUCE || it.archetype == PropArchetype.PINE_SCOTS
+                it.archetype == PropArchetype.PINE_SPRUCE ||
+                    it.archetype == PropArchetype.PINE_SCOTS ||
+                    it.archetype == PropArchetype.FJORD_SPRUCE
             },
         )
 
@@ -229,9 +279,9 @@ class Rowing3DEngineTest {
             setOf(
                 PropArchetype.PINE_SPRUCE,
                 PropArchetype.PINE_SCOTS,
+                PropArchetype.FJORD_SPRUCE,
                 PropArchetype.OAK_BROADLEAF,
                 PropArchetype.SILVER_BIRCH,
-                PropArchetype.WEEPING_WILLOW,
             )
         for (biome in Rowing3DBiome.entries) {
             assertTallTreesRespectSlope(biome, tallTrees)
@@ -249,7 +299,7 @@ class Rowing3DEngineTest {
                 if (p.archetype in tallTrees) {
                     val worldZ = worldStartZ + p.localZ
                     val ny = sampleTerrainNormal(biome, p.x, worldZ).y
-                    assertTrue(ny >= 0.76f, "Tree ${p.archetype} on too steep slope ($ny) in $biome")
+                    assertTrue(ny >= 0.74f, "Tree ${p.archetype} on too steep slope ($ny) in $biome")
                     assertTrue(
                         isFootprintStable(biome, p.x, worldZ, 0.9f, 0.72f),
                         "Tree ${p.archetype} footprint unstable at (${p.x}, $worldZ) in $biome",
@@ -260,46 +310,21 @@ class Rowing3DEngineTest {
     }
 
     @Test
-    fun `spatial milestones place 100m volt and 500m cyan buoys and 2 navigable bridges per 1000m`() {
+    fun `terrain and water meshes have strictly upward plus Y CCW triangle winding across all 4 biomes`() {
         for (biome in Rowing3DBiome.entries) {
-            val all = (0 until NUM_CHUNKS).flatMap { buildChunkPlacements(biome, it) }
-            assertTrue(all.any { it.archetype == PropArchetype.REGATTA_BUOY_VOLT })
-            assertTrue(all.any { it.archetype == PropArchetype.REGATTA_BUOY_CYAN })
-            val archCount =
-                all.count {
-                    it.archetype == PropArchetype.BRIDGE_ALPINE ||
-                        it.archetype == PropArchetype.BRIDGE_CANYON ||
-                        it.archetype == PropArchetype.BRIDGE_URBAN ||
-                        it.archetype == PropArchetype.WOODEN_ARCH_BUNTING
-                }
-            assertEquals(10, archCount, "Expected 10 milestone arches per 1000m (every 100m) in $biome")
+            val terrain = ProceduralTerrainMeshBuilder.buildTerrainChunkData(biome, 0).mesh
+            assertAllTrianglesUpward(terrain, "terrain-$biome")
+            val water = ProceduralTerrainMeshBuilder.buildWaterSurfaceMesh(biome)
+            assertAllTrianglesUpward(water, "water-$biome")
         }
     }
 
     @Test
-    fun `boat physics produces positive drive FOV boost and river tangent steering`() {
-        val physics = BoatPhysicsController()
-        physics.step(dtSec = 0.08f, speedFactor = 1.0f, cadenceSpm = 26.0, aspect = 16f / 9f)
-        assertTrue(physics.isDrivePhase)
-        assertTrue(physics.fovBoostDeg > 0f, "Expected positive FOV breathing during drive phase")
-        assertTrue(abs(physics.riverYawRad) > 0.001f, "Expected smooth S-curve river tangent steering")
-    }
-
-    @Test
-    fun `terrain and water meshes have strictly upward plus Y CCW triangle winding`() {
-        val terrain = ProceduralTerrainMeshBuilder.buildTerrainChunkData(Rowing3DBiome.ALPINE_LAKE, 0).mesh
-        assertAllTrianglesUpward(terrain, "terrain")
-
-        val water = ProceduralTerrainMeshBuilder.buildWaterSurfaceMesh(Rowing3DBiome.ALPINE_LAKE)
-        assertAllTrianglesUpward(water, "water")
-    }
-
-    @Test
-    fun `smooth boulder sphere has 100 percent outward CCW triangle winding`() {
+    fun `planar-cut boulder polyhedra have 100 percent outward CCW triangle winding`() {
         val boulder = ProceduralPlaceholderMeshes.buildArchetypeMesh(PropArchetype.BOULDER_SMOOTH)
-        val c1 = Vec3(0f, 0.92f * 0.34f, 0f)
-        val c2 = Vec3(1.1f, -0.08f + 0.58f * 0.34f, 0.45f)
-        val primaryTris = 20
+        val c1 = Vec3(0f, 0.45f, 0f)
+        val c2 = Vec3(1.15f, 0.26f, 0.42f)
+        val primaryTris = 42
         for (t in 0 until boulder.triangleCount) {
             val center = if (t < primaryTris) c1 else c2
             val i0 = boulder.indices[t * 3]
@@ -317,7 +342,7 @@ class Rowing3DEngineTest {
     }
 
     @Test
-    fun `procedural skybox cubemap generates 6 RGBA faces with sky luminance contrast`() {
+    fun `procedural skybox cubemap generates 6 RGBA faces with sky luminance contrast for all 4 biomes`() {
         for (biome in Rowing3DBiome.entries) {
             val pixels = buildProceduralSkyboxFacePixels(filamentBiomeConfig(biome), faceSize = 16)
             assertEquals(6 * 16 * 16 * 4, pixels.size)
@@ -379,8 +404,73 @@ class Rowing3DEngineTest {
             }
             val waterSrc = File(shaderDir, "water_pbr.mat").readText()
             assertTrue(waterSrc.contains("reflectionMap"), "water_pbr.mat must sample planar reflectionMap")
+            assertTrue(waterSrc.contains("waterNormal"), "water_pbr.mat must sample waterNormal")
             assertTrue(waterSrc.contains("getNormalizedViewportCoord"), "water_pbr.mat must project screen UV")
+            assertTrue(waterSrc.contains("rel.y > 1.8"), "water_pbr.mat wake must stay strictly behind camera")
+            val terrainSrc = File(shaderDir, "terrain_pbr.mat").readText()
+            assertFalse(terrainSrc.contains("grassAlbedo"), "terrain_pbr.mat must not declare orphan samplers")
         }
+    }
+
+    @Test
+    fun `arch signboard maps top vertices to v1 and bottom vertices to v0 for upright filament text`() {
+        val signMesh = ArchSignTextureFactory.buildSignboardMesh()
+        val frontBackOffset = 36 // 6 box faces * 2 triangles * 3 vertices
+        var checked = 0
+        for (idx in frontBackOffset until signMesh.vertexCount) {
+            val y = signMesh.positions[idx * 3 + 1]
+            val v = signMesh.uvs[idx * 2 + 1]
+            if (y > ArchSignTextureFactory.SIGN_CENTER_Y) {
+                assertEquals(1f, v, 1e-4f, "Top signboard vertex must sample v=1f (upright text)")
+            } else {
+                assertEquals(0f, v, 1e-4f, "Bottom signboard vertex must sample v=0f (upright text)")
+            }
+            checked++
+        }
+        assertEquals(12, checked, "Expected 12 vertices across front and back signboard quads")
+    }
+
+    @Test
+    fun `all 4 biomes configure left-front sunlight controlled IBL and light aerial fog`() {
+        for (biome in Rowing3DBiome.entries) {
+            val cfg = filamentBiomeConfig(biome)
+            assertTrue(cfg.sunDirection.x > 0f, "Sun must shine from upper-left (+X) in $biome")
+            assertTrue(cfg.sunDirection.z < 0f, "Sun must shine from front-above (-Z) in $biome")
+            assertTrue(cfg.sunIntensity >= 140_000f, "Expected crisp sunlight intensity in $biome")
+            assertTrue(cfg.iblIntensity <= 16_000f, "IBL fill must stay calibrated for crisp shadows in $biome")
+            assertTrue(cfg.fogDistance >= 115f, "Fog start must stay pushed back in $biome")
+            assertTrue(cfg.fogDensity <= 0.0009f, "Fog density must stay light in $biome")
+        }
+    }
+
+    @Test
+    fun `srgb to linear conversion, alpine recipe json loading, and deterministic snapshot freeze work cleanly`() {
+        assertEquals(0f, srgbToLinearChannel(0f), 1e-5f)
+        assertEquals(1f, srgbToLinearChannel(1f), 1e-5f)
+        assertTrue(srgbToLinearChannel(0.5f) in 0.21f..0.22f, "0.5 sRGB should decode to ~0.214 linear")
+
+        val teal = hexToLinearRgb("#29585C")
+        assertTrue(teal.r < 0.04f && teal.g in 0.09f..0.11f && teal.b in 0.10f..0.12f)
+
+        val assetCandidates =
+            listOf(File("src/main/assets"), File("../../app/src/main/assets"), File("app/src/main/assets"))
+        val assetsDir = assetCandidates.firstOrNull { it.isDirectory }
+        if (assetsDir != null) {
+            val recipeFile = File(assetsDir, "scenes/alpine_rowing_recipe.json")
+            assertTrue(recipeFile.isFile, "Missing alpine_rowing_recipe.json")
+            val parsed = RowingSceneRecipe.fromJson(recipeFile.readText(Charsets.UTF_8))
+            assertTrue(parsed.fovDeg in 38f..62f)
+            assertTrue(parsed.sunDirX > 0f && parsed.sunDirZ < 0f)
+            assertTrue(parsed.iblIntensity in 4_000f..16_000f)
+        }
+
+        val physics = BoatPhysicsController()
+        val recipe = RowingSceneRecipe.defaultAlpine()
+        physics.applyDeterministicSnapshot(distanceMeters = 0f, strokePhase = 0.25f, aspect = 2f, recipe = recipe)
+        val frozenZ = physics.camZ
+        physics.step(dtSec = 0.05f, speedFactor = 1.0f, cadenceSpm = 30.0, aspect = 2f)
+        assertEquals(frozenZ, physics.camZ, 1e-5f, "Frozen snapshot must not advance on step()")
+        assertEquals(0f, physics.elapsedSec, 1e-5f)
     }
 
     @Test

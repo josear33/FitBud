@@ -7,12 +7,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -27,8 +24,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -36,99 +31,30 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.fitbud.core.domain.model.HeartRateZone
-import com.fitbud.core.ui.theme.FitBudColors
 import com.fitbud.core.ui.theme.FitBudDimens
-import com.fitbud.core.ui.theme.LocalIsObsidianTheme
+import com.fitbud.core.ui.theme.FitBudThemeTokens
 import com.fitbud.core.ui.theme.colorForHeartRateZone
-import com.fitbud.core.ui.theme.labelForHeartRateZone
 import com.fitbud.core.ui.theme.tabular
 import kotlin.math.roundToInt
-
-/**
- * Technical 20dp grid texture overlay defined by UI-0002 section 2.4.
- */
-@Composable
-fun Modifier.techGridBackground(): Modifier {
-    val gridColor =
-        if (LocalIsObsidianTheme.current) {
-            FitBudColors.TechGridDark
-        } else {
-            FitBudColors.TechGridLight
-        }
-    return drawBehind {
-        val stepPx = FitBudDimens.TechGridStep.toPx()
-        var x = 0f
-        while (x <= size.width) {
-            drawLine(
-                color = gridColor,
-                start = Offset(x, 0f),
-                end = Offset(x, size.height),
-                strokeWidth = 1f,
-            )
-            x += stepPx
-        }
-        var y = 0f
-        while (y <= size.height) {
-            drawLine(
-                color = gridColor,
-                start = Offset(0f, y),
-                end = Offset(size.width, y),
-                strokeWidth = 1f,
-            )
-            y += stepPx
-        }
-    }
-}
-
-@Composable
-fun SciFiHudBackground(
-    modifier: Modifier = Modifier,
-    content: @Composable BoxScope.() -> Unit,
-) {
-    Box(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surface),
-        content = content,
-    )
-}
-
-@Composable
-fun HudPanel(
-    modifier: Modifier = Modifier,
-    accentColor: Color = MaterialTheme.colorScheme.outlineVariant,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    val shape = RoundedCornerShape(FitBudDimens.CornerMd)
-    Surface(
-        modifier = modifier.fillMaxWidth().border(1.dp, accentColor, shape),
-        shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-    ) {
-        Column(
-            modifier = Modifier.padding(FitBudDimens.SpaceLg),
-            verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
-            content = content,
-        )
-    }
-}
 
 @Composable
 fun ConnectivityStatusPill(
     label: String,
     connected: Boolean,
-    accentColor: Color = MaterialTheme.colorScheme.primary,
+    accentColor: Color = FitBudThemeTokens.extended.glacierFjord,
     modifier: Modifier = Modifier,
 ) {
-    val dotColor = if (connected) accentColor else MaterialTheme.colorScheme.outline
-    val borderColor =
-        if (connected) accentColor.copy(alpha = 0.7f) else MaterialTheme.colorScheme.outlineVariant
+    val ext = FitBudThemeTokens.extended
+    val dotColor = if (connected) accentColor else ext.inkDim
+    val borderColor = if (connected) accentColor else ext.borderStrong
     val shape = RoundedCornerShape(FitBudDimens.CornerSm)
     Surface(
-        modifier = modifier.border(1.dp, borderColor, shape).semantics { contentDescription = label },
+        modifier =
+            modifier
+                .border(FitBudDimens.BorderArchitectural, borderColor, shape)
+                .semantics { contentDescription = label },
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = ext.surfaceParchment,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = FitBudDimens.SpaceMd, vertical = FitBudDimens.SpaceSm),
@@ -145,7 +71,7 @@ fun ConnectivityStatusPill(
             Text(
                 text = label.uppercase(),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = ext.inkPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -154,48 +80,17 @@ fun ConnectivityStatusPill(
 }
 
 @Composable
-fun HeartRateZonePill(
-    bpm: Int?,
-    zone: HeartRateZone?,
-    sourceLabel: String? = null,
-    modifier: Modifier = Modifier,
-) {
-    val zoneColor = colorForHeartRateZone(zone)
-    val zoneCode = labelForHeartRateZone(zone)
-    val bpmText = bpm?.toString() ?: "--"
-    val suffix = if (sourceLabel != null) " · $sourceLabel" else ""
-    val label = "$bpmText bpm · $zoneCode$suffix"
-
-    Surface(
-        modifier =
-            modifier
-                .border(1.dp, zoneColor.copy(alpha = 0.75f), RoundedCornerShape(FitBudDimens.CornerSm))
-                .semantics { contentDescription = "Frecuencia cardíaca $label" },
-        shape = RoundedCornerShape(FitBudDimens.CornerSm),
-        color = zoneColor.copy(alpha = 0.16f),
-    ) {
-        Text(
-            text = label,
-            modifier = Modifier.padding(horizontal = FitBudDimens.SpaceMd, vertical = FitBudDimens.SpaceSm),
-            style = MaterialTheme.typography.labelLarge.tabular(),
-            color = zoneColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
 fun MetricReadoutCard(
     label: String,
     value: String,
     unit: String = "",
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+    containerColor: Color = FitBudThemeTokens.extended.surfaceParchment,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(10.dp)
+    val ext = FitBudThemeTokens.extended
+    val shape = RoundedCornerShape(FitBudDimens.CornerMd)
     Surface(
-        modifier = modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
+        modifier = modifier.border(FitBudDimens.BorderArchitectural, ext.borderStrong, shape),
         shape = shape,
         color = containerColor,
     ) {
@@ -206,7 +101,7 @@ fun MetricReadoutCard(
             Text(
                 text = label.uppercase(),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = ext.inkSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -218,13 +113,13 @@ fun MetricReadoutCard(
                     text = value,
                     style = MaterialTheme.typography.titleLarge.tabular(),
                     fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = ext.inkPrimary,
                 )
                 if (unit.isNotEmpty()) {
                     Text(
                         text = unit,
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                        color = ext.inkSecondary,
                     )
                 }
             }
@@ -281,18 +176,19 @@ fun ActiveSessionMiniBanner(
     onResumeClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val bannerShape = RoundedCornerShape(FitBudDimens.CornerFull)
+    val ext = FitBudThemeTokens.extended
+    val bannerShape = RoundedCornerShape(FitBudDimens.CornerLg)
     Surface(
         modifier =
             modifier
                 .fillMaxWidth()
                 .heightIn(min = FitBudDimens.TouchMin)
-                .border(1.dp, MaterialTheme.colorScheme.secondary, bannerShape)
+                .border(FitBudDimens.BorderArchitectural, ext.borderStrong, bannerShape)
                 .clickable(onClick = onResumeClick)
                 .semantics { contentDescription = "Reanudar sesión activa $title" },
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        color = ext.pineInk,
         shape = bannerShape,
-        tonalElevation = 4.dp,
+        tonalElevation = 0.dp,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = FitBudDimens.SpaceLg, vertical = FitBudDimens.SpaceSm),
@@ -303,21 +199,21 @@ fun ActiveSessionMiniBanner(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = "$elapsedText · $liveMetricText",
                     style = MaterialTheme.typography.bodySmall.tabular(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = Color(0xFFA5B8B0),
                     maxLines = 1,
                 )
             }
             Text(
                 text = "ABRIR →",
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
+                color = ext.electricLichen,
             )
         }
     }

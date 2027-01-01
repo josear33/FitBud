@@ -18,7 +18,6 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
-import kotlin.math.roundToInt
 import kotlin.math.sin
 
 data class PropPlacement(
@@ -31,18 +30,20 @@ data class PropPlacement(
     val scaleY: Float,
     val scaleZ: Float,
     val archLabel: String? = null,
+    val tint: Rgb = Rgb(1f, 1f, 1f),
 )
 
-private val HERO_BROADLEAF_POOL =
-    listOf(
-        PropArchetype.OAK_BROADLEAF,
-        PropArchetype.SILVER_BIRCH,
-    )
-
-private val HERO_PINE_POOL =
+private val ALPINE_PINE_POOL =
     listOf(
         PropArchetype.PINE_SPRUCE,
         PropArchetype.PINE_SCOTS,
+    )
+
+private val FJORD_TREE_POOL =
+    listOf(
+        PropArchetype.FJORD_SPRUCE,
+        PropArchetype.PINE_SPRUCE,
+        PropArchetype.SILVER_BIRCH,
     )
 
 fun isFootprintStable(
@@ -60,7 +61,7 @@ fun isFootprintStable(
         for ((dx, dz) in offsets) {
             val sampleY = sampleTerrainHeight(biome, x + dx, worldZ + dz)
             val ny = sampleTerrainNormal(biome, x + dx, worldZ + dz).y
-            if (ny < minNormalY - 0.08f || abs(sampleY - centerY) > 1.75f) {
+            if (ny < minNormalY - 0.08f || abs(sampleY - centerY) > 1.95f) {
                 stable = false
                 break
             }
@@ -73,46 +74,56 @@ fun buildChunkPlacements(
     biome: Rowing3DBiome,
     chunkIndex: Int,
 ): List<PropPlacement> {
-    val placements = ArrayList<PropPlacement>(196)
+    val placements = ArrayList<PropPlacement>(280)
     val worldStartZ = -chunkIndex * CHUNK_LENGTH
-    addShorelineBoulderBorder(biome, chunkIndex, worldStartZ, placements)
+    addShorelineBoulderAndPebbleBorder(biome, chunkIndex, worldStartZ, placements)
     addShorelineGrassAndFlora(biome, chunkIndex, worldStartZ, placements)
     when (biome) {
-        Rowing3DBiome.ALPINE_LAKE -> {
-            addAlpineTreeRows(chunkIndex, worldStartZ, placements)
-            addAlpineShoreProps(chunkIndex, worldStartZ, placements)
-        }
+        Rowing3DBiome.ALPINE_LAKE -> addAlpineThreeLayerForest(chunkIndex, worldStartZ, placements)
+        Rowing3DBiome.NORDIC_FJORD -> addNordicFjordForestAndRorbu(chunkIndex, worldStartZ, placements)
         Rowing3DBiome.CANYON_RIVER -> addCanyonShoreProps(chunkIndex, worldStartZ, placements)
         Rowing3DBiome.URBAN_WATERFRONT -> addUrbanWaterfrontProps(chunkIndex, worldStartZ, placements)
     }
     addPeriodicDockIfScheduled(biome, chunkIndex, worldStartZ, placements)
-    addRegattaBuoys(worldStartZ, placements)
-    addMilestoneArches(biome, chunkIndex, worldStartZ, placements)
+    addMilestonePortals(biome, chunkIndex, worldStartZ, placements)
+    addChannelMarkerBuoys(chunkIndex, worldStartZ, placements)
     return placements
 }
 
-private fun addShorelineBoulderBorder(
+private fun addShorelineBoulderAndPebbleBorder(
     biome: Rowing3DBiome,
     chunkIndex: Int,
     worldStartZ: Float,
     out: MutableList<PropPlacement>,
 ) {
     if (biome == Rowing3DBiome.URBAN_WATERFRONT) return
-    val rockType = if (biome == Rowing3DBiome.CANYON_RIVER) PropArchetype.BOULDER_CRAG else PropArchetype.BOULDER_SMOOTH
-    val count = 44
-    for (slot in 0 until count) {
-        val localZ = -((slot + 0.5f) / count) * CHUNK_LENGTH
+    val heroRock =
+        when (biome) {
+            Rowing3DBiome.CANYON_RIVER -> PropArchetype.BOULDER_CRAG
+            Rowing3DBiome.NORDIC_FJORD -> PropArchetype.BOULDER_FJORD_SLAB
+            else -> PropArchetype.BOULDER_SMOOTH
+        }
+    val slots = 36
+    for (slot in 0 until slots) {
+        val localZ = -((slot + 0.5f) / slots) * CHUNK_LENGTH
         val worldZ = worldStartZ + localZ
         val center = riverCenterX(worldZ)
         for (sideIdx in 0..1) {
             val side = if (sideIdx == 0) -1f else 1f
             val h1 = hash2DSeeded(slot + chunkIndex * 19, sideIdx + 3, 11)
             val h2 = hash2DSeeded(slot + chunkIndex * 31, sideIdx + 7, 29)
-            val x = center + side * (riverHalfWidth(worldZ, side) + 0.35f + h1 * 0.55f)
-            val y = sampleTerrainHeight(biome, x, worldZ) - 0.18f
-            val sx = 0.72f + h2 * 0.52f
-            val sy = 0.70f + h1 * 0.45f
-            out.add(PropPlacement(rockType, x, y, localZ, h1 * TWO_PI_F, sx, sy, sx))
+            val halfW = riverHalfWidth(worldZ, side)
+            // Continuous low pebble riprap shelf along the waterline
+            val px = center + side * (halfW - 0.10f + h2 * 0.45f)
+            val py = sampleTerrainHeight(biome, px, worldZ).coerceAtLeast(0.01f)
+            out.add(PropPlacement(PropArchetype.RIVER_PEBBLE_CLUSTER, px, py, localZ, h2 * TWO_PI_F, 1.1f, 1.0f, 1.1f))
+            // Hero planar-cut shoreline boulders
+            val bx = center + side * (halfW + 0.45f + h1 * 0.95f)
+            val by = sampleTerrainHeight(biome, bx, worldZ).coerceAtLeast(0.02f) - 0.04f
+            val isHero = (slot + sideIdx) % 4 == 0
+            val sx = if (isHero) 1.05f + h2 * 0.55f else 0.68f + h2 * 0.38f
+            val sy = if (isHero) 0.95f + h1 * 0.45f else 0.62f + h1 * 0.32f
+            out.add(PropPlacement(heroRock, bx, by, localZ, h1 * TWO_PI_F, sx, sy, sx))
         }
     }
 }
@@ -125,95 +136,185 @@ private fun addShorelineGrassAndFlora(
 ) {
     val tuftType =
         when (biome) {
-            Rowing3DBiome.ALPINE_LAKE -> PropArchetype.MEADOW_GRASS_TUFT
+            Rowing3DBiome.ALPINE_LAKE, Rowing3DBiome.NORDIC_FJORD -> PropArchetype.MEADOW_GRASS_TUFT
             Rowing3DBiome.CANYON_RIVER -> PropArchetype.DRY_GRASS_TUFT
             Rowing3DBiome.URBAN_WATERFRONT -> PropArchetype.SHRUB_JUNIPER
         }
-    val count = 30
+    val count = 28
     for (slot in 0 until count) {
         val side = if (slot % 2 == 0) -1f else 1f
         val h1 = hash2DSeeded(slot + chunkIndex * 41, 13, biome.ordinal + 53)
         val h2 = hash2DSeeded(slot + chunkIndex * 61, 17, biome.ordinal + 79)
-        val localZ = -((slot + 0.12f + h1 * 0.76f) / count) * CHUNK_LENGTH
+        val localZ = -((slot + 0.14f + h1 * 0.72f) / count) * CHUNK_LENGTH
         val worldZ = worldStartZ + localZ
         val halfW = riverHalfWidth(worldZ, side)
-        val x = riverCenterX(worldZ) + side * (halfW + 1.85f + h2 * 2.4f)
-        val y = sampleTerrainHeight(biome, x, worldZ) - 0.08f
-        val s = 0.80f + h1 * 0.50f
-        val arch = if (biome == Rowing3DBiome.ALPINE_LAKE && slot % 7 == 0) PropArchetype.REEDS_CATTAIL else tuftType
+        val bankOffset =
+            if (biome == Rowing3DBiome.URBAN_WATERFRONT) {
+                3.2f + h2 * 2.6f
+            } else {
+                0.6f + h2 * 2.2f
+            }
+        val x = riverCenterX(worldZ) + side * (halfW + bankOffset)
+        val y = sampleTerrainHeight(biome, x, worldZ).coerceAtLeast(0.05f) - 0.04f
+        val s = 0.78f + h1 * 0.42f
+        val arch =
+            if (biome == Rowing3DBiome.ALPINE_LAKE && slot % 4 == 0) {
+                PropArchetype.REEDS_CATTAIL
+            } else {
+                tuftType
+            }
         out.add(PropPlacement(arch, x, y, localZ, h2 * TWO_PI_F, s, s, s))
     }
 }
 
-private fun addAlpineTreeRows(
+private fun addAlpineThreeLayerForest(
     chunkIndex: Int,
     worldStartZ: Float,
     out: MutableList<PropPlacement>,
 ) {
-    // Row 1: Front Hero Broadleaf + Pine alternating with sunny gaps for crisp diagonal grass shadows
-    val frontSlots = 16
-    for (slot in 0 until frontSlots) {
-        for (sideIdx in 0..1) {
-            val side = if (sideIdx == 0) -1f else 1f
-            val h1 = hash2DSeeded(slot + chunkIndex * 23, sideIdx + 5, 19)
-            val h2 = hash2DSeeded(slot + chunkIndex * 47, sideIdx + 9, 43)
-            val localZ = -((slot + 0.15f + h1 * 0.65f) / frontSlots) * CHUNK_LENGTH
-            val worldZ = worldStartZ + localZ
-            val x = riverCenterX(worldZ) + side * (riverHalfWidth(worldZ, side) + 4.4f + h2 * 5.2f)
-            val arch =
-                if ((slot + sideIdx) % 3 == 0) {
-                    HERO_PINE_POOL[(slot + chunkIndex) % HERO_PINE_POOL.size]
-                } else {
-                    HERO_BROADLEAF_POOL[(slot + chunkIndex + sideIdx) % HERO_BROADLEAF_POOL.size]
-                }
-            if (isFootprintStable(Rowing3DBiome.ALPINE_LAKE, x, worldZ, 1.1f, 0.78f)) {
-                val gy = sampleTerrainHeight(Rowing3DBiome.ALPINE_LAKE, x, worldZ) - 0.25f
-                val sc = 0.85f + h2 * 0.35f
-                out.add(PropPlacement(arch, x, gy, localZ, h1 * TWO_PI_F, sc, sc, sc))
-            }
-        }
-    }
-    // Row 2: Dense forest backdrop of pyramid pines + broadleaf framing the mountain foothills
-    val backSlots = 20
-    for (slot in 0 until backSlots) {
-        for (sideIdx in 0..1) {
-            val side = if (sideIdx == 0) -1f else 1f
-            val h1 = hash2DSeeded(slot + chunkIndex * 59, sideIdx + 11, 67)
-            val h2 = hash2DSeeded(slot + chunkIndex * 71, sideIdx + 17, 89)
-            val localZ = -((slot + 0.12f + h1 * 0.75f) / backSlots) * CHUNK_LENGTH
-            val worldZ = worldStartZ + localZ
-            val x = riverCenterX(worldZ) + side * (riverHalfWidth(worldZ, side) + 12.0f + h2 * 11.0f)
-            val arch =
-                if ((slot + chunkIndex) % 4 == 0) {
-                    PropArchetype.OAK_BROADLEAF
-                } else {
-                    HERO_PINE_POOL[(slot + sideIdx) % HERO_PINE_POOL.size]
-                }
-            if (isFootprintStable(Rowing3DBiome.ALPINE_LAKE, x, worldZ, 1.0f, 0.76f)) {
-                val gy = sampleTerrainHeight(Rowing3DBiome.ALPINE_LAKE, x, worldZ) - 0.30f
-                val sc = 0.90f + h1 * 0.45f
-                out.add(PropPlacement(arch, x, gy, localZ, h2 * TWO_PI_F, sc, sc, sc))
-            }
+    val recipe = RowingSceneRecipe.currentAlpine()
+    val band1Offset = recipe.pineMinBankOffset.coerceIn(3.2f, 8.5f)
+    val band1Scale = recipe.pineBaseScale.coerceIn(0.60f, 1.20f)
+    // Layer 1 (Foreground hero conifers): sunlit olive-pines leaving meadow & limestone boulders visible
+    addForestDepthBand(
+        biome = Rowing3DBiome.ALPINE_LAKE,
+        chunkIndex = chunkIndex,
+        worldStartZ = worldStartZ,
+        spec = ForestBandSpec(18, band1Offset, 4.6f, band1Scale, 0.34f, Rgb(1.00f, 1.00f, 1.00f), 19, ALPINE_PINE_POOL),
+        out = out,
+    )
+    // Layer 2 (Mid-slope dense conifer corridor)
+    addForestDepthBand(
+        biome = Rowing3DBiome.ALPINE_LAKE,
+        chunkIndex = chunkIndex,
+        worldStartZ = worldStartZ,
+        spec =
+            ForestBandSpec(
+                26,
+                band1Offset + 5.2f,
+                7.6f,
+                band1Scale * 0.92f,
+                0.34f,
+                Rgb(0.90f, 0.94f, 0.95f),
+                67,
+                ALPINE_PINE_POOL,
+            ),
+        out = out,
+    )
+    // Layer 3 (Foothill misty forest backdrop)
+    addForestDepthBand(
+        biome = Rowing3DBiome.ALPINE_LAKE,
+        chunkIndex = chunkIndex,
+        worldStartZ = worldStartZ,
+        spec =
+            ForestBandSpec(
+                30,
+                band1Offset + 13.0f,
+                9.5f,
+                band1Scale * 0.78f,
+                0.30f,
+                Rgb(0.84f, 0.90f, 0.94f),
+                113,
+                ALPINE_PINE_POOL,
+            ),
+        out = out,
+    )
+
+    val bushCount = 14
+    for (b in 0 until bushCount) {
+        val side = if (b % 2 == 0) -1f else 1f
+        val h1 = hash2DSeeded(b + chunkIndex * 31, 7, 131)
+        val localZ = -((b + 0.22f + h1 * 0.54f) / bushCount) * CHUNK_LENGTH
+        val worldZ = worldStartZ + localZ
+        val x = riverCenterX(worldZ) + side * (riverHalfWidth(worldZ, side) + 2.8f + h1 * 3.8f)
+        if (isFootprintStable(Rowing3DBiome.ALPINE_LAKE, x, worldZ, 0.7f, 0.74f)) {
+            val gy = sampleTerrainHeight(Rowing3DBiome.ALPINE_LAKE, x, worldZ) - 0.06f
+            val sc = 0.72f + h1 * 0.36f
+            out.add(PropPlacement(PropArchetype.SHRUB_JUNIPER, x, gy, localZ, h1 * TWO_PI_F, sc, sc, sc))
         }
     }
 }
 
-private fun addAlpineShoreProps(
+private fun addNordicFjordForestAndRorbu(
     chunkIndex: Int,
     worldStartZ: Float,
     out: MutableList<PropPlacement>,
 ) {
-    val bushCount = 12
-    for (b in 0 until bushCount) {
-        val side = if (b % 2 == 0) -1f else 1f
-        val h1 = hash2DSeeded(b + chunkIndex * 31, 7, 131)
-        val localZ = -((b + 0.25f + h1 * 0.50f) / bushCount) * CHUNK_LENGTH
+    addForestDepthBand(
+        biome = Rowing3DBiome.NORDIC_FJORD,
+        chunkIndex = chunkIndex,
+        worldStartZ = worldStartZ,
+        spec = ForestBandSpec(16, 3.2f, 3.8f, 0.88f, 0.34f, Rgb(1.0f, 1.0f, 1.0f), 23, FJORD_TREE_POOL),
+        out = out,
+    )
+    addForestDepthBand(
+        biome = Rowing3DBiome.NORDIC_FJORD,
+        chunkIndex = chunkIndex,
+        worldStartZ = worldStartZ,
+        spec = ForestBandSpec(22, 7.6f, 5.8f, 0.82f, 0.34f, Rgb(0.88f, 0.93f, 0.96f), 73, FJORD_TREE_POOL),
+        out = out,
+    )
+    addForestDepthBand(
+        biome = Rowing3DBiome.NORDIC_FJORD,
+        chunkIndex = chunkIndex,
+        worldStartZ = worldStartZ,
+        spec =
+            ForestBandSpec(
+                slots = 24,
+                minBankOffset = 13.5f,
+                bankSpan = 6.0f,
+                baseScale = 0.70f,
+                scaleSpread = 0.30f,
+                tint = Rgb(0.80f, 0.88f, 0.94f),
+                seed = 127,
+                pool = listOf(PropArchetype.FJORD_SPRUCE),
+            ),
+        out = out,
+    )
+    if (chunkIndex % 2 == 1) {
+        val side = if (chunkIndex % 4 == 1) -1f else 1f
+        val localZ = -CHUNK_LENGTH * 0.34f
         val worldZ = worldStartZ + localZ
-        val x = riverCenterX(worldZ) + side * (riverHalfWidth(worldZ, side) + 3.2f + h1 * 4.0f)
-        if (isFootprintStable(Rowing3DBiome.ALPINE_LAKE, x, worldZ, 0.7f, 0.72f)) {
-            val gy = sampleTerrainHeight(Rowing3DBiome.ALPINE_LAKE, x, worldZ) - 0.12f
-            val sc = 0.75f + h1 * 0.40f
-            out.add(PropPlacement(PropArchetype.SHRUB_JUNIPER, x, gy, localZ, h1 * TWO_PI_F, sc, sc, sc))
+        val x = riverCenterX(worldZ) + side * (riverHalfWidth(worldZ, side) + 2.4f)
+        val yaw = if (side < 0f) 0f else PI.toFloat()
+        val y = sampleTerrainHeight(Rowing3DBiome.NORDIC_FJORD, x, worldZ).coerceAtLeast(0.15f) - 0.10f
+        out.add(PropPlacement(PropArchetype.FJORD_RORBU_CABIN, x, y, localZ, yaw, 0.92f, 0.92f, 0.92f))
+    }
+}
+
+private data class ForestBandSpec(
+    val slots: Int,
+    val minBankOffset: Float,
+    val bankSpan: Float,
+    val baseScale: Float,
+    val scaleSpread: Float,
+    val tint: Rgb,
+    val seed: Int,
+    val pool: List<PropArchetype>,
+)
+
+private fun addForestDepthBand(
+    biome: Rowing3DBiome,
+    chunkIndex: Int,
+    worldStartZ: Float,
+    spec: ForestBandSpec,
+    out: MutableList<PropPlacement>,
+) {
+    for (slot in 0 until spec.slots) {
+        for (sideIdx in 0..1) {
+            val side = if (sideIdx == 0) -1f else 1f
+            val h1 = hash2DSeeded(slot + chunkIndex * 29, sideIdx + 5, spec.seed)
+            val h2 = hash2DSeeded(slot + chunkIndex * 53, sideIdx + 9, spec.seed + 17)
+            val localZ = -((slot + 0.12f + h1 * 0.76f) / spec.slots) * CHUNK_LENGTH
+            val worldZ = worldStartZ + localZ
+            val bankOffset = spec.minBankOffset + h2 * spec.bankSpan
+            val x = riverCenterX(worldZ) + side * (riverHalfWidth(worldZ, side) + bankOffset)
+            if (isFootprintStable(biome, x, worldZ, 0.95f, 0.76f)) {
+                val gy = sampleTerrainHeight(biome, x, worldZ).coerceAtLeast(0.18f) - 0.14f
+                val sc = spec.baseScale + h2 * spec.scaleSpread
+                val arch = spec.pool[(slot + chunkIndex + sideIdx) % spec.pool.size]
+                out.add(PropPlacement(arch, x, gy, localZ, h1 * TWO_PI_F, sc, sc, sc, tint = spec.tint))
+            }
         }
     }
 }
@@ -224,19 +325,19 @@ private fun addCanyonShoreProps(
     out: MutableList<PropPlacement>,
 ) {
     val pool = listOf(PropArchetype.CANYON_CACTUS, PropArchetype.CANYON_SCRUB, PropArchetype.BOULDER_CRAG)
-    val slots = 16
+    val slots = 24
     for (slot in 0 until slots) {
         for (sideIdx in 0..1) {
             val side = if (sideIdx == 0) -1f else 1f
             val h1 = hash2DSeeded(slot + chunkIndex * 37, sideIdx + 3, 71)
             val h2 = hash2DSeeded(slot + chunkIndex * 53, sideIdx + 7, 83)
-            val localZ = -((slot + 0.15f + h1 * 0.70f) / slots) * CHUNK_LENGTH
+            val localZ = -((slot + 0.14f + h1 * 0.72f) / slots) * CHUNK_LENGTH
             val worldZ = worldStartZ + localZ
-            val x = riverCenterX(worldZ) + side * (riverHalfWidth(worldZ, side) + 3.2f + h2 * 14.0f)
+            val x = riverCenterX(worldZ) + side * (riverHalfWidth(worldZ, side) + 2.8f + h2 * 16.5f)
             val arch = pool[(slot + chunkIndex + sideIdx) % pool.size]
-            if (isFootprintStable(Rowing3DBiome.CANYON_RIVER, x, worldZ, 1.0f, 0.76f)) {
-                val gy = sampleTerrainHeight(Rowing3DBiome.CANYON_RIVER, x, worldZ) - 0.18f
-                val sc = 0.85f + h1 * 0.45f
+            if (isFootprintStable(Rowing3DBiome.CANYON_RIVER, x, worldZ, 0.95f, 0.76f)) {
+                val gy = sampleTerrainHeight(Rowing3DBiome.CANYON_RIVER, x, worldZ).coerceAtLeast(0.12f) - 0.08f
+                val sc = 0.84f + h1 * 0.46f
                 out.add(PropPlacement(arch, x, gy, localZ, h2 * TWO_PI_F, sc, sc, sc))
             }
         }
@@ -249,37 +350,57 @@ private fun addUrbanWaterfrontProps(
     out: MutableList<PropPlacement>,
 ) {
     addPromenadeFurniture(worldStartZ, out)
-    val treeSlots = 10
+    val treePool = listOf(PropArchetype.OAK_BROADLEAF, PropArchetype.SILVER_BIRCH)
+    val treeSlots = 14
     for (slot in 0 until treeSlots) {
         for (sideIdx in 0..1) {
             val side = if (sideIdx == 0) -1f else 1f
             val h1 = hash2DSeeded(slot + chunkIndex * 29, sideIdx + 1, 101)
-            val localZ = -((slot + 0.20f + h1 * 0.60f) / treeSlots) * CHUNK_LENGTH
+            val localZ = -((slot + 0.18f + h1 * 0.64f) / treeSlots) * CHUNK_LENGTH
             val worldZ = worldStartZ + localZ
-            val x = riverCenterX(worldZ) + side * (riverHalfWidth(worldZ, side) + 5.2f + h1 * 3.5f)
-            val gy = sampleTerrainHeight(Rowing3DBiome.URBAN_WATERFRONT, x, worldZ) - 0.15f
-            val arch = HERO_BROADLEAF_POOL[(slot + sideIdx) % HERO_BROADLEAF_POOL.size]
-            out.add(PropPlacement(arch, x, gy, localZ, h1 * TWO_PI_F, 0.78f, 0.78f, 0.78f))
+            val x = riverCenterX(worldZ) + side * (riverHalfWidth(worldZ, side) + 4.8f + (slot % 2) * 3.2f)
+            val gy = sampleTerrainHeight(Rowing3DBiome.URBAN_WATERFRONT, x, worldZ).coerceAtLeast(0.2f) - 0.08f
+            val arch = treePool[(slot + sideIdx) % treePool.size]
+            out.add(PropPlacement(arch, x, gy, localZ, h1 * TWO_PI_F, 0.82f, 0.82f, 0.82f))
         }
     }
-    val bldgs = 6
+    val bldgs = 8
     for (i in 0 until bldgs) {
         for (sideIdx in 0..1) {
             val side = if (sideIdx == 0) -1f else 1f
             val h1 = hash2DSeeded(i + chunkIndex * 37, sideIdx + 3, 211)
             val h2 = hash2DSeeded(i + chunkIndex * 53, sideIdx + 9, 223)
-            val localZ = -((i + 0.20f + h1 * 0.55f) / bldgs) * CHUNK_LENGTH
+            val localZ = -((i + 0.16f + h1 * 0.62f) / bldgs) * CHUNK_LENGTH
             val worldZ = worldStartZ + localZ
             val halfW = riverHalfWidth(worldZ, side)
             val yaw = if (side < 0f) 0f else PI.toFloat()
-            val frontX = riverCenterX(worldZ) + side * (halfW + 14.5f + h2 * 5.0f)
-            val frontY = sampleTerrainHeight(Rowing3DBiome.URBAN_WATERFRONT, frontX, worldZ) - 0.4f
-            out.add(PropPlacement(PropArchetype.URBAN_BUILDING, frontX, frontY, localZ, yaw, 1f, 0.9f + h2 * 0.3f, 1f))
-            val backX = riverCenterX(worldZ) + side * (halfW + 29.0f + h1 * 9.0f)
-            val backY = sampleTerrainHeight(Rowing3DBiome.URBAN_WATERFRONT, backX, worldZ) - 0.4f
-            out.add(
-                PropPlacement(PropArchetype.URBAN_TOWER_TALL, backX, backY, localZ - 5f, yaw, 1f, 0.9f + h1 * 0.4f, 1f),
-            )
+            val frontArch =
+                if ((i + sideIdx) % 2 == 0) {
+                    PropArchetype.URBAN_BUILDING
+                } else {
+                    PropArchetype.URBAN_BUILDING_ALT
+                }
+            val frontX = riverCenterX(worldZ) + side * (halfW + 14.5f + h2 * 4.0f)
+            val frontY = sampleTerrainHeight(Rowing3DBiome.URBAN_WATERFRONT, frontX, worldZ) - 0.15f
+            out.add(PropPlacement(frontArch, frontX, frontY, localZ, yaw, 1f, 0.92f + h2 * 0.24f, 1f))
+            if (i % 2 == 0) {
+                val backX = riverCenterX(worldZ) + side * (halfW + 28.5f + h1 * 8.0f)
+                val backY = sampleTerrainHeight(Rowing3DBiome.URBAN_WATERFRONT, backX, worldZ) - 0.15f
+                val backTint = Rgb(0.90f, 0.91f, 0.94f)
+                out.add(
+                    PropPlacement(
+                        PropArchetype.URBAN_TOWER_TALL,
+                        backX,
+                        backY,
+                        localZ - 5f,
+                        yaw,
+                        1f,
+                        0.88f + h1 * 0.34f,
+                        1f,
+                        tint = backTint,
+                    ),
+                )
+            }
         }
     }
 }
@@ -294,7 +415,7 @@ private fun addPromenadeFurniture(
         val worldZ = worldStartZ + localZ
         for (side in listOf(-1f, 1f)) {
             val rx = riverCenterX(worldZ) + side * (riverHalfWidth(worldZ, side) + 1.8f)
-            val ry = sampleTerrainHeight(Rowing3DBiome.URBAN_WATERFRONT, rx, worldZ) - 0.05f
+            val ry = sampleTerrainHeight(Rowing3DBiome.URBAN_WATERFRONT, rx, worldZ) - 0.04f
             out.add(PropPlacement(PropArchetype.PROMENADE_RAILING, rx, ry, localZ, 0f, 1f, 1f, 1f))
         }
     }
@@ -303,8 +424,8 @@ private fun addPromenadeFurniture(
         val localZ = -((l + 0.5f) / lampCount) * CHUNK_LENGTH
         val worldZ = worldStartZ + localZ
         for (side in listOf(-1f, 1f)) {
-            val lx = riverCenterX(worldZ) + side * (riverHalfWidth(worldZ, side) + 2.2f)
-            val ly = sampleTerrainHeight(Rowing3DBiome.URBAN_WATERFRONT, lx, worldZ) - 0.05f
+            val lx = riverCenterX(worldZ) + side * (riverHalfWidth(worldZ, side) + 2.3f)
+            val ly = sampleTerrainHeight(Rowing3DBiome.URBAN_WATERFRONT, lx, worldZ) - 0.04f
             val yaw = if (side < 0f) 0f else PI.toFloat()
             out.add(PropPlacement(PropArchetype.PROMENADE_LAMP, lx, ly, localZ, yaw, 1f, 1f, 1f))
         }
@@ -318,99 +439,95 @@ private fun addPeriodicDockIfScheduled(
     out: MutableList<PropPlacement>,
 ) {
     if (chunkIndex % 3 != 0) return
-    val localZ = -CHUNK_LENGTH * 0.48f
+    val ahead = RowingSceneRecipe.currentAlpine().portalAheadDist.coerceIn(22f, 80f)
+    val portalLocalZ = if (chunkIndex == 0) -(100f + ahead) else -ahead
+    val localZ = portalLocalZ + 11f
     val worldZ = worldStartZ + localZ
-    val leftH = bankHeightScale(worldZ, -1f)
-    val rightH = bankHeightScale(worldZ, 1f)
-    val lowerSide = if (leftH <= rightH) -1f else 1f
-    val halfW = riverHalfWidth(worldZ, lowerSide)
-    val x = riverCenterX(worldZ) + lowerSide * (halfW - 0.8f)
-    val yaw = if (lowerSide < 0f) 0f else PI.toFloat()
-    val dockY = if (biome == Rowing3DBiome.URBAN_WATERFRONT) 0.14f else 0.08f
-    out.add(PropPlacement(PropArchetype.WOODEN_DOCK, x, dockY, localZ, yaw, 1f, 1f, 1f))
-    out.add(
-        PropPlacement(PropArchetype.ROWBOAT_MOORED, x - lowerSide * 1.8f, 0.02f, localZ + 2.2f, yaw + 0.2f, 1f, 1f, 1f),
-    )
-}
-
-private fun addRegattaBuoys(
-    worldStartZ: Float,
-    out: MutableList<PropPlacement>,
-) {
-    for (localZ in listOf(-100f, -200f)) {
-        val worldZ = worldStartZ + localZ
-        val metersAbs = abs(worldZ).roundToInt()
-        val archetype =
-            if (metersAbs > 0 && metersAbs % 500 == 0) {
-                PropArchetype.REGATTA_BUOY_CYAN
-            } else {
-                PropArchetype.REGATTA_BUOY_VOLT
-            }
-        val center = riverCenterX(worldZ)
-        for (side in listOf(-1f, 1f)) {
-            val x = center + side * (riverHalfWidth(worldZ, side) - 1.6f)
-            out.add(PropPlacement(archetype, x, 0.02f, localZ, 0f, 1f, 1f, 1f))
-        }
+    val dockY = if (biome == Rowing3DBiome.URBAN_WATERFRONT) 0.14f else 0.06f
+    for (side in listOf(-1f, 1f)) {
+        val halfW = riverHalfWidth(worldZ, side)
+        val x = riverCenterX(worldZ) + side * (halfW - 0.55f)
+        val yaw = if (side < 0f) 0f else PI.toFloat()
+        out.add(PropPlacement(PropArchetype.WOODEN_DOCK, x, dockY, localZ, yaw, 0.95f, 1f, 0.95f))
     }
 }
 
-private fun addMilestoneArches(
+/**
+ * Places matte low-poly conical buoys along both channel borders across every chunk,
+ * skipping ±6 m around milestone portals and docks so nothing clips or overlaps.
+ */
+private fun addChannelMarkerBuoys(
+    chunkIndex: Int,
+    worldStartZ: Float,
+    out: MutableList<PropPlacement>,
+) {
+    val recipe = RowingSceneRecipe.currentAlpine()
+    val spacing = recipe.buoySpacing.coerceIn(16f, 45f)
+    val inset = recipe.buoyInsetFromBank.coerceIn(0.8f, 3.2f)
+    val ahead = recipe.portalAheadDist.coerceIn(22f, 80f)
+    val portalZ =
+        when (chunkIndex) {
+            0 -> -(100f + ahead)
+            3 -> -ahead
+            else -> Float.NaN
+        }
+    val dockZ = if (chunkIndex % 3 == 0) portalZ + 11f else Float.NaN
+    var localZ = -12f
+    while (localZ > -CHUNK_LENGTH + 6f) {
+        val nearPortal = !portalZ.isNaN() && abs(localZ - portalZ) < 6f
+        val nearDock = !dockZ.isNaN() && abs(localZ - dockZ) < 6f
+        if (!nearPortal && !nearDock) {
+            val worldZ = worldStartZ + localZ
+            val center = riverCenterX(worldZ)
+            for (side in listOf(-1f, 1f)) {
+                val halfW = riverHalfWidth(worldZ, side)
+                val bx = center + side * (halfW - inset)
+                out.add(PropPlacement(PropArchetype.CHANNEL_MARKER, bx, 0f, localZ, 0f, 1f, 1f, 1f))
+            }
+        }
+        localZ -= spacing
+    }
+}
+
+/**
+ * Places 2 clean navigable `KM` timber portals per `1000 m` cycle (every `500 m`):
+ * - Chunk `0` at `localZ = -(100 + portalAheadDist)` (`~58 m` ahead of starting camera at `-100 m`).
+ * - Chunk `3` at `localZ = -portalAheadDist` (`500 m` further downstream, `"KM 0.5"`).
+ */
+private fun addMilestonePortals(
     biome: Rowing3DBiome,
     chunkIndex: Int,
     worldStartZ: Float,
     out: MutableList<PropPlacement>,
 ) {
-    val archSignType =
+    val ahead = RowingSceneRecipe.currentAlpine().portalAheadDist.coerceIn(22f, 80f)
+    val portalSlot: Pair<Float, String> =
+        when (chunkIndex) {
+            0 -> -(100f + ahead) to "KM 1.0"
+            3 -> -ahead to "KM 0.5"
+            else -> return
+        }
+    val archType =
         when (biome) {
             Rowing3DBiome.ALPINE_LAKE -> PropArchetype.BRIDGE_ALPINE
+            Rowing3DBiome.NORDIC_FJORD -> PropArchetype.BRIDGE_FJORD
             Rowing3DBiome.CANYON_RIVER -> PropArchetype.BRIDGE_CANYON
             Rowing3DBiome.URBAN_WATERFRONT -> PropArchetype.BRIDGE_URBAN
         }
-    // 2 rustic river arches every 200 m chunk (at -65 m with KM plaque and -165 m with festive bunting)
-    val slots = listOf(-65f to true, -165f to false)
-    for ((localZ, isSign) in slots) {
-        val worldZ = worldStartZ + localZ
-        val dx = riverCenterX(worldZ - 6f) - riverCenterX(worldZ + 6f)
-        val tangentYaw = atan2(dx, 12f)
-        val archType = if (isSign) archSignType else PropArchetype.WOODEN_ARCH_BUNTING
-        val label =
-            if (isSign) {
-                val km = ((chunkIndex + 1) * 0.5f)
-                if (km % 1.0f == 0f) "KM ${km.toInt()}.0" else "${(km * 1000).toInt()} m"
-            } else {
-                null
-            }
-        out.add(PropPlacement(archType, riverCenterX(worldZ), 0f, localZ, tangentYaw, 1f, 1f, 1f, label))
-    }
+    val localZ = portalSlot.first
+    val worldZ = worldStartZ + localZ
+    val dx = riverCenterX(worldZ - 6f) - riverCenterX(worldZ + 6f)
+    val tangentYaw = atan2(dx, 12f)
+    out.add(PropPlacement(archType, riverCenterX(worldZ), 0f, localZ, tangentYaw, 1f, 1f, 1f, portalSlot.second))
 }
 
 private const val TWO_PI_F = (2.0 * PI).toFloat()
 
-private val NO_SHADOW_ARCHETYPES =
-    setOf(
-        PropArchetype.WATER_LILIES,
-        PropArchetype.MEADOW_GRASS_TUFT,
-        PropArchetype.DRY_GRASS_TUFT,
-        PropArchetype.RIVER_FERN,
-        PropArchetype.REEDS_CATTAIL,
-    )
-
-private val WATERLINE_PIVOT_ARCHETYPES =
-    setOf(
-        PropArchetype.WOODEN_DOCK,
-        PropArchetype.ROWBOAT_MOORED,
-        PropArchetype.REGATTA_BUOY_VOLT,
-        PropArchetype.REGATTA_BUOY_CYAN,
-        PropArchetype.BRIDGE_ALPINE,
-        PropArchetype.BRIDGE_CANYON,
-        PropArchetype.BRIDGE_URBAN,
-        PropArchetype.WOODEN_ARCH_BUNTING,
-        PropArchetype.PROMENADE_RAILING,
-    )
-
 /**
- * GPU pool of 100% flat-shaded low-poly hero props (icosahedral trees, pyramid pines, shoreline
- * boulders, wooden KM & bunting arches) parented under scrolling chunk roots (zero GC in `onFrame`).
+ * Static-batched GPU prop pool (`UI-0005 v5.0.0` / `CHG-0033`).
+ * Merges all `250+` flat-shaded trees, boulders, pebbles, shrubs, fences, and portal frames of each
+ * `200 m` chunk into a SINGLE combined `GpuMeshBuffers` + `Entity` per chunk (`5` static draw calls
+ * for the entire `1000 m` world, plus `2` textured `KM` signboard entities; `0` GC in `onFrame`).
  */
 class InstancedPropPool(
     private val context: Context,
@@ -418,10 +535,10 @@ class InstancedPropPool(
     private val scene: Scene,
     private val materialLoader: MaterialLoader,
 ) {
-    private val sharedMeshes = mutableMapOf<PropArchetype, GpuMeshBuffers>()
-    private val sharedMaterials = mutableMapOf<PropArchetype, MaterialInstance>()
+    private val prototypeMeshes = mutableMapOf<PropArchetype, IndexedMeshData>()
     private var propCompiledMat: Material? = null
     private var signCompiledMat: Material? = null
+    private var chunkBatchMaterial: MaterialInstance? = null
     private var signBuffers: GpuMeshBuffers? = null
     private val signTextures = mutableListOf<Texture>()
     private val signMaterials = mutableListOf<MaterialInstance>()
@@ -433,106 +550,117 @@ class InstancedPropPool(
         )
 
     private val chunkRoots = IntArray(NUM_CHUNKS)
-    private val propEntities = mutableListOf<Int>()
-    private val buoyEntities = mutableListOf<Int>()
-    private val buoyBaseMatrices = mutableListOf<FloatArray>()
+    private val chunkBatchBuffers = arrayOfNulls<GpuMeshBuffers>(NUM_CHUNKS)
+    private val placedEntities = mutableListOf<Int>()
     private val matrixScratch = FloatArray(16)
 
     fun rebuildForBiome(biome: Rowing3DBiome) {
         clearPlacedEntities()
-        ensureSharedArchetypes()
+        ensurePrototypesAndMaterials()
+        val batchMat = chunkBatchMaterial ?: return
         val tm = engine.transformManager
-        val em = EntityManager.get()
         tm.openLocalTransformTransaction()
         try {
             for (chunkIdx in 0 until NUM_CHUNKS) {
-                val rootEntity = em.create()
-                fillTranslationMatrix(matrixScratch, 0f, 0f, -chunkIdx * CHUNK_LENGTH)
-                val rootInst = tm.create(rootEntity, 0, matrixScratch)
-                chunkRoots[chunkIdx] = rootEntity
-                buildChunkPlacements(biome, chunkIdx).forEach { placement ->
-                    addPropEntity(placement, rootInst, tm)
-                }
+                buildAndUploadChunkBatch(biome, chunkIdx, batchMat, tm)
             }
         } finally {
             tm.commitLocalTransformTransaction()
         }
     }
 
-    private fun addPropEntity(
-        placement: PropPlacement,
-        rootInst: Int,
+    private fun buildAndUploadChunkBatch(
+        biome: Rowing3DBiome,
+        chunkIdx: Int,
+        batchMat: MaterialInstance,
         tm: TransformManager,
     ) {
-        val buffers = sharedMeshes[placement.archetype] ?: return
-        val mat = sharedMaterials[placement.archetype] ?: return
-        val entity = EntityManager.get().create()
-        val localMat = buildPlacementMatrix(placement)
-        tm.create(entity, rootInst, localMat)
-        RenderableManager
-            .Builder(1)
-            .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, buffers.vertexBuffer, buffers.indexBuffer)
-            .material(0, mat)
-            .boundingBox(buffers.bounds)
-            .castShadows(placement.archetype !in NO_SHADOW_ARCHETYPES)
-            .receiveShadows(true)
-            .build(engine, entity)
-        scene.addEntity(entity)
-        propEntities.add(entity)
-        if (placement.archetype == PropArchetype.REGATTA_BUOY_VOLT ||
-            placement.archetype == PropArchetype.REGATTA_BUOY_CYAN
-        ) {
-            buoyEntities.add(entity)
-            buoyBaseMatrices.add(localMat)
-        }
-        val label = placement.archLabel
-        if (label != null) {
-            addArchSignPlaque(localMat, label, rootInst, tm)
-        }
-    }
+        val em = EntityManager.get()
+        val rootEntity = em.create()
+        fillTranslationMatrix(matrixScratch, 0f, 0f, -chunkIdx * CHUNK_LENGTH)
+        val rootInst = tm.create(rootEntity, 0, matrixScratch)
+        chunkRoots[chunkIdx] = rootEntity
 
-    private fun addArchSignPlaque(
-        localMat: FloatArray,
-        label: String,
-        rootInst: Int,
-        tm: TransformManager,
-    ) {
-        val compiled = signCompiledMat ?: return
-        val buf = signBuffers ?: return
-        val tex = ArchSignTextureFactory.createSignTexture(engine, label)
-        signTextures.add(tex)
-        val matInst =
-            materialLoader.createInstance(compiled).apply {
-                if (material.hasParameter("signMap")) {
-                    setParameter("signMap", tex, signSampler)
-                }
+        val placements = buildChunkPlacements(biome, chunkIdx)
+        val batchBuilder = FlatLowPolyMeshBuilder(placements.size * 36)
+        for (p in placements) {
+            appendPlacementToBatch(p, batchBuilder)
+            if (p.archLabel != null) {
+                addArchSignPlaque(p, p.archLabel, rootInst, tm)
             }
-        signMaterials.add(matInst)
-        val signEntity = EntityManager.get().create()
-        tm.create(signEntity, rootInst, localMat)
+        }
+        val combinedMesh = batchBuilder.build()
+        if (combinedMesh.triangleCount <= 0) return
+        val (boundsCenter, boundsHalfExtent) = computeTightMeshBounds(combinedMesh.positions)
+        val buffers =
+            ProceduralTerrainMeshBuilder.uploadMesh(
+                engine = engine,
+                mesh = combinedMesh,
+                boundsCenter = boundsCenter,
+                boundsHalfExtent = boundsHalfExtent,
+            )
+        chunkBatchBuffers[chunkIdx] = buffers
+        val batchEntity = em.create()
+        fillTranslationMatrix(matrixScratch, 0f, 0f, 0f)
+        tm.create(batchEntity, rootInst, matrixScratch)
         RenderableManager
             .Builder(1)
-            .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, buf.vertexBuffer, buf.indexBuffer)
-            .material(0, matInst)
-            .boundingBox(buf.bounds)
+            .geometry(
+                0,
+                RenderableManager.PrimitiveType.TRIANGLES,
+                buffers.vertexBuffer,
+                buffers.indexBuffer,
+            ).material(0, batchMat)
+            .boundingBox(buffers.bounds)
             .castShadows(true)
             .receiveShadows(true)
-            .build(engine, signEntity)
-        scene.addEntity(signEntity)
-        propEntities.add(signEntity)
+            .build(engine, batchEntity)
+        scene.addEntity(batchEntity)
+        placedEntities.add(batchEntity)
     }
 
-    fun updateBuoys(elapsedSec: Float) {
-        val tm = engine.transformManager
-        for (i in buoyEntities.indices) {
-            val inst = tm.getInstance(buoyEntities[i])
-            if (inst != 0) {
-                val base = buoyBaseMatrices[i]
-                System.arraycopy(base, 0, matrixScratch, 0, 16)
-                matrixScratch[13] = base[13] + sin(elapsedSec * 2.2f + i * 0.9f) * 0.08f
-                tm.setTransform(inst, matrixScratch)
-            }
+    private fun computeTightMeshBounds(positions: FloatArray): Pair<Vec3, Vec3> {
+        var minX = Float.POSITIVE_INFINITY
+        var minY = Float.POSITIVE_INFINITY
+        var minZ = Float.POSITIVE_INFINITY
+        var maxX = Float.NEGATIVE_INFINITY
+        var maxY = Float.NEGATIVE_INFINITY
+        var maxZ = Float.NEGATIVE_INFINITY
+        var i = 0
+        while (i + 2 < positions.size) {
+            val x = positions[i]
+            val y = positions[i + 1]
+            val z = positions[i + 2]
+            if (x < minX) minX = x
+            if (y < minY) minY = y
+            if (z < minZ) minZ = z
+            if (x > maxX) maxX = x
+            if (y > maxY) maxY = y
+            if (z > maxZ) maxZ = z
+            i += 3
         }
+        val center = Vec3((minX + maxX) * 0.5f, (minY + maxY) * 0.5f, (minZ + maxZ) * 0.5f)
+        val half =
+            Vec3(
+                ((maxX - minX) * 0.5f + 0.5f).coerceAtLeast(1f),
+                ((maxY - minY) * 0.5f + 0.5f).coerceAtLeast(1f),
+                ((maxZ - minZ) * 0.5f + 0.5f).coerceAtLeast(1f),
+            )
+        return center to half
+    }
+
+    private fun appendPlacementToBatch(
+        p: PropPlacement,
+        batchBuilder: FlatLowPolyMeshBuilder,
+    ) {
+        val proto = prototypeMeshes[p.archetype] ?: return
+        batchBuilder.appendTransformedMesh(
+            source = proto,
+            offset = Vec3(p.x, p.y, p.localZ),
+            yawRad = p.yawRad,
+            scale = Vec3(p.scaleX, p.scaleY, p.scaleZ),
+            tint = p.tint,
+        )
     }
 
     fun setChunkOriginZ(
@@ -551,10 +679,9 @@ class InstancedPropPool(
 
     fun destroy() {
         clearPlacedEntities()
-        sharedMeshes.values.forEach { it.destroy(engine) }
-        sharedMeshes.clear()
-        sharedMaterials.values.forEach { materialLoader.destroyMaterialInstance(it) }
-        sharedMaterials.clear()
+        prototypeMeshes.clear()
+        chunkBatchMaterial?.let { materialLoader.destroyMaterialInstance(it) }
+        chunkBatchMaterial = null
         signBuffers?.destroy(engine)
         signBuffers = null
         propCompiledMat?.let { materialLoader.destroyMaterial(it) }
@@ -563,20 +690,54 @@ class InstancedPropPool(
         signCompiledMat = null
     }
 
+    private fun addArchSignPlaque(
+        p: PropPlacement,
+        label: String,
+        rootInst: Int,
+        tm: TransformManager,
+    ) {
+        val compiled = signCompiledMat ?: return
+        val buf = signBuffers ?: return
+        val tex = ArchSignTextureFactory.createSignTexture(engine, label)
+        signTextures.add(tex)
+        val matInst =
+            materialLoader.createInstance(compiled).apply {
+                if (material.hasParameter("signMap")) {
+                    setParameter("signMap", tex, signSampler)
+                }
+            }
+        signMaterials.add(matInst)
+        val signEntity = EntityManager.get().create()
+        val localMat = buildPlacementMatrix(p)
+        tm.create(signEntity, rootInst, localMat)
+        RenderableManager
+            .Builder(1)
+            .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, buf.vertexBuffer, buf.indexBuffer)
+            .material(0, matInst)
+            .boundingBox(buf.bounds)
+            .castShadows(true)
+            .receiveShadows(true)
+            .build(engine, signEntity)
+        scene.addEntity(signEntity)
+        placedEntities.add(signEntity)
+    }
+
     private fun clearPlacedEntities() {
         val em = EntityManager.get()
-        for (entity in propEntities) {
+        for (entity in placedEntities) {
             scene.removeEntity(entity)
             engine.destroyEntity(entity)
             em.destroy(entity)
         }
-        propEntities.clear()
+        placedEntities.clear()
+        for (i in chunkBatchBuffers.indices) {
+            chunkBatchBuffers[i]?.destroy(engine)
+            chunkBatchBuffers[i] = null
+        }
         signMaterials.forEach { materialLoader.destroyMaterialInstance(it) }
         signMaterials.clear()
         signTextures.forEach { engine.destroyTexture(it) }
         signTextures.clear()
-        buoyEntities.clear()
-        buoyBaseMatrices.clear()
         for (i in chunkRoots.indices) {
             val root = chunkRoots[i]
             if (root != 0) {
@@ -587,7 +748,7 @@ class InstancedPropPool(
         }
     }
 
-    private fun ensureSharedArchetypes() {
+    private fun ensurePrototypesAndMaterials() {
         if (propCompiledMat == null) {
             propCompiledMat =
                 ProceduralTerrainMeshBuilder.tryLoadCompiledMaterial(materialLoader, context, "prop_pbr.filamat")
@@ -601,63 +762,43 @@ class InstancedPropPool(
                 ProceduralTerrainMeshBuilder.uploadMesh(
                     engine,
                     ArchSignTextureFactory.buildSignboardMesh(),
-                    Vec3(0f, 6.95f, 0f),
-                    Vec3(3.0f, 1.0f, 0.6f),
+                    Vec3(0f, ArchSignTextureFactory.SIGN_CENTER_Y, 0f),
+                    Vec3(2.4f, 0.9f, 0.4f),
                 )
         }
-        if (sharedMeshes.isNotEmpty()) return
-        val compiled = propCompiledMat
-        for (archetype in PropArchetype.entries) {
-            val mesh = ProceduralPlaceholderMeshes.buildArchetypeMesh(archetype)
-            val maxExtent = computeBoundsHalfExtent(mesh)
-            sharedMeshes[archetype] =
-                ProceduralTerrainMeshBuilder.uploadMesh(
-                    engine = engine,
-                    mesh = mesh,
-                    boundsCenter = Vec3(0f, maxExtent.y * 0.5f, 0f),
-                    boundsHalfExtent = maxExtent,
-                )
-            sharedMaterials[archetype] =
+        if (chunkBatchMaterial == null) {
+            val compiled = propCompiledMat
+            chunkBatchMaterial =
                 if (compiled != null) {
                     materialLoader.createInstance(compiled).apply {
-                        setParameter("metallic", archetype.baseMetallic)
-                        setParameter("roughness", archetype.baseRoughness)
-                        setParameter("reflectance", 0.25f)
+                        setParameter("metallic", 0.0f)
+                        setParameter("roughness", 0.86f)
+                        setParameter("reflectance", 0.22f)
                     }
                 } else {
                     ProceduralTerrainMeshBuilder.createPbrVertexColorInstance(
                         materialLoader = materialLoader,
                         doubleSided = true,
-                        metallic = archetype.baseMetallic,
-                        roughness = archetype.baseRoughness,
+                        metallic = 0.0f,
+                        roughness = 0.86f,
                     )
                 }
         }
-    }
-
-    private fun computeBoundsHalfExtent(mesh: IndexedMeshData): Vec3 {
-        var maxAbsX = 0.5f
-        var maxAbsY = 1.0f
-        var maxAbsZ = 0.5f
-        var i = 0
-        while (i + 2 < mesh.positions.size) {
-            maxAbsX = maxOf(maxAbsX, abs(mesh.positions[i]))
-            maxAbsY = maxOf(maxAbsY, abs(mesh.positions[i + 1]))
-            maxAbsZ = maxOf(maxAbsZ, abs(mesh.positions[i + 2]))
-            i += 3
+        if (prototypeMeshes.isEmpty()) {
+            for (archetype in PropArchetype.entries) {
+                prototypeMeshes[archetype] = ProceduralPlaceholderMeshes.buildArchetypeMesh(archetype)
+            }
         }
-        return Vec3(maxAbsX, maxAbsY, maxAbsZ)
     }
 
     private fun buildPlacementMatrix(p: PropPlacement): FloatArray {
         val c = cos(p.yawRad)
         val s = sin(p.yawRad)
-        val yPos = if (p.archetype in WATERLINE_PIVOT_ARCHETYPES) p.y else p.y
         return floatArrayOf(
             c * p.scaleX, 0f, -s * p.scaleX, 0f,
             0f, p.scaleY, 0f, 0f,
             s * p.scaleZ, 0f, c * p.scaleZ, 0f,
-            p.x, yPos, p.localZ, 1f,
+            p.x, p.y, p.localZ, 1f,
         )
     }
 

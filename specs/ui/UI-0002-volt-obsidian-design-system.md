@@ -14,7 +14,7 @@
 | **Temas Soportados** | Oscuro por defecto (`data-theme="obsidian"`) y Claro de alto contraste (`data-theme="day"`) |
 | **Alcance** | Exclusivamente tokens visuales, tipografía, geometría y mapeo a Jetpack Compose (`FitBudColors` / `FitBudDimens`) |
 
-> **Nota de evolución visual (Ola 8):** La evolución visual activa del sistema de diseño se especifica en [`UI-0006`](./UI-0006-kinetic-ribbon-design-system.md) (*Kinetic Ribbon × Split Horizon*). Este documento se conserva en estado `Approved` como referencia histórica para trazabilidad de olas 1–7.
+> **Nota de evolución visual (histórico):** El sistema de diseño activo es [`UI-0007`](./UI-0007-meridian-alpine-field-os-design-system.md) (*FitBud Meridian — Alpine Field OS*, que sucede a [`UI-0006`](./UI-0006-kinetic-ribbon-design-system.md)). Este documento se conserva en estado `Approved` como referencia histórica de trazabilidad de olas 1–7.
 
 ---
 

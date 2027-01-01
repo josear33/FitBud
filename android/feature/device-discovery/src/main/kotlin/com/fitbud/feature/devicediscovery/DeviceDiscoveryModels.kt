@@ -97,7 +97,7 @@ data class DeviceDiscoveryUiState(
         ),
     val weightUnit: WeightUnit = WeightUnit.KG,
     val autoPauseEnabled: Boolean = true,
-    val themePreference: AppThemePreference = AppThemePreference.DARK,
+    val themePreference: AppThemePreference = AppThemePreference.LIGHT,
     val googleAccount: GoogleAccountUiState = GoogleAccountUiState(),
     val healthMetrics: HealthDailyMetricsUiState = HealthDailyMetricsUiState(),
     val errorMessage: String? = null,

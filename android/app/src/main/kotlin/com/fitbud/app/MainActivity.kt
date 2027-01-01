@@ -193,6 +193,9 @@ class MainActivity : ComponentActivity() {
         keyCode: Int,
         event: KeyEvent?,
     ): Boolean {
+        if (liveRuntime.externalImportProgress.value != null) {
+            return true
+        }
         val enabled = liveRuntime.qolPrefs.value.volumeButtonsControlEnabled && liveRuntime.hasActiveWorkout.value
         val isVolKey = keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
         return if (enabled && isVolKey) {
@@ -224,6 +227,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun readAndImportHevyCsv(uri: Uri) {
+        if (liveRuntime.externalImportProgress.value != null) return
+        liveRuntime.beginExternalImport(sourceLabel = "Hevy", stageLabel = "Leyendo archivo CSV...")
         lifecycleScope.launch {
             val csvText =
                 withContext(Dispatchers.IO) {

@@ -29,6 +29,15 @@ interface WorkoutSessionDao {
     @Query(
         """
         SELECT * FROM workout_sessions
+        WHERE deleted_at_utc_millis IS NULL
+        ORDER BY started_at_utc_millis DESC
+        """,
+    )
+    fun observeAllActiveSessions(): Flow<List<WorkoutSessionEntity>>
+
+    @Query(
+        """
+        SELECT * FROM workout_sessions
         WHERE session_id = :sessionId AND deleted_at_utc_millis IS NULL
         LIMIT 1
         """,

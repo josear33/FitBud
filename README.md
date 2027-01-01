@@ -83,8 +83,8 @@ FitBud/
 ```
 
 > **Nota importante sobre las raíces de trabajo:**
-> - **Raíz del repositorio (`FitBud/`)**: es la raíz de trabajo para agentes de IA, control de versiones, especificaciones (`specs/`) y verificación (`verification/`).
-> - **Raíz Gradle (`FitBud/android/`)**: cuando se inicialice el proyecto Android, `android/` contendrá `settings.gradle.kts`, `build.gradle.kts` y `gradlew`, siendo la carpeta que se abrirá directamente en **Android Studio**.
+> - **Raíz del repositorio (`FitBud/`)**: raíz de trabajo para agentes de IA, control de versiones, especificaciones (`specs/`) y verificación (`verification/`).
+> - **Raíz Gradle (`FitBud/android/`)**: proyecto Android + Wear OS operativo con `settings.gradle.kts`, `build.gradle.kts` y `gradlew.bat`, listo para abrir directamente en **Android Studio**.
 
 ---
 
@@ -158,10 +158,20 @@ FitBud/
 
 ---
 
-## Próximos pasos recomendados
+## Estado actual y comandos de verificación
 
-1. **Ratificar la constitución**: revisar y completar los puntos pendientes de [`specs/constitution.md`](file:///d:/Proyectos/Antigravity%20workspace/FitBud/specs/constitution.md) (versiones Android, `minSdk`, stack de DI/persistencia y alcance de v1).
-2. **Definir producto y dominio**: crear el glosario en `specs/product/` y el modelo canónico de métricas, sesiones y fusión de sensores en `specs/domain/`.
-3. **Redactar las primeras specs de protocolos**: especificar `BLE FTMS` (máquinas de remo y cintas de correr) en `specs/protocols/ble-ftms/` y los perfiles de `Wear OS (Pixel Watch)` y `Mi Band` en `specs/protocols/wearables/`, junto con sus primeros payloads de prueba en `verification/fixtures/`.
-4. **Especificar la primera feature vertical**: redactar en `specs/features/` el flujo de descubrimiento y conexión multi-dispositivo usando [`spec-template.md`](file:///d:/Proyectos/Antigravity%20workspace/FitBud/specs/templates/spec-template.md).
-5. **Inicializar el proyecto Gradle**: generar `settings.gradle.kts`, `build.gradle.kts` y la estructura base de módulos dentro de `android/` una vez ratificada la arquitectura en `specs/architecture/adr/`.
+La aplicación Android (`:app`) y el compañero Wear OS (`:wear`) están implementados y verificados bajo **SDD**:
+
+- **Identidad visual activa:** *FitBud Meridian — Alpine Field OS* ([`UI-0007`](./specs/ui/UI-0007-meridian-alpine-field-os-design-system.md), navegación de 4 destinos en [`UI-0001`](./specs/ui/navigation-and-design-system.md)).
+- **Motor 3D de Remo:** diorama *low-poly* sobre Google Filament + SceneView con 4 biomas (`ALPINO`, `FIORDO`, `CAÑÓN`, `URBANO`), sombras PCF, cúpula atmosférica con nubes y reflejo planar ([`UI-0005`](./specs/ui/UI-0005-filament-sceneview-3d-engine.md)).
+- **Catálogo maestro de especificaciones:** [`specs/INDEX.md`](./specs/INDEX.md).
+
+### Comandos obligatorios de calidad
+
+```powershell
+# 1. Validar consistencia, enlaces y contratos SDD (desde la raíz FitBud/)
+powershell -ExecutionPolicy Bypass -File tools\spec-validator\validate-specs.ps1
+
+# 2. Quality Gate completo de Android y Wear OS (desde FitBud/android/)
+.\gradlew.bat ktlintFormat test ktlintCheck detekt :app:assembleDebug :wear:assembleDebug --no-daemon
+```

@@ -1,97 +1,83 @@
-# [UI-0005] Motor Gráfico 3D Painterly Low-Poly sobre Google Filament + SceneView (v4.0.0)
+# [UI-0005] Motor Gráfico 3D Diorama Low-Poly en 4 Biomas sobre Google Filament + SceneView (v5.2.0)
 
 - **ID:** `UI-0005`
-- **Versión:** `4.0.0`
+- **Versión:** `5.2.0`
 - **Estado:** `Approved`
-- **Fecha:** `2026-12-08`
-- **Módulos derivados:** `android/shaders/*.mat`, `android/app/src/main/assets/{materials,environments,models,textures}/`, `android/feature/rowing-workout/.../engine3d/` (`FilamentWorldController.kt`, `ProceduralTerrainMeshBuilder.kt`, `ProceduralPlaceholderMeshes.kt`, `BiomeEnvironmentManager.kt`, `BoatPhysicsController.kt`, `DynamicParticlesAndAerialController.kt`, `HorizonAndSkyController.kt`, `GlbPropCatalog.kt`, `InstancedPropPool.kt`, `Rowing3DMath.kt`), `Rowing3DViewport.kt`
-- **Referencias:** [`CONST-0001`](../constitution.md), [`ADR-0005`](../architecture/adr/ADR-0005-filament-sceneview-3d-engine.md), [`SPEC-0002`](../features/rowing-workout/SPEC-0002-rowing-workout.md), [`UI-0004`](./UI-0004-rowing-3d-hud-volt-obsidian.md), [`UI-0003`](./UI-0003-3d-procedural-rowing-engine-gles20.md) *(sustituido)*, [`CHG-0014`](../changes/CHG-0014-filament-sceneview-3d-engine-v3-2-and-production-hud-v2.md), [`CHG-0016`](../changes/CHG-0016-3d-winding-water-sky-props-and-no-keel.md), [`CHG-0017`](../changes/CHG-0017-photorealistic-filament-filamat-hdri-pbr-and-forests.md) *(histórico, sustituido)*, [`CHG-0018`](../changes/CHG-0018-3d-visual-overhaul-v2-directors-cut.md) *(histórico, sustituido)*, [`CHG-0019`](../changes/CHG-0019-stylized-painterly-lowpoly-3d-and-cc0-glb-assets.md), [`CHG-0021`](../changes/CHG-0021-wave2-ghost-pacer-ftp-course-builder-and-hrm.md)
+- **Fecha:** `2026-12-29`
+- **Módulos derivados:** `android/shaders/*.mat`, `android/app/src/main/assets/{materials,environments,textures,scenes}/`, `android/app/src/debug/kotlin/com/fitbud/app/Rowing3DSnapshotActivity.kt`, `android/feature/rowing-workout/.../engine3d/` (`FilamentWorldController.kt`, `ProceduralTerrainMeshBuilder.kt`, `ProceduralPlaceholderMeshes.kt`, `FlatLowPolyMeshBuilder.kt`, `ArchSignTextureFactory.kt`, `PlanarReflectionController.kt`, `BiomeEnvironmentManager.kt`, `DynamicSkyMoodController.kt`, `BoatPhysicsController.kt`, `DynamicParticlesAndAerialController.kt`, `HorizonAndSkyController.kt`, `InstancedPropPool.kt`, `Rowing3DMath.kt`, `RowingSceneRecipe.kt`), `Rowing3DBiome.kt`, `Rowing3DViewport.kt`, `RowingSceneryCanvas.kt`
+- **Referencias:** [`CONST-0001`](../constitution.md), [`ADR-0005`](../architecture/adr/ADR-0005-filament-sceneview-3d-engine.md), [`SPEC-0002`](../features/rowing-workout/SPEC-0002-rowing-workout.md), [`UI-0004`](./UI-0004-rowing-3d-hud-volt-obsidian.md), [`UI-0007`](./UI-0007-meridian-alpine-field-os-design-system.md), [`UI-0003`](./UI-0003-3d-procedural-rowing-engine-gles20.md) *(sustituido)*, [`CHG-0021`](../changes/CHG-0021-wave2-ghost-pacer-ftp-course-builder-and-hrm.md), [`CHG-0024`](../changes/CHG-0024-mirror-lowpoly-video-recreation.md), [`CHG-0027`](../changes/CHG-0027-wave5b-hybrid-erg-zone-lock-dynamic-sky-and-challenges.md), [`CHG-0033`](../changes/CHG-0033-lowpoly-3d-rowing-4biomes-and-planar-water.md), [`CHG-0034`](../changes/CHG-0034-ux-polish-dual-anatomy-animations-3d-lighting-and-icon.md), [`CHG-0036`](../changes/CHG-0036-visual-tdd-and-4biome-linear-fidelity.md)
 
 ---
 
-## 1. Arquitectura Híbrida PBR Stylizada (*Painterly Low-Poly* · Google Filament + SceneView)
+## 1. Arquitectura Diorama Low-Poly de Autor (`Google Filament 1.56 + SceneView 2.3`)
 
-Todo el renderizado 3D del entorno de remo corre sobre **Google Filament + SceneView** (`io.github.sceneview:sceneview:2.3.0`, Filament `1.56.0`), cumpliendo la firma pública `Rowing3DViewport(biome, speedFactor, cadenceSpm, modifier)` y los siguientes invariantes de dirección de arte (*Painterly Low-Poly* moderno al estilo *Firewatch*, *Lonely Mountains: Downhill*, *Dredge*, *Wind Waker*):
-1. **0 asignaciones de memoria (GC) en `onFrame`** (`FloatArray` / `FloatBuffer` / pools preasignados reutilizados).
+Todo el renderizado 3D del simulador de remo corre sobre **Google Filament + SceneView**, manteniendo retrocompatible la firma pública `Rowing3DViewport(biome, speedFactor, cadenceSpm, modifier, skyPhase, ghostDeltaMeters, deterministicSnapshot = null)` y cumpliendo los siguientes invariantes visuales y de rendimiento (`CHG-0033`, `CHG-0036`):
+
+1. **0 asignaciones de memoria (GC) en `onFrame`** (matrices `FloatArray(16)` y buffers nativos preasignados).
 2. **0 llamadas residuales a `GLES20`** en `android/feature/rowing-workout`.
-3. **Prohibido usar *billboards* 2D** para nubes bajas o árboles; vegetación, fauna, mobiliario y edificios emplean modelos 3D `.glb` curados (Kenney CC0 1.0) instanciados mediante `ModelLoader.createInstancedModel(...)`, combinados con hitos procedurales sólidos de geometría cerrada (`addBox` de 6 caras).
-4. **Vista limpia sin quilla, proa ni salpicaduras (`CHG-0019`):** Queda **eliminada de forma definitiva** cualquier malla `skiff_bow`, proa de canoa o partícula triangular blanca frente a la cámara, garantizando un plano despejado del río sobre el HUD inferior (`UI-0004`).
+3. **Geometría 100 % *Flat-Shaded* esculpida proceduralmente y pre-combinada (*Static Chunk Batching*):** Cada triángulo emite vértices no compartidos con normal geométrica exacta de cara `(v1 - v0) × (v2 - v0)`. Quedan eliminados del APK los antiguos `.glb` y texturas JPG de terreno sin uso, fusionando todos los props estáticos de cada chunk (`200 m`) en un único `GpuMeshBuffers` por chunk con **AABB ceñido** (`5` *draw calls* para toda la vegetación, escollera, boyas mate, muelles y pórticos).
+4. **Espacio de color lineal estricto (`sRGB → Linear RGB`):** Toda paleta de bioma, color de malla procedural y parámetro de `alpine_rowing_recipe.json` definido en sRGB/hex se convierte explícitamente mediante la curva IEC 61966-2-1 (`srgbToLinearChannel`, `srgbRgb`, `hexToLinearRgb`) antes de subirse a vértices o uniformes de Filament (`ToneMapper.Agx()`).
+5. **Limpieza escénica editorial:** Vista despejada a ras de agua **sin proa/quilla (`skiff_bow`)**, **sin confeti**, **sin banderines festivos**, **sin boyas neón ni emisivas** y **sin aviones girando a baja altura**. Se permiten únicamente marcadores de canal mate (`PropArchetype.CHANNEL_MARKER`, no emisivos) delimitando las dos riberas navegables.
 
 ---
 
-## 2. Terreno Facetado, Winding CCW, Horizonte Cerrado y Agua Estilizada
+## 2. Los 4 Escenarios 3D (`Rowing3DBiome` 1:1 con `SceneryTheme`)
 
-- **Constantes del mundo (`Rowing3DMath`):** `NUM_CHUNKS = 5`, `CHUNK_LENGTH = 200f`, `CHUNK_WIDTH = 440f`, `WORLD_PERIOD_Z = 1000f`.
-- **Winding CCW obligatorio (`+Y`) y sólidos cerrados:**
-  - `ProceduralTerrainMeshBuilder.buildGridIndices()` emite triángulos en sentido antihorario (`i00, i10, i01` y `i10, i11, i01`) con normal geométrica `+Y`.
-  - `ProceduralPlaceholderMeshes.MeshDataBuilder.addCylinder()` utiliza orden exterior `(a1, a0)` con tapa superior (`rTop > 0.05f`), y `MeshDataBuilder.addBox()` emite las **6 caras cerradas** incluyendo `-Y` (`normal.y < -0.5`) para puentes sólidos desde abajo.
-- **Malla y riberas asimétricas periódicas en S (`WORLD_PERIOD_Z`):**
-  - `SEG_X = 144`, `SEG_Z = 72` con distribución no uniforme en X (`sign(nx) * abs(nx)^1.38`).
-  - Centro sinusoidal compuesto: `sin((z / 1000f) * 2π) * 34f + sin((z / 1000f) * 4π + 1.1f) * 14f`, con orientación suave de cámara siguiendo la tangente del cauce (`riverYawRad`).
-  - `terrain_pbr.mat` (`terrain_pbr.filamat`): relieve facetado mediante derivadas `dFdx/dFdy` en acantilados rocosos, estratos horizontales limpios en `CANYON_RIVER`, praderas y malecón mate definidos en `URBAN_WATERFRONT`, `wetBand` mate sin destellos blancos y sombras proyectadas activas (`castShadows = true`).
-  - **Horizonte cerrado (`HorizonAndSkyController.kt`):** anillo lejana de cordillera/skyline en `r = 820 m` integrado cromáticamente con el horizonte y niebla de cada bioma.
-- **Agua PBR estilizada (`water_pbr.mat` / `water_pbr.filamat`):** Plano único ampliado a **`228 m`** de ancho con tangentes explícitas (`T=(1,0,0), N=(0,1,0)`), micro-rizado direccional estilizado (`roughness = 0.22`), mapa normal lineal `RGBA8` (*nunca* `SRGB8_A8`), predominio del cuerpo cromático por bioma (turquesa alpino / esmeralda cañón / azul noche urbano sin tintes lechosos HDRI), espuma nítida de doble banda en orillas, estela en V limpia reactiva a `wakeStrength` y reflejos verticales limpios en `URBAN_WATERFRONT`.
+`Rowing3DBiome` expone 4 biomas completos mapeados 1:1 desde `SceneryTheme`:
+
+| `Rowing3DBiome` (`shortLabel`) | `SceneryTheme` origen | Dirección artística, relieve, agua, vegetación y pórtico `KM` |
+| :--- | :--- | :--- |
+| `ALPINE_LAKE` (`"ALPINO"`) | `ALPINE_LAKE` (`null` default) | Cielo azul-hielo a crema cálido, nubes 3D iluminadas, agua turquesa glacial cristalina, escollera caliza gris clara, praderas inclinadas verde salvia, bosque 100 % de coníferas multicapa en 3 planos de profundidad, macizos alpinos grises/nevados en 3 capas y pórtico rústico de madera con vallas de 2 travesaños y cartel de 3 tablones colgado. |
+| `NORDIC_FJORD` (`"FIORDO"`) | `NORDIC_FJORD` | Día subártico cristalino con bruma glaciar, agua azul acero-verdoso profunda en espejo, paredes escarpadas de basalto oscuro con vetas de nieve cayendo al fiordo, lajas de granito húmedo, abetos nórdicos esbeltos + abedules + cabañas *rorbu* rojas/ocres sobre pilotes y pórtico escandinavo en madera roja/pino. |
+| `CANYON_RIVER` (`"CAÑÓN"`) | `SUNSET_BAY` | Cielo cobalto suave a melocotón dorado con nubes 3D crema-rosadas, río verde jade/esmeralda encañonado, paredes escalonadas de *mesas* y *buttes* en terracota/ocre, taludes de arenisca rojiza, sabinas, saguaros y matorral árido (cero pinos alpinos) y pórtico de vigas curtidas al sol sobre estribos de roca roja. |
+| `URBAN_WATERFRONT` (`"URBANO"`) | `CITY_RIVER` | *Golden Hour* arquitectónica europea (cielo azul serenidad a ámbar-lavanda), canal zafiro-verdoso reflejando malecones de sillería clara biselada con barandilla clásica, doble hilera de árboles de paseo y setos geométricos, arquitectura estilizada con cubiertas facetadas y farolas cálidas, y pórtico/pasarela clásica de regata. |
 
 ---
 
-## 3. Cielo Pictórico, Iluminación, Atmósfera e Hitos Espaciales
+## 3. Cámara Baja, Receta Paramétrica, Gradación `AgX`, Sombras PCF y Clima Sutil
 
-1. **Cúpula celeste (`sky_clouds.mat` / `.filamat`) e IBL limpio (`BiomeEnvironmentManager`):**
-   - Cúpula de `1200 m` centrada en cámara con `65–75 %` de cielo despejado saturado, disco solar nítido, cúmulos pictóricos recortados y Hora Azul urbana (`#08132A → #293F63`).
-   - IBL y Skybox `.ktx` (`128 px`) sintetizados proceduralmente con `cmgen` a partir de panoramas estilizados puros en `assets/environments/{alpine,canyon,urban}_{ibl,skybox}.ktx`. **Prohibido** pasar texturas sin PMREM a `IndirectLight.reflections` o cargar normales en `SRGB8`.
-2. **Niebla estratificada, sombras y post-proceso:**
-   - `View.FogOptions` (`height = 24f`, `fogHeightFalloff` suave sin banda gris en orilla, `cutOffDistance = 950f`), sombras direccionales en cascada (`castShadows = true` en terreno y props, `mapSize = 1024`, `shadowCascades = 2`, `shadowFar = 180f`, `normalBias = 0.8f`), `ACES ColorGrading` y `BloomOptions(0.09f)`.
-3. **Hitos espaciales y prop shader (`prop_pbr.mat` / `.filamat`):**
-   - `prop_pbr.mat` incluye *Contact AO* y canal emisivo HDR.
-   - Boyas de regata emisivas cada `100 m` (`Volt` cada `100 m`, `Cian` cada `500 m`) con balanceo suave.
-   - Puentes navegables «Hero» cada `500 m` (`2` por ciclo `1000 m`): viaducto alpino con bóveda de piedra (`BRIDGE_ALPINE`), celosía Warren roja (`BRIDGE_CANYON`) y puente atirantado moderno (`BRIDGE_URBAN`), cerrados a 6 caras.
-   - Muelles de madera cada `3` chunks (`~600 m`) con farolillo `#FFD27A` y pilotes bajo el tablero (`y <= 0.42f`).
-4. **Fauna, atmósfera y cámara (`BoatPhysicsController.kt` & `DynamicParticlesAndAerialController.kt`):**
-   - Bandada de `7` aves en arco diagonal amplio con aleteo preasignado (sin quedar congelada bajo el HUD), avión lejano con estela de `56` vértices y `80` motas atmosféricas sutiles a media altura (`y = 1.4..5.5 m`).
-   - Cámara responsiva: Horizontal (`aspect >= 1.0`) → `54.0..58.0°` (`56°`); Vertical (`aspect < 1.0`) → `(58.0 + (1.0 - aspect) * 20.0).coerceIn(54.0, 68.0)`; impulso de palada, micro-respiración de FOV (`+0.7°` en ataque) y *drag-to-look* suave.
-   - Dynamic Resolution: `enabled = true`, `minScale = 0.70f`, `maxScale = 1.0f`, `quality = View.QualityLevel.MEDIUM`.
+1. **Encuadre editorial y receta paramétrica (`BoatPhysicsController.kt`, `RowingSceneRecipe.kt`, `alpine_rowing_recipe.json`):**
+   - `assets/scenes/alpine_rowing_recipe.json` concentra los parámetros ajustables de cámara, sol, IBL, sombras, cielo, niebla, terreno, pinos, pórtico, boyas mate y agua.
+   - `camY ≈ 1.62 m` con oscilación suave de palada, `lookTargetY ≈ 1.38 m` a `-28 m` siguiendo la tangente del cauce (`riverYawRad`) + *drag-to-look* con retorno elástico.
+   - FOV vertical adaptativo: `48.0°` en formato apaisado (`aspect >= 1.0`, parametrizable vía receta) e interpolación suave `52.0°..62.0°` en vertical (`aspect < 1.0`), más micro-respiración (`+0.65°`) en la fase de ataque (`0.0..0.34`).
+2. **Iluminación solar frontal-izquierda, sombras PCF y Tone Mapping (`BiomeEnvironmentManager.kt`):**
+   - `ToneMapper.AgX()` en `ColorGrading` (`contrast = 1.07f`, `saturation = 1.08f` parametrizable), luz solar desde **arriba-izquierda** (`sunDirection = [0.58, -0.48, -0.66]`, `sunIntensity = 205_000f`) frente a relleno IBL calibrado (`iblIntensity = 14_800f`) para lograr sombras proyectadas visibles y contraste cálido-frío nítido en los 4 biomas.
+   - Sombras PCF activadas explícitamente en `View` (`isShadowingEnabled = true`, `shadowType = View.ShadowType.PCF`, `mapSize = 2048`, `shadowCascades = 2`, `cascadeSplitPositions = [0.24f]`, `shadowFar = 90f`, `constantBias = 0.0010..0.0014f`, `normalBias = 0.24..0.30f`). Los chunks de terreno usan `castShadows(false)` + `receiveShadows(true)` con normales suaves en `terrain_pbr.mat` (sin `dFdx/dFdy`) para eliminar por completo el *shadow acne* en laderas manteniendo nítidas las sombras de árboles, rocas y pórticos.
+   - `sky_clouds.mat` renderiza con `depthWrite : true` (evitando que el `Skybox` `.ktx` de Filament a `priority(7)` sobrescriba la cúpula), salida HDR `material.emissive = vec4(sky * 1.28, 0.0)` calibrada bajo `ToneMapper.AgX()` (cielo azul-hielo suave a resplandor dorado en el valle sin blanqueo grisáceo) y nubes poligonales *low-poly* facetadas en 3 tonos discretos (`polyCircle` + triángulos planos). `water_pbr.mat` sincroniza la salida HDR vía `material.emissive`, usa ondas diagonales/cruzadas orgánicas (sin bandas horizontales), facetas de rombo esmeralda-turquesa en primer plano y brillo dorado centrado hacia el horizonte (`reflectionMinMix = 0.22`, `reflectionMaxMix = 0.52`, `waveDistortion = 1.05`).
+   - Perspectiva aérea cálida ligera sincronizada entre vista principal y reflejo planar (`View.FogOptions`: `distance = 125f`, `density = 0.00072`, `maximumOpacity = 0.42`, `height = 18f`, `inScatteringStart = 95f`), manteniendo nítidos primer plano y laderas.
+3. **Variación climática sutil anclada al bioma (`DynamicSkyMoodController.kt`):**
+   - Interpola sin asignaciones por frame multiplicadores/desplazamientos suaves (`<= 15 %`) sobre la paleta lineal base del `FilamentBiomeConfig` activo: `MAIN_WORK` reproduce al `100 %` la paleta canónica del bioma; `WARMUP`, `PEAK_INTERVAL` y `COOLDOWN` aplican modulación atmosférica sutil sincronizando cielo, agua y color de niebla.
 
 ---
 
-## 4. Catálogo `.glb` CC0 y Colocación Multipunto (`GlbPropCatalog.kt` & `InstancedPropPool.kt`)
+## 4. Topología de Valle en V, Pórtico Limpio, Boyas Mate y Agua Espejo
 
-- Normalización automática de escala y pivote por `boundingBox` (`GlbModelSpec`), **validación multipunto de pendiente** (`centro + 4 muestras de radio`) para asegurar cero árboles/cabañas/rocas flotando en acantilados, racimos orgánicos (*groves*) y **cero pinos verdes en `CANYON_RIVER`**.
-- Assets empaquetados en `android/app/src/main/assets/models/` con atribución en `ATTRIBUTION_CC0.txt` (Kenney *Nature Kit*, *Watercraft Pack*, *City Kit Commercial/Suburban/Roads*, licencia `CC0 1.0 Universal`):
-
-| Arquetipo (`PropArchetype`) | Archivo `.glb` (`assets/models/`) | `targetSizeMeters` | Biomas y reglas |
-| :--- | :--- | :--- | :--- |
-| `PINE_SPRUCE` / `PINE_SCOTS` | `tree_pineTallA_detailed.glb`, `tree_pineTallB_detailed.glb` | `12.0 m` / `10.5 m` | `ALPINE_LAKE` (laderas válidas multipunto) |
-| `OAK_BROADLEAF` / `SILVER_BIRCH` | `tree_oak.glb`, `tree_detailed.glb` | `9.0 m` / `9.5 m` | `ALPINE_LAKE` (ribera habitable y laderas medias) |
-| `WEEPING_WILLOW` | `tree_detailed_fall.glb` | `8.5 m` | `ALPINE_LAKE` (orillas bajas `y < 3.0 m`) |
-| `CANYON_SCRUB` / `CANYON_CACTUS` | `tree_plateau_fall.glb`, `cactus_tall.glb`, `cactus_short.glb` | `3.8 m` / `3.4 m` / `1.65 m` | `CANYON_RIVER` (vegetación árida exclusiva) |
-| `SHRUB_JUNIPER` / `RIVER_FERN` / `MEADOW_GRASS_TUFT` / `REEDS_CATTAIL` | `plant_bushDetailed.glb`, `plant_bushLarge.glb`, `grass_large.glb` | `1.35 m..2.5 m` | Flora de ribera y praderas |
-| `WATER_LILIES` / `MOSSY_DRIFTWOOD` | `lily_large.glb`, `log_large.glb` | `1.85 m` / `3.2 m` | Remansos y troncos en orilla |
-| `BOULDER_SMOOTH` / `BOULDER_CRAG` | `rock_largeA.glb`, `rock_tallA.glb` | `2.5 m` / `4.2 m` | Cantos y escarpes rocosos |
-| `ALPINE_CABIN` / `CAMP_TENT` | `building-type-h.glb`, `tent_detailedClosed.glb` | `6.8 m` / `2.5 m` | `ALPINE_LAKE` (en zonas llanas validadas) |
-| `SAILBOAT` / `ROWBOAT_MOORED` | `boat-sail-a.glb`, `boat-row-small.glb` | `6.8 m` / `3.2 m` | Remansos / muelles |
-| `URBAN_BUILDING*` / `URBAN_TOWER*` / `PROMENADE_LAMP` | `building-{b,e}.glb`, `building-skyscraper-{b,c}.glb`, `light-curved.glb` | `5.8 m..38.0 m` | `URBAN_WATERFRONT` (2 filas + farolas cada `35 m`) |
-
----
-
-## 5. Compilación de Assets (`cmgen` / `matc`) y Empaquetado Android
-
-- **Empaquetado (`android/app/build.gradle.kts`):** `noCompress += listOf("filamat", "ktx", "glb")`.
-- **Materiales compilados (`assets/materials/`):** `terrain_pbr.filamat`, `water_pbr.filamat`, `sky_clouds.filamat`, `prop_pbr.filamat` (`Filament v1.56.0`, `--platform=mobile --api=opengl --api=vulkan`).
+1. **Terreno *Low-Poly* irregular y valle en V (`Rowing3DMath.kt`, `ProceduralTerrainMeshBuilder.kt`, `HorizonAndSkyController.kt`):**
+   - `NUM_CHUNKS = 5`, `CHUNK_LENGTH = 200f`, `CHUNK_WIDTH = 440f`, `WORLD_PERIOD_Z = 1000f`, `SEG_X = 144`, `SEG_Z = 72`.
+   - `terrain_pbr.mat` recibe colores y umbrales de altura en RGB lineal mediante uniformes compartidos desde `FilamentWorldController`.
+   - Los anillos de montañas (`780 m` y `385 m`) modulan su altura según el eje central `-Z` formando un **valle abierto en V** con cielo luminoso detrás del pórtico `KM 1.0`, picos laterales nevados en `ALPINE_LAKE` y `NORDIC_FJORD` y `sky_clouds.mat` + skyboxes `.ktx` `128 px` alineados al vector solar arriba-izquierda.
+   - **Orientación de texto en pórticos `KM` (`ArchSignTextureFactory.kt`):** Quads frontales (`+Z`) y traseros (`-Z`) con `v0 = 1f, v1 = 0f` para lectura correcta al derecho.
+2. **Bosque en 3 capas, pórticos `KM`, muelles y boyas mate (`ProceduralPlaceholderMeshes.kt`, `InstancedPropPool.kt`):**
+   - Coníferas de 5–6 pisos acampanados de 8 lados en albedo lineal uniforme por piso, alejadas ligeramente del agua (`pineMinBankOffset = 4.2f`) para mostrar pradera soleada y escollera caliza. Flora baja y juncos (`REEDS_CATTAIL` cada 4 ranuras en `ALPINE_LAKE`) pegados a la ribera (`halfW + 0.6f..2.8f`); en `URBAN_WATERFRONT`, `SHRUB_JUNIPER` se retranquea (`halfW + 3.2f..5.8f`) para descansar sobre el paseo del malecón detrás de la barandilla.
+   - Picos alpinos nevados visibles con `snowStartY = 16.5f` y `snowEndY = 25.5f` sobre `mtnHeightScale = 0.66f` (`mtnStartY = 5.8f`, `mtnEndY = 13.0f`).
+   - Pórtico navegable cada `500 m` (`2` por ciclo de `1000 m`, chunk `0` a `~26 m` delante de la cámara inicial vía `portalAheadDist`) con cartel de 3 tablones suspendido bajo la viga (`y < 4.55 m`) y **sin vallas laterales anchas** en `BRIDGE_ALPINE`.
+   - Par de muelles bajos (`WOODEN_DOCK`) en ambas orillas justo delante de los pórticos (`+11 m`, chunks `0` y `3`).
+   - Boyas cónicas mate de canal (`PropArchetype.CHANNEL_MARKER`, no neón, no emisivas) en pares a ambos bordes del carril en los 4 biomas.
+3. **Agua con reflejo planar recortado y micro-ondas horizontales (`PlanarReflectionController.kt`, `water_pbr.mat`):**
+   - `RenderTarget` offscreen `768×384` (`R11F_G11F_B10F` + `DEPTH24`) renderizado con cámara espejada limpia.
+   - `water_pbr.mat` parametriza `reflectionMinMix`, `reflectionMaxMix`, `waveDistortion`, `fresnelPower`, `shoreFoamWidth`, `riverHalfWidthBase` y `riverSwayScale` para equilibrar el color teal/jade/zafiro en primer plano con reflejos sedosos del cielo y pórtico más una fina línea de espuma junto a las rocas de ribera.
 
 ---
 
-## 6. Degradación, Fallbacks y Criterios de Aceptación (`Rowing3DEngineTest.kt`)
+## 5. Ghost Pacer 3D, `SnapshotMode` Determinista y Criterios de Aceptación
 
-- **Fallback 2D automático (`RowingSceneryCanvas.kt`):** En *Compose Previews* (`LocalInspectionMode`) o dispositivos sin soporte Filament/EGL, `Rowing3DViewport` conmuta limpiamente al renderizado 2D sin crash.
-- **Fallback sin assets externos:** Si falta algún binario `.glb`/`.filamat`/`.ktx`, el motor utiliza sus equivalentes procedurales y traza diagnósticos `"Fitbud3D"`.
-- `CA-3D-01`: **Dado** `ProceduralTerrainMeshBuilder.buildGridIndices()`, `buildWaterSurfaceMesh()` y `MeshDataBuilder.addBox()`, **cuando** se evalúa `Rowing3DEngineTest`, **entonces** el `100 %` mantiene winding CCW (`+Y`), el agua mide `228 m` continuos y los puentes poseen cara inferior cerrada (`normal.y < -0.5`).
-- `CA-3D-02`: **Dado** un recorrido continuo a través de múltiples `WORLD_PERIOD_Z` (`1000 m`), **cuando** el bote cruza `z = 1000f`, **entonces** terreno en S, boyas (`100 m`/`500 m`) y puentes (`2` por ciclo) empalman sin saltos.
-- `CA-3D-03`: **Dado** `FilamentWorldController` inicializado en cualquier bioma, **cuando** se inspeccionan sus entidades y `GlbPropCatalog`, **entonces** no existe ninguna referencia ni malla `skiff_bow`, todos los `.glb` declaran tamaño `> 2 KB` y cabecera `glTF` válida, y no hay pinos en `CANYON_RIVER`.
-- `CA-3D-04`: **Dado** un cambio de relación de aspecto de *portrait* (`< 1.0`) a *landscape* (`>= 1.0`), **cuando** se actualiza la cámara, **entonces** el FOV vertical se interpola dentro de `54.0°..68.0°` sin bloquear el gesto *drag-to-look*.
-
----
-
-## 7. Extensión Ola 2 (`CHG-0021`): Liebre Virtual / Bote Fantasma 3D (`Ghost Pacer`)
-
-- **Renderizado en carril paralelo:** Cuando `GhostPacerConfig.mode != OFF`, `FilamentWorldController` activa un marcador/bote estilizado translúcido (*Painterly Low-Poly*) en el carril paralelo del río (`offsetX = +4.5 m` respecto al cauce de la cámara).
-- **Posicionamiento sin GC en `onFrame`:** Su coordenada longitudinal `zGhost` se calcula frame a frame a partir de `zCamera + GhostPacerState.deltaMeters` siguiendo `Rowing3DMath.riverCenterX(z)` y su tangente `riverYawRad`, permitiendo ver visualmente al bote fantasma adelantarse (tinte `#FF5A36`) o quedar atrás (tinte `#D4FF00`) sin reservar buffers por frame.
+- **Ghost Pacer 3D (`CHG-0021`):** Mantiene su **forma de bote *low-poly*** (`buildGhostPacerMesh`) en carril paralelo (`offsetX = +3.2 m`) actualizado sin asignaciones en `onFrame`.
+- **Verificación visual en bucle cerrado (`DeterministicSnapshotConfig` + `Rowing3DSnapshotActivity`):**
+  - `Rowing3DViewport` admite `deterministicSnapshot: DeterministicSnapshotConfig? = null` (`enabled`, `seed`, `distanceMeters`, `strokePhase`, `hideHud`, `recipeOverrideJson`).
+  - `android/app/src/debug/.../Rowing3DSnapshotActivity.kt` (exclusiva de `debug`) renderiza a pantalla completa sin HUD y permite recargar `alpine_rowing_recipe.json` desde almacenamiento externo para iterar en el emulador `fitbud_api35` con `tools/verify-3d-scene.ps1` (`global_score >= 82.0`, todas las zonas `>= 70.0`, `exit code 0`).
+- **Fallback 2D (`RowingSceneryCanvas.kt`):** Soporta los 4 temas de `SceneryTheme` con paletas coherentes cuando EGL/Filament no esté disponible o en *Compose Previews*.
+- **Criterios verificados en `Rowing3DEngineTest.kt`:**
+  - `CA-3D-01`: Winding CCW (`+Y`) en terreno y agua, caras cerradas (`-Y`) en pórticos, cartel `KM` suspendido bajo la viga y `0` referencias a `skiff_bow`.
+  - `CA-3D-02`: Periodicidad exacta en `WORLD_PERIOD_Z` (`1000 m`) para los **4 biomas**, sin pinos alpinos en `CANYON_RIVER`.
+  - `CA-3D-03`: *Static Chunk Batching* activo con AABB ceñido, ausencia de confeti/banderines/boyas neón/avión bajo, presencia de `CHANNEL_MARKER` mate y ausencia de `.glb`/JPG huérfanos.
+  - `CA-3D-04`: `DynamicSkyMoodController`, `srgbToLinearChannel`/`hexToLinearRgb`, carga de `alpine_rowing_recipe.json` y congelación determinista de `BoatPhysicsController.applyDeterministicSnapshot`.

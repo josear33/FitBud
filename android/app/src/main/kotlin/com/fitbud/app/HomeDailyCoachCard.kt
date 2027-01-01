@@ -1,40 +1,55 @@
+@file:Suppress("MagicNumber")
+
 package com.fitbud.app
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.fitbud.core.domain.analytics.DailyCoachAction
 import com.fitbud.core.domain.analytics.DailyCoachRecommendation
 import com.fitbud.core.domain.analytics.ReadinessSnapshot
-import com.fitbud.core.ui.components.KineticGlassCard
-import com.fitbud.core.ui.icons.FitBudIcons
-import com.fitbud.core.ui.theme.FitBudDimens
+import com.fitbud.core.ui.components.MeridianKeycapButton
+import com.fitbud.core.ui.components.MeridianKeycapStyle
+import com.fitbud.core.ui.components.MeridianPerforatedTicket
+import com.fitbud.core.ui.components.MeridianStampBadge
+import com.fitbud.core.ui.components.MeridianStampStyle
+import com.fitbud.core.ui.components.MeridianTicketStubSpec
+import com.fitbud.core.ui.theme.DisplayFontFamily
 import com.fitbud.core.ui.theme.FitBudThemeTokens
-import com.fitbud.core.ui.theme.tabular
+import com.fitbud.core.ui.theme.MonoFontFamily
+
+private data class CoachTicketSpec(
+    val estMinutes: String,
+    val stubBadge: String,
+    val stampText: String,
+)
+
+private fun resolveCoachTicketSpec(
+    action: DailyCoachAction,
+    score: Int?,
+): CoachTicketSpec =
+    when (action) {
+        DailyCoachAction.ACTIVE_RECOVERY ->
+            CoachTicketSpec("25", "ZONA 2", score?.let { "LISTO $it%" } ?: "AI COACH")
+        DailyCoachAction.ONBOARDING_OR_IMPORT_HEVY ->
+            CoachTicketSpec("05", "CSV", score?.let { "LISTO $it%" } ?: "AI COACH")
+        else ->
+            CoachTicketSpec("45", "5 EJ.", score?.let { "LISTO $it%" } ?: "AI COACH")
+    }
 
 /**
- * Kinetic Ribbon AI Bio-Coach card (`UI-0006` / `CHG-0030`).
+ * FitBud Meridian Perforated Expedition Pass for AI Bio-Coach daily guidance (`UI-0007` §4.4).
  */
 @Composable
 fun HomeDailyCoachCard(
@@ -47,19 +62,19 @@ fun HomeDailyCoachCard(
     modifier: Modifier = Modifier,
 ) {
     val ext = FitBudThemeTokens.extended
-    val violetWash = ext.violetSecondary.copy(alpha = 0.10f)
-    val badgeScore = recommendation.readinessScore ?: readiness?.score
+    val spec = resolveCoachTicketSpec(recommendation.action, recommendation.readinessScore ?: readiness?.score)
 
-    KineticGlassCard(
+    MeridianPerforatedTicket(
         modifier = modifier,
-        backgroundColor = violetWash,
-        borderColor = ext.violetSecondary.copy(alpha = 0.34f),
+        stub = MeridianTicketStubSpec("PASE HOY", spec.estMinutes, "MINUTOS", spec.stubBadge),
     ) {
-        CoachHeaderRow(readinessScore = badgeScore, accent = ext.violetSecondary)
+        CoachTicketHeader(stampText = spec.stampText)
         Text(
             text = suggestionTitle ?: recommendation.title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
+            fontFamily = DisplayFontFamily,
+            fontSize = 16.5.sp,
+            lineHeight = 19.sp,
+            fontWeight = FontWeight.ExtraBold,
             color = ext.inkPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -67,11 +82,13 @@ fun HomeDailyCoachCard(
         Text(
             text = recommendation.rationale,
             style = MaterialTheme.typography.bodySmall,
+            fontSize = 11.5.sp,
+            lineHeight = 15.sp,
             color = ext.inkSecondary,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        CoachActionsRow(
+        CoachTicketFooter(
             ctaLabel = recommendation.ctaLabel,
             isRefreshing = isRefreshingSuggestion,
             onPrimaryClick = { onActionClick(recommendation.action) },
@@ -81,98 +98,59 @@ fun HomeDailyCoachCard(
 }
 
 @Composable
-private fun CoachActionsRow(
-    ctaLabel: String,
-    isRefreshing: Boolean,
-    onPrimaryClick: () -> Unit,
-    onRefreshClick: (() -> Unit)?,
-) {
-    val ext = FitBudThemeTokens.extended
-    val pillBrush = Brush.horizontalGradient(listOf(ext.violetSecondary, ext.violetSecondary.copy(alpha = 0.78f)))
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = FitBudDimens.TouchMin)
-                    .clip(RoundedCornerShape(FitBudDimens.CornerFull))
-                    .background(pillBrush)
-                    .clickable(onClick = onPrimaryClick),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = ctaLabel,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = FitBudDimens.SpaceMd),
-            )
-        }
-        onRefreshClick?.let { refresh ->
-            OutlinedButton(
-                onClick = refresh,
-                enabled = !isRefreshing,
-                modifier = Modifier.heightIn(min = FitBudDimens.TouchMin),
-                shape = RoundedCornerShape(FitBudDimens.CornerFull),
-                border = BorderStroke(1.dp, ext.borderHighlight),
-            ) {
-                Text(text = if (isRefreshing) "..." else "Cambiar", color = ext.inkPrimary)
-            }
-        }
-    }
-}
-
-@Composable
-private fun CoachHeaderRow(
-    readinessScore: Int?,
-    accent: Color,
-) {
+private fun CoachTicketHeader(stampText: String) {
     val ext = FitBudThemeTokens.extended
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = FitBudIcons.AiSparkle,
-                contentDescription = null,
-                tint = accent,
-            )
+        Text(
+            text = "RECOMENDACIÓN DE HOY",
+            fontFamily = MonoFontFamily,
+            fontSize = 9.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = ext.inkSecondary,
+        )
+        MeridianStampBadge(text = stampText, style = MeridianStampStyle.PERSIMMON)
+    }
+}
+
+@Composable
+private fun CoachTicketFooter(
+    ctaLabel: String,
+    isRefreshing: Boolean,
+    onPrimaryClick: () -> Unit,
+    onRefreshClick: (() -> Unit)?,
+) {
+    val ext = FitBudThemeTokens.extended
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onRefreshClick != null) {
             Text(
-                text = "AI BIO-COACH",
-                style = MaterialTheme.typography.labelSmall,
+                text = if (isRefreshing) "CALCULANDO..." else "↻ CAMBIAR",
+                fontFamily = MonoFontFamily,
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = ext.inkSecondary,
+                modifier = Modifier.clickable(enabled = !isRefreshing, onClick = onRefreshClick),
+            )
+        } else {
+            Text(
+                text = "RPE OBJ. 8.0",
+                fontFamily = MonoFontFamily,
+                fontSize = 9.5.sp,
                 fontWeight = FontWeight.Bold,
-                color = accent,
+                color = ext.inkSecondary,
             )
         }
-        readinessScore?.let { score ->
-            Surface(
-                shape = RoundedCornerShape(FitBudDimens.CornerFull),
-                color = ext.mintPrimary.copy(alpha = 0.14f),
-                border = BorderStroke(1.dp, ext.mintPrimary.copy(alpha = 0.45f)),
-            ) {
-                Text(
-                    text = "Readiness $score%",
-                    modifier =
-                        Modifier.padding(
-                            horizontal = FitBudDimens.SpaceSm,
-                            vertical = FitBudDimens.SpaceXs,
-                        ),
-                    style = MaterialTheme.typography.labelSmall.tabular(),
-                    fontWeight = FontWeight.Bold,
-                    color = ext.mintPrimary,
-                )
-            }
-        }
+        MeridianKeycapButton(
+            label = "${ctaLabel.uppercase()} →",
+            onClick = onPrimaryClick,
+            style = MeridianKeycapStyle.PERSIMMON,
+        )
     }
 }

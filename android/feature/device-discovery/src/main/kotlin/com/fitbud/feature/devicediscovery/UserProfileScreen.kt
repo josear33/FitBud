@@ -52,6 +52,7 @@ import com.fitbud.core.domain.model.UserPhysiologyProfile
 import com.fitbud.core.domain.strength.PlateCalculatorEngine
 import com.fitbud.core.domain.strength.PlateInventory
 import com.fitbud.core.ui.components.FitBudTopBar
+import com.fitbud.core.ui.components.MeridianMechanicalSwitch
 import com.fitbud.core.ui.components.MetricReadoutCard
 import com.fitbud.core.ui.components.VisualHeroBanner
 import com.fitbud.core.ui.theme.FitBudDimens
@@ -109,8 +110,6 @@ fun UserProfileScreen(
     volumeButtonsEnabled: Boolean = false,
     autoDaylightEnabled: Boolean = false,
     onUpdateQolToggles: (Boolean, Boolean) -> Unit = { _, _ -> },
-    isRailOnLeft: Boolean = false,
-    onToggleRailSide: (Boolean) -> Unit = {},
     onHomeClick: () -> Unit = {},
     showTopBar: Boolean = true,
     openBodyTabInitially: Boolean = false,
@@ -181,8 +180,6 @@ fun UserProfileScreen(
                         autoDaylightEnabled = autoDaylightEnabled,
                         volumeButtonsEnabled = volumeButtonsEnabled,
                         onUpdateQolToggles = onUpdateQolToggles,
-                        isRailOnLeft = isRailOnLeft,
-                        onToggleRailSide = onToggleRailSide,
                     )
                 }
                 item { ProfileZonesLegendCard() }
@@ -347,25 +344,11 @@ private fun ProfileSubTabsRow(
     selected: ProfileSubTab,
     onSelect: (ProfileSubTab) -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
-    ) {
-        ProfileSubTab.entries.forEach { tab ->
-            FilterChip(
-                selected = selected == tab,
-                onClick = { onSelect(tab) },
-                modifier = Modifier.weight(1f).heightIn(min = FitBudDimens.TouchMin),
-                shape = RoundedCornerShape(FitBudDimens.CornerSm),
-                label = { Text(tab.label, maxLines = 1) },
-                colors =
-                    FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
-            )
-        }
-    }
+    MeridianMechanicalSwitch(
+        options = ProfileSubTab.entries.map { it.label },
+        selectedIndex = ProfileSubTab.entries.indexOf(selected).coerceAtLeast(0),
+        onSelect = { idx -> onSelect(ProfileSubTab.entries[idx]) },
+    )
 }
 
 @Composable
@@ -726,8 +709,6 @@ private fun QolControlsCard(
     autoDaylightEnabled: Boolean,
     volumeButtonsEnabled: Boolean,
     onUpdateQolToggles: (Boolean, Boolean) -> Unit,
-    isRailOnLeft: Boolean = false,
-    onToggleRailSide: (Boolean) -> Unit = {},
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -788,28 +769,6 @@ private fun QolControlsCard(
                     onCheckedChange = { checked -> onUpdateQolToggles(checked, autoDaylightEnabled) },
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Cinta rápida de Remo 3D a la izquierda",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = "Aplica al HUD 3D durante sesiones de remo",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = isRailOnLeft,
-                    onCheckedChange = onToggleRailSide,
-                )
-            }
         }
     }
 }
@@ -845,12 +804,12 @@ private fun ProfileUnitsAndAutoPauseCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Tema Obsidian (oscuro)",
+                        text = "Tema Pino Nocturno (oscuro)",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = "Desactiva para Modo Día (alto contraste)",
+                        text = "Desactiva para FitBud Meridian (Caliza día)",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

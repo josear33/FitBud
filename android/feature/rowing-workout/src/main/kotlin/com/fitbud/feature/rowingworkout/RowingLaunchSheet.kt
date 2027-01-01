@@ -2,11 +2,13 @@
 
 package com.fitbud.feature.rowingworkout
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -26,8 +28,9 @@ import androidx.compose.ui.text.font.FontWeight
 import com.fitbud.core.domain.courses.ErgZoneLockConfig
 import com.fitbud.core.domain.rowing.GhostPacerConfig
 import com.fitbud.core.domain.rowing.GhostPacerMode
-import com.fitbud.core.ui.theme.FitBudColors
+import com.fitbud.core.ui.theme.DisplayFontFamily
 import com.fitbud.core.ui.theme.FitBudDimens
+import com.fitbud.core.ui.theme.FitBudThemeTokens
 
 data class RowingLaunchConfig(
     val biome: Rowing3DBiome,
@@ -53,16 +56,17 @@ fun RowingLaunchSheet(
     var zoneLockEnabled by remember { mutableStateOf(false) }
     var ftpWatts by remember { mutableDoubleStateOf(defaultFtpWatts) }
 
+    val ext = FitBudThemeTokens.extended
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(FitBudDimens.CornerLg),
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        containerColor = ext.surfaceParchment,
         title = {
             Text(
                 text = "Preparar: $courseTitle",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = FitBudColors.PrimaryEmerald,
+                fontFamily = DisplayFontFamily,
+                fontWeight = FontWeight.ExtraBold,
+                color = ext.inkPrimary,
             )
         },
         text = {
@@ -88,10 +92,10 @@ fun RowingLaunchSheet(
                     onConfirm(RowingLaunchConfig(biome, ghostCfg, zLock, ftpWatts))
                 },
                 modifier = Modifier.heightIn(min = FitBudDimens.TouchMin),
-                shape = RoundedCornerShape(FitBudDimens.CornerFull),
-                colors = ButtonDefaults.buttonColors(containerColor = FitBudColors.PrimaryEmerald),
+                shape = RoundedCornerShape(FitBudDimens.CornerSm),
+                colors = ButtonDefaults.buttonColors(containerColor = ext.glacierFjord),
             ) {
-                Text("Remar ahora", color = FitBudColors.BackgroundDark, fontWeight = FontWeight.Bold)
+                Text("Remar ahora", color = androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
@@ -114,12 +118,15 @@ private fun RowingLaunchBody(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm)) {
         LaunchSectionLabel("Entorno 3D")
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
+        ) {
             Rowing3DBiome.entries.forEach { option ->
                 FilterChip(
                     selected = biome == option,
                     onClick = { onSelectBiome(option) },
-                    label = { Text(option.shortLabel) },
+                    label = { Text(option.shortLabel, maxLines = 1) },
                 )
             }
         }

@@ -8,10 +8,10 @@ import kotlin.math.exp
 import kotlin.math.sin
 
 /**
- * Zero-allocation stroke physics and adaptive camera/bow controller matching UI-0005 v3.2.0:
+ * Zero-allocation stroke physics and water-skimming low camera controller (`UI-0005 v5.0.0`):
  * - Drive phase: `0.0..0.34`, recovery phase: `0.34..1.0`
- * - Smooth spring-back drag-to-look
- * - Adaptive FOV and skiff bow offset across portrait/landscape aspect ratios
+ * - Low editorial camera (`camY ≈ 1.18 m`, `lookTargetY ≈ 1.28 m`) matching the reference framing
+ * - Smooth spring-back drag-to-look and adaptive portrait/landscape FOV
  */
 class BoatPhysicsController {
     var elapsedSec: Float = 0f
@@ -28,19 +28,19 @@ class BoatPhysicsController {
         private set
     var camX: Float = 0f
         private set
-    var camY: Float = 2.55f
+    var camY: Float = 1.52f
         private set
     var camZ: Float = travelZ
         private set
     var lookTargetX: Float = 0f
         private set
-    var lookTargetY: Float = 1.15f
+    var lookTargetY: Float = 1.36f
         private set
-    var lookTargetZ: Float = travelZ - 26f
+    var lookTargetZ: Float = travelZ - 28f
         private set
-    var bowOffsetY: Float = -1.02f
+    var bowOffsetY: Float = -1.12f
         private set
-    var bowOffsetZ: Float = -2.55f
+    var bowOffsetZ: Float = -1.55f
         private set
     var bowPitchDeg: Float = 0f
         private set
@@ -60,7 +60,39 @@ class BoatPhysicsController {
         deltaPitchRad: Float,
     ) {
         orbitYawRad = (orbitYawRad + deltaYawRad).coerceIn(-0.62f, 0.62f)
-        orbitPitchRad = (orbitPitchRad + deltaPitchRad).coerceIn(-0.20f, 0.36f)
+        orbitPitchRad = (orbitPitchRad + deltaPitchRad).coerceIn(-0.18f, 0.34f)
+    }
+
+    private var snapshotFrozen: Boolean = false
+
+    fun applyDeterministicSnapshot(
+        distanceMeters: Float,
+        strokePhase: Float,
+        aspect: Float,
+        recipe: RowingSceneRecipe,
+    ) {
+        snapshotFrozen = true
+        elapsedSec = 0f
+        this.strokePhase = strokePhase.coerceIn(0f, 0.999f)
+        wakeStrength = 0.35f
+        speedMps = 0f
+        travelZ = -CHUNK_LENGTH * 0.5f - distanceMeters
+        orbitYawRad = 0f
+        orbitPitchRad = 0f
+        fovBoostDeg = 0f
+        val hereX = riverCenterX(travelZ)
+        val aheadX = riverCenterX(travelZ - 26f)
+        riverYawRad = atan2(aheadX - hereX, 26f)
+        camX = hereX
+        camY = recipe.camY
+        camZ = travelZ
+        lookTargetX = hereX + sin(riverYawRad) * 28f
+        lookTargetY = recipe.lookTargetY
+        lookTargetZ = travelZ - 28f
+        bowOffsetY = if (aspect < 0.75f) -1.24f else -1.12f
+        bowOffsetZ = -1.55f
+        bowPitchDeg = 0f
+        bowRollDeg = 0f
     }
 
     fun step(
@@ -69,6 +101,7 @@ class BoatPhysicsController {
         cadenceSpm: Double,
         aspect: Float,
     ) {
+        if (snapshotFrozen) return
         val dt = dtSec.coerceIn(0.001f, 0.05f)
         elapsedSec += dt
         val spm = cadenceSpm.toFloat().coerceIn(10f, 44f)
@@ -82,29 +115,30 @@ class BoatPhysicsController {
                 0.28f * (1f - (strokePhase - DRIVE_END_PHASE) / (1f - DRIVE_END_PHASE))
             }
         val sf = speedFactor.coerceIn(0f, 1.6f)
-        speedMps = 2.4f + sf * (7.4f + driveCurve * 3.1f)
-        wakeStrength = (0.35f + sf * 0.65f + driveCurve * 0.45f).coerceIn(0.15f, 1.45f)
+        speedMps = 2.4f + sf * (7.2f + driveCurve * 2.9f)
+        wakeStrength = (0.30f + sf * 0.60f + driveCurve * 0.40f).coerceIn(0.15f, 1.35f)
         travelZ -= speedMps * dt
 
         val returnDecay = exp(-dt * 2.2f)
         orbitYawRad *= returnDecay
         orbitPitchRad *= returnDecay
 
-        val heave = sin(strokePhase * 2f * PI.toFloat()) * 0.035f * sf.coerceAtMost(1.2f)
+        val heave = sin(strokePhase * 2f * PI.toFloat()) * 0.026f * sf.coerceAtMost(1.2f)
         val aheadX = riverCenterX(travelZ - 26f)
         val hereX = riverCenterX(travelZ)
         val targetYaw = atan2(aheadX - hereX, 26f)
         riverYawRad += (targetYaw - riverYawRad) * (1f - exp(-dt * 4.5f))
 
+        val recipe = RowingSceneRecipe.currentAlpine()
         camX = hereX
-        camY = 1.90f + heave + orbitPitchRad * 1.4f
+        camY = recipe.camY + heave + orbitPitchRad * 1.25f
         camZ = travelZ
         val totalYaw = riverYawRad + orbitYawRad
         lookTargetX = hereX + sin(totalYaw) * 28f
-        lookTargetY = 2.20f + orbitPitchRad * 8.5f
+        lookTargetY = recipe.lookTargetY + orbitPitchRad * 7.8f
         lookTargetZ = travelZ - 28f
 
-        fovBoostDeg = (driveCurve * 0.7f * sf.coerceIn(0.4f, 1.2f)).coerceIn(0f, 0.85f)
+        fovBoostDeg = (driveCurve * 0.65f * sf.coerceIn(0.4f, 1.2f)).coerceIn(0f, 0.80f)
         bowOffsetY = if (aspect < 0.75f) -1.24f else -1.12f
         bowOffsetZ = -1.55f
         bowPitchDeg = (driveCurve - 0.35f) * 1.15f

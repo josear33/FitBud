@@ -23,10 +23,11 @@ import androidx.compose.ui.unit.sp
 import com.fitbud.core.domain.model.HeartRateZone
 import com.fitbud.core.ui.R
 
-val LocalIsObsidianTheme = staticCompositionLocalOf { true }
+val LocalIsObsidianTheme = staticCompositionLocalOf { false }
 
 /**
- * Extended semantic palette for Kinetic Ribbon × Split Horizon (`UI-0006`).
+ * Extended semantic palette for FitBud Meridian — Alpine Field OS (`UI-0007`),
+ * preserving legacy property aliases for seamless cross-module compatibility.
  */
 @Immutable
 data class KineticExtendedColors(
@@ -54,131 +55,169 @@ data class KineticExtendedColors(
     val ecorcheBaseBottom: Color,
     val ecorcheRim: Color,
     val ecorcheCoreHot: Color,
+    val canvasLimestone: Color = Color(0xFFE4DFD1),
+    val surfaceParchment: Color = Color(0xFFF8F5EC),
+    val surfaceParchmentWarm: Color = Color(0xFFEFEBE0),
+    val surfaceRecessedTrack: Color = Color(0xFFD7D1C1),
+    val pineInk: Color = Color(0xFF11241E),
+    val pineContainerMid: Color = Color(0xFF19322A),
+    val borderStrong: Color = Color(0xFF11241E),
+    val bevelShadow: Color = Color(0xFF11241E),
+    val electricLichen: Color = Color(0xFFC9F23A),
+    val signalPersimmon: Color = Color(0xFFFF521B),
+    val persimmonTint: Color = Color(0xFFFFE6DD),
+    val glacierFjord: Color = Color(0xFF158086),
+    val fjordTint: Color = Color(0xFFDCEEEF),
 )
 
-val KineticDarkExtendedColors =
+/**
+ * Primary Daylight palette: Piedra Caliza (#E4DFD1), Pergamino (#F8F5EC), Pino Profundo (#11241E),
+ * Liquen Eléctrico (#C9F23A), Naranja Señal (#FF521B) and Azul Fiordo (#158086).
+ */
+val MeridianDayExtendedColors =
     KineticExtendedColors(
-        canvasTop = Color(0xFF0D131F),
-        canvasBottom = Color(0xFF080C14),
-        surfaceGlass = Color(0xC7141D2C),
-        surfaceGlassRail = Color(0xE0121C2C),
-        surfaceWing = Color(0xA30B121E),
-        surfaceStage = Color(0xFF070B14),
-        surfaceStageHighlight = Color(0xFF131F36),
-        borderSubtle = Color(0x2494AED6),
-        borderHighlight = Color(0x3D94AED6),
-        mintPrimary = Color(0xFF38E2C8),
-        onMintPrimary = Color(0xFF08121B),
-        cyanMid = Color(0xFF4CC2FF),
-        violetSecondary = Color(0xFF8364FF),
-        coralEffort = Color(0xFFFF6B42),
-        coralDeep = Color(0xFFE54D2E),
-        coralSoftText = Color(0xFFFF997A),
-        inkPrimary = Color(0xFFF3F6FB),
-        inkSecondary = Color(0xFF8A9BB5),
-        inkDim = Color(0xFF5A6B85),
-        danger = Color(0xFFFF4D5E),
-        ecorcheBaseTop = Color(0xFF2B3E5B),
-        ecorcheBaseBottom = Color(0xFF0F1726),
-        ecorcheRim = Color(0x578AC6F8),
-        ecorcheCoreHot = Color(0xFFFFE0B6),
-    )
-
-val KineticDayExtendedColors =
-    KineticExtendedColors(
-        canvasTop = Color(0xFFEEF3F9),
-        canvasBottom = Color(0xFFE2EBF6),
-        surfaceGlass = Color(0xEBFFFFFF),
-        surfaceGlassRail = Color(0xF0F7FAFE),
-        surfaceWing = Color(0xD9F8FBFF),
-        surfaceStage = Color(0xFF0C1626),
-        surfaceStageHighlight = Color(0xFF182946),
-        borderSubtle = Color(0xFFCFDCEB),
-        borderHighlight = Color(0xFFB5C7DD),
-        mintPrimary = Color(0xFF0FA692),
+        canvasTop = Color(0xFFE4DFD1),
+        canvasBottom = Color(0xFFDDD7C7),
+        surfaceGlass = Color(0xFFF8F5EC),
+        surfaceGlassRail = Color(0xFFF8F5EC),
+        surfaceWing = Color(0xEFF8F5EC),
+        surfaceStage = Color(0xFFFFFFFF),
+        surfaceStageHighlight = Color(0xFFF5F1E6),
+        borderSubtle = Color(0x3811241E),
+        borderHighlight = Color(0xFF11241E),
+        mintPrimary = Color(0xFF158086),
         onMintPrimary = Color(0xFFFFFFFF),
-        cyanMid = Color(0xFF1D89CC),
-        violetSecondary = Color(0xFF6646E8),
-        coralEffort = Color(0xFFE6502A),
-        coralDeep = Color(0xFFC93D1B),
-        coralSoftText = Color(0xFFC23F1F),
-        inkPrimary = Color(0xFF0D1524),
-        inkSecondary = Color(0xFF475873),
-        inkDim = Color(0xFF74849C),
-        danger = Color(0xFFD92D45),
-        ecorcheBaseTop = Color(0xFF2B3E5B),
-        ecorcheBaseBottom = Color(0xFF0F1726),
-        ecorcheRim = Color(0x668AC6F8),
-        ecorcheCoreHot = Color(0xFFFFE0B6),
+        cyanMid = Color(0xFF158086),
+        violetSecondary = Color(0xFF11241E),
+        coralEffort = Color(0xFFFF521B),
+        coralDeep = Color(0xFFC23308),
+        coralSoftText = Color(0xFFB82E04),
+        inkPrimary = Color(0xFF11241E),
+        inkSecondary = Color(0xFF55635D),
+        inkDim = Color(0xFF7E8A84),
+        danger = Color(0xFFC92A2A),
+        ecorcheBaseTop = Color(0xFFF2EDE2),
+        ecorcheBaseBottom = Color(0xFFDDD6C7),
+        ecorcheRim = Color(0x3311241E),
+        ecorcheCoreHot = Color(0xFFFFE6D5),
+        canvasLimestone = Color(0xFFE4DFD1),
+        surfaceParchment = Color(0xFFF8F5EC),
+        surfaceParchmentWarm = Color(0xFFEFEBE0),
+        surfaceRecessedTrack = Color(0xFFD7D1C1),
+        pineInk = Color(0xFF11241E),
+        pineContainerMid = Color(0xFF19322A),
+        borderStrong = Color(0xFF11241E),
+        bevelShadow = Color(0xFF11241E),
+        electricLichen = Color(0xFFC9F23A),
+        signalPersimmon = Color(0xFFFF521B),
+        persimmonTint = Color(0xFFFFE6DD),
+        glacierFjord = Color(0xFF158086),
+        fjordTint = Color(0xFFDCEEEF),
     )
-
-val LocalFitBudExtendedColors = staticCompositionLocalOf { KineticDarkExtendedColors }
 
 /**
- * Semantic FitBud palette mapped to Kinetic Ribbon × Split Horizon (`UI-0006`).
- * Preserves legacy token names from `UI-0002` for non-breaking cross-module usage.
+ * Optional nocturnal variant: Pino Nocturno (`UI-0007` §4.1).
+ */
+val MeridianNightExtendedColors =
+    KineticExtendedColors(
+        canvasTop = Color(0xFF0E1A16),
+        canvasBottom = Color(0xFF0A1310),
+        surfaceGlass = Color(0xFF152620),
+        surfaceGlassRail = Color(0xFF152620),
+        surfaceWing = Color(0xEB152620),
+        surfaceStage = Color(0xFFF6F3EA),
+        surfaceStageHighlight = Color(0xFFEAE5D7),
+        borderSubtle = Color(0x4D8BB0A3),
+        borderHighlight = Color(0xFF3A5E52),
+        mintPrimary = Color(0xFFC9F23A),
+        onMintPrimary = Color(0xFF11241E),
+        cyanMid = Color(0xFF28A5AC),
+        violetSecondary = Color(0xFF28A5AC),
+        coralEffort = Color(0xFFFF521B),
+        coralDeep = Color(0xFFD93D0C),
+        coralSoftText = Color(0xFFFF8F6B),
+        inkPrimary = Color(0xFFF4F1E8),
+        inkSecondary = Color(0xFFA3B5AE),
+        inkDim = Color(0xFF72877F),
+        danger = Color(0xFFFF5A5F),
+        ecorcheBaseTop = Color(0xFFF2EDE2),
+        ecorcheBaseBottom = Color(0xFFDDD6C7),
+        ecorcheRim = Color(0x3311241E),
+        ecorcheCoreHot = Color(0xFFFFE6D5),
+        canvasLimestone = Color(0xFF0E1A16),
+        surfaceParchment = Color(0xFF152620),
+        surfaceParchmentWarm = Color(0xFF1B3029),
+        surfaceRecessedTrack = Color(0xFF0B1512),
+        pineInk = Color(0xFF091411),
+        pineContainerMid = Color(0xFF132620),
+        borderStrong = Color(0xFF3A5E52),
+        bevelShadow = Color(0xFF050B09),
+        electricLichen = Color(0xFFC9F23A),
+        signalPersimmon = Color(0xFFFF521B),
+        persimmonTint = Color(0xFF3B1D14),
+        glacierFjord = Color(0xFF28A5AC),
+        fjordTint = Color(0xFF123336),
+    )
+
+val LocalFitBudExtendedColors = staticCompositionLocalOf { MeridianDayExtendedColors }
+
+/**
+ * Semantic FitBud color constants aligned to FitBud Meridian (`UI-0007`).
  */
 object FitBudColors {
-    val BackgroundDark = Color(0xFF080C14)
-    val SurfaceDark = Color(0xFF141D2C)
-    val SurfaceElevatedDark = Color(0xFF1B273B)
-    val SurfaceHighestDark = Color(0xFF24344D)
-    val BorderDark = Color(0x2494AED6)
-    val OutlineDark = Color(0x3D94AED6)
-    val HudBorderCyan = Color(0x6B38E2C8)
-    val HudGlowCyan = Color(0xFF38E2C8)
-    val HudGlassObsidian = Color(0xA30B121E)
-    val HudGlassFallback = Color(0xDB0B121E)
-    val ScrimDark = Color(0xB8060A12)
+    val BackgroundDark = Color(0xFF0E1A16)
+    val SurfaceDark = Color(0xFF152620)
+    val SurfaceElevatedDark = Color(0xFF1B3029)
+    val SurfaceHighestDark = Color(0xFF233D34)
+    val BorderDark = Color(0x4D8BB0A3)
+    val OutlineDark = Color(0xFF3A5E52)
+    val ScrimDark = Color(0xB8091310)
 
-    val BackgroundLight = Color(0xFFEEF3F9)
-    val SurfaceLight = Color(0xFFEEF3F9)
-    val SurfaceContainerLight = Color(0xFFFFFFFF)
-    val SurfaceElevatedLight = Color(0xFFE5EDF7)
-    val SurfaceHighestLight = Color(0xFFD8E3F0)
-    val OutlineLight = Color(0xFF9FB4CC)
-    val OutlineVariantLight = Color(0xFFCFDCEB)
+    val BackgroundLight = Color(0xFFE4DFD1)
+    val SurfaceLight = Color(0xFFE4DFD1)
+    val SurfaceContainerLight = Color(0xFFF8F5EC)
+    val SurfaceElevatedLight = Color(0xFFEFEBE0)
+    val SurfaceHighestLight = Color(0xFFD7D1C1)
+    val OutlineLight = Color(0xFF11241E)
+    val OutlineVariantLight = Color(0x3811241E)
 
-    val PrimaryEmerald = Color(0xFF38E2C8)
-    val PrimaryEmeraldLight = Color(0xFF0FA692)
-    val PrimaryContainerDark = Color(0x2438E2C8)
-    val PrimaryContainerLight = Color(0xFFD6F7F1)
-    val OnPrimaryContainerLight = Color(0xFF082622)
-    val SecondaryTeal = Color(0xFF8364FF)
-    val SecondaryDay = Color(0xFF6646E8)
-    val SecondaryContainerDark = Color(0x268364FF)
-    val SecondaryContainerLight = Color(0xFFE6E0FF)
-    val OnSecondaryContainerLight = Color(0xFF251666)
+    val PrimaryEmerald = Color(0xFFC9F23A)
+    val PrimaryEmeraldLight = Color(0xFF158086)
+    val PrimaryContainerDark = Color(0xFF1F382F)
+    val PrimaryContainerLight = Color(0xFFDCEEEF)
+    val OnPrimaryContainerLight = Color(0xFF11241E)
+    val SecondaryTeal = Color(0xFF28A5AC)
+    val SecondaryDay = Color(0xFF11241E)
+    val SecondaryContainerDark = Color(0xFF183638)
+    val SecondaryContainerLight = Color(0xFFEFEBE0)
+    val OnSecondaryContainerLight = Color(0xFF11241E)
 
-    val TextPrimaryDark = Color(0xFFF3F6FB)
-    val TextSecondaryDark = Color(0xFF8A9BB5)
-    val TextPrimaryLight = Color(0xFF0D1524)
-    val TextSecondaryLight = Color(0xFF475873)
+    val TextPrimaryDark = Color(0xFFF4F1E8)
+    val TextSecondaryDark = Color(0xFFA3B5AE)
+    val TextPrimaryLight = Color(0xFF11241E)
+    val TextSecondaryLight = Color(0xFF55635D)
 
-    val AlertDark = Color(0xFFFF6B42)
-    val AlertLight = Color(0xFFE6502A)
-    val DangerDark = Color(0xFFFF4D5E)
-    val DangerLight = Color(0xFFD92D45)
+    val AlertDark = Color(0xFFFF521B)
+    val AlertLight = Color(0xFFFF521B)
+    val DangerDark = Color(0xFFFF5A5F)
+    val DangerLight = Color(0xFFC92A2A)
 
-    val TechGridDark = Color(0x0A94AED6)
-    val TechGridLight = Color(0x0F0D1524)
+    val Zone1Blue = Color(0xFF2B8A9E)
+    val Zone2Emerald = Color(0xFF158086)
+    val Zone3Amber = Color(0xFF6B8E23)
+    val Zone4Orange = Color(0xFFE86F1C)
+    val Zone5Coral = Color(0xFFFF521B)
+    val ZoneBelowMuted = Color(0xFF7E8A84)
 
-    val Zone1Blue = Color(0xFF4CC2FF)
-    val Zone2Emerald = Color(0xFF38E2C8)
-    val Zone3Amber = Color(0xFF8364FF)
-    val Zone4Orange = Color(0xFFFF9A6C)
-    val Zone5Coral = Color(0xFFFF6B42)
-    val ZoneBelowMuted = Color(0xFF5A6B85)
-
-    val WarmupAmber = Color(0xFFFF997A)
-    val DropSetBlue = Color(0xFF4CC2FF)
-    val FailureRed = Color(0xFFFF4D5E)
-    val PrGold = Color(0xFFFF6B42)
-    val SupersetCyan = Color(0xFF8364FF)
+    val WarmupAmber = Color(0xFFD97706)
+    val DropSetBlue = Color(0xFF158086)
+    val FailureRed = Color(0xFFC92A2A)
+    val PrGold = Color(0xFFFF521B)
+    val SupersetCyan = Color(0xFF158086)
 }
 
 /**
- * Design tokens for spacing, Kinetic Ribbon radii, and accessible touch targets (`>= 48dp` / `>= 56dp`).
+ * Design tokens for spacing, Meridian architectural radii, borders, bevels, and accessible touch targets.
  */
 class FitBudDimens private constructor() {
     companion object {
@@ -190,12 +229,16 @@ class FitBudDimens private constructor() {
         val SpaceXl = 20.dp
 
         val CornerXs = 6.dp
-        val CornerSm = 9.dp
-        val CornerMd = 12.dp
-        val CornerLg = 16.dp
-        val CornerSheet = 20.dp
-        val CornerRail = 26.dp
+        val CornerSm = 10.dp
+        val CornerMd = 13.dp
+        val CornerLg = 18.dp
+        val CornerSheet = 22.dp
+        val CornerRail = 18.dp
         val CornerFull = 9999.dp
+
+        val BorderArchitectural = 1.5.dp
+        val BevelModule = 3.dp
+        val BevelKeycap = 2.5.dp
 
         val TouchMin = 48.dp
         val TouchWorkout = 56.dp
@@ -203,29 +246,25 @@ class FitBudDimens private constructor() {
         val TechAvatarSize = 56.dp
         val SupersetBarWidth = 3.dp
         val StatusDotSize = 8.dp
-        val ZoneBarHeight = 6.dp
+        val ZoneBarHeight = 8.dp
         val SceneryPortraitHeight = 220.dp
         val CourseProfileHeight = 36.dp
-        val TechGridStep = 20.dp
-        val ThumbRailWidth = 54.dp
-        val ThumbRailCompactWidth = 48.dp
-        val ThumbRailSafePadding = 62.dp
-        val ThumbRailStrengthSafePadding = 56.dp
+        val TechGridStep = 14.dp
     }
 }
 
 private val FitBudDarkColorScheme =
     darkColorScheme(
         primary = FitBudColors.PrimaryEmerald,
-        onPrimary = KineticDarkExtendedColors.onMintPrimary,
+        onPrimary = Color(0xFF11241E),
         primaryContainer = FitBudColors.PrimaryContainerDark,
         onPrimaryContainer = FitBudColors.PrimaryEmerald,
         secondary = FitBudColors.SecondaryTeal,
         onSecondary = Color.White,
         secondaryContainer = FitBudColors.SecondaryContainerDark,
-        onSecondaryContainer = FitBudColors.SecondaryTeal,
+        onSecondaryContainer = Color(0xFFA7E8EC),
         tertiary = FitBudColors.AlertDark,
-        onTertiary = Color(0xFF1A0904),
+        onTertiary = Color.White,
         background = FitBudColors.BackgroundDark,
         onBackground = FitBudColors.TextPrimaryDark,
         surface = FitBudColors.BackgroundDark,
@@ -243,16 +282,16 @@ private val FitBudDarkColorScheme =
 
 private val FitBudLightColorScheme =
     lightColorScheme(
-        primary = FitBudColors.PrimaryEmeraldLight,
+        primary = FitBudColors.AlertLight,
         onPrimary = Color.White,
-        primaryContainer = FitBudColors.PrimaryContainerLight,
-        onPrimaryContainer = FitBudColors.OnPrimaryContainerLight,
-        secondary = FitBudColors.SecondaryDay,
+        primaryContainer = Color(0xFFFFE6DD),
+        onPrimaryContainer = Color(0xFF11241E),
+        secondary = FitBudColors.PrimaryEmeraldLight,
         onSecondary = Color.White,
-        secondaryContainer = FitBudColors.SecondaryContainerLight,
-        onSecondaryContainer = FitBudColors.OnSecondaryContainerLight,
-        tertiary = FitBudColors.AlertLight,
-        onTertiary = Color.White,
+        secondaryContainer = FitBudColors.PrimaryContainerLight,
+        onSecondaryContainer = FitBudColors.OnPrimaryContainerLight,
+        tertiary = Color(0xFF11241E),
+        onTertiary = Color(0xFFC9F23A),
         background = FitBudColors.BackgroundLight,
         onBackground = FitBudColors.TextPrimaryLight,
         surface = FitBudColors.SurfaceLight,
@@ -319,34 +358,35 @@ private val FitBudTypography =
         displayLarge =
             TextStyle(
                 fontFamily = DisplayFontFamily,
-                fontSize = 46.sp,
-                lineHeight = 46.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.9).sp,
+                fontSize = 44.sp,
+                lineHeight = 44.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-1.1).sp,
                 fontFeatureSettings = "tnum",
             ),
         headlineMedium =
             TextStyle(
                 fontFamily = DisplayFontFamily,
-                fontSize = 20.sp,
-                lineHeight = 24.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.4.sp,
+                fontSize = 26.sp,
+                lineHeight = 28.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.8).sp,
             ),
         titleLarge =
             TextStyle(
-                fontFamily = MonoFontFamily,
-                fontSize = 22.sp,
-                lineHeight = 24.sp,
+                fontFamily = DisplayFontFamily,
+                fontSize = 20.sp,
+                lineHeight = 23.sp,
                 fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.4).sp,
                 fontFeatureSettings = "tnum",
             ),
         titleMedium =
             TextStyle(
                 fontFamily = BodyFontFamily,
-                fontSize = 14.sp,
+                fontSize = 14.5.sp,
                 lineHeight = 19.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
             ),
         titleSmall =
             TextStyle(
@@ -354,7 +394,7 @@ private val FitBudTypography =
                 fontSize = 13.sp,
                 lineHeight = 17.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 0.6.sp,
+                letterSpacing = 0.3.sp,
             ),
         bodyLarge =
             TextStyle(
@@ -368,7 +408,7 @@ private val FitBudTypography =
                 fontFamily = BodyFontFamily,
                 fontSize = 13.sp,
                 lineHeight = 18.sp,
-                fontWeight = FontWeight.Normal,
+                fontWeight = FontWeight.Medium,
             ),
         bodySmall =
             TextStyle(
@@ -379,27 +419,28 @@ private val FitBudTypography =
             ),
         labelLarge =
             TextStyle(
-                fontFamily = BodyFontFamily,
+                fontFamily = MonoFontFamily,
                 fontSize = 11.sp,
                 lineHeight = 14.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 0.9.sp,
+                letterSpacing = 0.7.sp,
             ),
         labelMedium =
             TextStyle(
                 fontFamily = MonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 10.5.sp,
                 lineHeight = 13.sp,
                 fontWeight = FontWeight.Bold,
+                letterSpacing = 0.5.sp,
                 fontFeatureSettings = "tnum",
             ),
         labelSmall =
             TextStyle(
-                fontFamily = BodyFontFamily,
+                fontFamily = MonoFontFamily,
                 fontSize = 9.5.sp,
                 lineHeight = 11.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 1.1.sp,
+                letterSpacing = 0.9.sp,
             ),
     )
 
@@ -410,11 +451,11 @@ fun TextStyle.tabular(): TextStyle = copy(fontFamily = MonoFontFamily, fontFeatu
 
 val FitBudMicroLabelStyle =
     TextStyle(
-        fontFamily = BodyFontFamily,
+        fontFamily = MonoFontFamily,
         fontSize = 9.5.sp,
         lineHeight = 11.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = 1.1.sp,
+        letterSpacing = 0.9.sp,
     )
 
 fun colorForHeartRateZone(zone: HeartRateZone?): Color =
@@ -445,11 +486,11 @@ object FitBudThemeTokens {
 
 @Composable
 fun FitBudTheme(
-    darkTheme: Boolean = true,
+    darkTheme: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val colorScheme = if (darkTheme) FitBudDarkColorScheme else FitBudLightColorScheme
-    val extendedColors = if (darkTheme) KineticDarkExtendedColors else KineticDayExtendedColors
+    val extendedColors = if (darkTheme) MeridianNightExtendedColors else MeridianDayExtendedColors
     CompositionLocalProvider(
         LocalIsObsidianTheme provides darkTheme,
         LocalFitBudExtendedColors provides extendedColors,

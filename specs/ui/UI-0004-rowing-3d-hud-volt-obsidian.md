@@ -7,7 +7,7 @@
 - **Referencias:** [`UI-0001`](./navigation-and-design-system.md), [`UI-0002`](./UI-0002-volt-obsidian-design-system.md) (`v1.3.0`), [`UI-0005`](./UI-0005-filament-sceneview-3d-engine.md) (`v4.0.0`), [`SPEC-0002`](../features/rowing-workout/SPEC-0002-rowing-workout.md) (`v2.1.0`), [`CHG-0014`](../changes/CHG-0014-filament-sceneview-3d-engine-v3-2-and-production-hud-v2.md), [`CHG-0021`](../changes/CHG-0021-wave2-ghost-pacer-ftp-course-builder-and-hrm.md)
 - **Alcance:** `android/core/ui/.../FitBudTheme.kt` y `android/feature/rowing-workout/` (`Rowing3DHud.kt`, `Rowing3DViewport.kt`, `RowingWorkoutScreen.kt`)
 
-> **Nota de evolución visual (Ola 8):** El rediseño *Wings HUD* de Remo 3D se especifica en [`UI-0006`](./UI-0006-kinetic-ribbon-design-system.md). Este documento permanece `Approved` como referencia histórica de trazabilidad de olas 1–7.
+> **Nota de evolución visual (histórico):** El HUD activo de Remo 3D es la cabina *FitBud Meridian* especificada en [`UI-0007`](./UI-0007-meridian-alpine-field-os-design-system.md) (que sucede a [`UI-0006`](./UI-0006-kinetic-ribbon-design-system.md)). Este documento permanece `Approved` como referencia histórica de trazabilidad de olas 1–7.
 
 ---
 

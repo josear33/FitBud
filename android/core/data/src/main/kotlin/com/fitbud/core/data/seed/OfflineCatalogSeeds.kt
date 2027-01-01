@@ -42,7 +42,7 @@ class OfflineCourseCatalog private constructor() {
         private fun buildAlpineStarter(): MachineCourse =
             MachineCourse(
                 courseId = "course_rowing_alpine_1k",
-                title = "Alpine Lake Morning Row",
+                title = "Travesía Lago Alpino",
                 description = "Progresión técnica fluida de 1.000 m para calentamiento y control de ritmo.",
                 modality = WorkoutModality.ROWING,
                 progressionType = CourseProgressionType.DISTANCE_BASED,
@@ -60,7 +60,7 @@ class OfflineCourseCatalog private constructor() {
         private fun buildNordicRegatta(): MachineCourse =
             MachineCourse(
                 courseId = "course_rowing_nordic_2k",
-                title = "Nordic Fjord 2K Classic",
+                title = "Regata Fiordo Nórdico 2K",
                 description = "Regata clásica de 2.000 m en pirámide con aumento progresivo de cadencia.",
                 modality = WorkoutModality.ROWING,
                 progressionType = CourseProgressionType.DISTANCE_BASED,
@@ -79,7 +79,7 @@ class OfflineCourseCatalog private constructor() {
         private fun buildCityRiverIntervals(): MachineCourse =
             MachineCourse(
                 courseId = "course_rowing_city_15min",
-                title = "City River Threshold 15m",
+                title = "Intervalos Río Urbano 15m",
                 description = "Intervalos de 15 minutos con cambios intensos de umbral junto al río.",
                 modality = WorkoutModality.ROWING,
                 progressionType = CourseProgressionType.TIME_BASED,
@@ -99,7 +99,7 @@ class OfflineCourseCatalog private constructor() {
         private fun buildSunsetEndurance(): MachineCourse =
             MachineCourse(
                 courseId = "course_rowing_sunset_5k",
-                title = "Sunset Bay Endurance 5K",
+                title = "Resistencia Bahía 5K",
                 description = "Travesía aeróbica de 5.000 m enfocada en mantener vatios estables.",
                 modality = WorkoutModality.ROWING,
                 progressionType = CourseProgressionType.DISTANCE_BASED,

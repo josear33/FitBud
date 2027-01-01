@@ -92,10 +92,10 @@ fun CompactWorkoutKeypad(
     }
     Surface(
         modifier = modifier.fillMaxWidth().padding(horizontal = FitBudDimens.SpaceSm, vertical = FitBudDimens.SpaceXs),
-        shape = RoundedCornerShape(22.dp),
-        color = ext.surfaceGlassRail,
-        border = BorderStroke(1.dp, ext.borderHighlight),
-        tonalElevation = 8.dp,
+        shape = RoundedCornerShape(18.dp),
+        color = ext.surfaceParchment,
+        border = BorderStroke(FitBudDimens.BorderArchitectural, ext.borderStrong),
+        tonalElevation = 0.dp,
     ) {
         KeypadSurfaceBody(
             state = state,
