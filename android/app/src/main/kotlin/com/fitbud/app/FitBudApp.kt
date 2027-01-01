@@ -76,7 +76,7 @@ internal enum class SettingsSubTab(
     val label: String,
 ) {
     PROFILE("Perfil"),
-    DEVICES("Equipos"),
+    DEVICES("Equipo"),
 }
 
 @Composable
@@ -621,6 +621,7 @@ private fun FitBudTabBody(
                             onSettingsSubTabSelected(SettingsSubTab.PROFILE)
                             onNavigateToTab(RootTab.SETTINGS)
                         },
+                        onRefreshHealthConnect = { runtime.refreshLiveVitals(userInitiated = true) },
                         onDeleteSession = runtime::softDeleteHistorySession,
                         onShareSession = onShareSession,
                         onExportTcxSession = onExportTcxSession,
@@ -654,7 +655,6 @@ private fun FitBudTabBody(
                                 )
                             } else {
                                 val audioPrefs by runtime.audioCoachPrefs.collectAsState()
-                                val plateInv by runtime.plateInventory.collectAsState()
                                 val qolPrefs by runtime.qolPrefs.collectAsState()
                                 UserProfileScreen(
                                     state = deviceState,
@@ -689,10 +689,8 @@ private fun FitBudTabBody(
                                         ),
                                     onImportHevyCsv = onRequestImportHevyCsv,
                                     audioCoachPrefs = audioPrefs,
-                                    plateInventory = plateInv,
                                     onUpdateAudioCoachPrefs = runtime::updateAudioCoachPreferences,
                                     onPreviewAudioCoachVoice = runtime::previewAudioCoachVoice,
-                                    onUpdatePlateInventory = runtime::updatePlateInventory,
                                     volumeButtonsEnabled = qolPrefs.volumeButtonsControlEnabled,
                                     autoDaylightEnabled = qolPrefs.autoDaylightThemeEnabled,
                                     onUpdateQolToggles = runtime::updateQolToggles,
@@ -716,6 +714,7 @@ private fun DevicesTabContent(
     showTopBar: Boolean = true,
 ) {
     val deviceState by runtime.deviceDiscovery.uiState.collectAsState()
+    val equipmentInv by runtime.equipmentInventory.collectAsState()
     DeviceDiscoveryScreen(
         state = deviceState,
         onToggleScan = {
@@ -732,6 +731,8 @@ private fun DevicesTabContent(
         onRemoveKnownDevice = runtime::removeKnownDevice,
         onHomeClick = onGoHome,
         showTopBar = showTopBar,
+        equipmentInventory = equipmentInv,
+        onUpdateEquipmentInventory = runtime::updateEquipmentInventory,
     )
 }
 

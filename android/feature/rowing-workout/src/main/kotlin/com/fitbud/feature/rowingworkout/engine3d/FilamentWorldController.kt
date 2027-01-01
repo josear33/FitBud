@@ -198,6 +198,7 @@ class FilamentWorldController(
         dynamicSkyMood.step(dt)
         horizonAndSky.update(physics)
         horizonAndSky.applyDynamicSkyMood(dynamicSkyMood)
+        propPool.applyDynamicSkyMood(dynamicSkyMood)
         environmentManager.syncDynamicFogColor(dynamicSkyMood.fogColor)
         planarReflection.syncDynamicFogColor(dynamicSkyMood.fogColor)
         waterMaterial?.let { mat ->
@@ -485,6 +486,10 @@ class FilamentWorldController(
         setRgbIfPresent(mat, "shallowColor", cfg.shallowWaterColor)
         setRgbIfPresent(mat, "foamColor", cfg.foamColor)
         setRgbIfPresent(mat, "sunGlowColor", cfg.sunGlowColor)
+        if (mat.material.hasParameter("sunDir")) {
+            val s = cfg.sunDirection
+            mat.setParameter("sunDir", -s.x, -s.y, -s.z)
+        }
         setFloatIfPresent(mat, "bankAsymmetry", 1.0f)
         setFloatIfPresent(mat, "worldPeriodZ", WORLD_PERIOD_Z)
         setFloatIfPresent(mat, "urbanShimmer", cfg.urbanShimmer)

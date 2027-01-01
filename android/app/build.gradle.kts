@@ -24,7 +24,7 @@ android {
     namespace = "com.fitbud.app"
 
     androidResources {
-        noCompress += listOf("filamat", "ktx", "glb")
+        noCompress += listOf("filamat", "ktx", "glb", "mp3", "wav")
     }
 
     defaultConfig {

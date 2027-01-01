@@ -45,6 +45,7 @@ data class StrengthWorkoutUiState(
     val restTimerState: RestTimerState = RestTimerState.Idle,
     val liveHeartRateBpm: Int? = null,
     val liveHeartRateZone: HeartRateZone? = null,
+    val liveCaloriesKcal: Double = 0.0,
     val pendingRoutineUpdatePrompt: Boolean = false,
     val sessionFinished: Boolean = false,
     val plateauByExerciseId: Map<String, PlateauEvaluation> = emptyMap(),

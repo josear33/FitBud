@@ -3,9 +3,11 @@ package com.fitbud.feature.workouthistory
 import com.fitbud.core.data.db.StrengthSetLogEntity
 import com.fitbud.core.data.db.SyncState
 import com.fitbud.core.data.db.WorkoutSessionEntity
+import com.fitbud.core.data.google.HealthBiomarkerHistory
 import com.fitbud.core.data.performance.TelemetryDownsampler
 import com.fitbud.core.domain.analytics.CompletedSetMuscleSample
 import com.fitbud.core.domain.analytics.MuscleHeatmapEngine
+import com.fitbud.core.domain.analytics.MuscleHeatmapSnapshot
 import com.fitbud.core.domain.model.BodyMeasurementEntry
 import com.fitbud.core.domain.model.HeartRateZone
 import com.fitbud.core.domain.model.HeartRateZoneCalculator
@@ -81,6 +83,22 @@ class WorkoutHistoryCoordinator {
         mutableState.update { current ->
             recomputeHistoryState(
                 current.copy(bodyMeasurements = entries),
+                effectiveNow,
+                cachedStrengthSets,
+                cachedCatalogById,
+            )
+        }
+    }
+
+    fun updateHealthBiomarkers(
+        history: HealthBiomarkerHistory,
+        nowUtcMillis: Long? = null,
+    ) {
+        val effectiveNow = nowUtcMillis ?: referenceNowUtcMillis ?: System.currentTimeMillis()
+        referenceNowUtcMillis = effectiveNow
+        mutableState.update { current ->
+            recomputeHistoryState(
+                current.copy(biomarkerHistory = history),
                 effectiveNow,
                 cachedStrengthSets,
                 cachedCatalogById,
@@ -265,29 +283,21 @@ private fun recomputeHistoryState(
     val previousWindowSessions = applyPreviousTimeWindow(modalityFiltered, state.timeWindow, nowUtcMillis)
     val delta = computeComparisonDelta(windowFiltered, previousWindowSessions, state.timeWindow)
     val activeSessionIds = windowFiltered.map { it.sessionId }.toSet()
-    val heatmapSamples =
-        allStrengthSets
-            .filter { it.deletedAtUtcMillis == null && it.sessionId in activeSessionIds }
-            .map { set ->
-                CompletedSetMuscleSample(
-                    exerciseId = set.exerciseId,
-                    setType = runCatching { StrengthSetType.valueOf(set.setType) }.getOrDefault(StrengthSetType.NORMAL),
-                    isCompleted = set.isCompleted,
-                    completedAtUtcMillis = set.completedAtUtcMillis ?: set.updatedAtUtcMillis,
-                )
-            }
-    val minFullScale =
-        when (state.timeWindow) {
-            HistoryTimeWindow.WEEK_1 -> WEEK_HEATMAP_FULL_SCALE_SETS
-            HistoryTimeWindow.MONTH_1 -> MONTH_HEATMAP_FULL_SCALE_SETS
-            else -> 0.0
-        }
-    val heatmap =
-        MuscleHeatmapEngine.compute(
-            samples = heatmapSamples,
-            catalogById = catalogById,
+    val activeWindowSets = allStrengthSets.filter { it.deletedAtUtcMillis == null && it.sessionId in activeSessionIds }
+    val heatmap = buildWindowHeatmap(activeWindowSets, catalogById, state.timeWindow, nowUtcMillis)
+    val coachSummary =
+        computeCoachSummaryAnalytics(
+            sessions = windowFiltered,
+            activeSets = activeWindowSets,
+            heatmap = heatmap,
+            window = state.timeWindow,
             nowUtcMillis = nowUtcMillis,
-            minFullScaleSets = minFullScale,
+        )
+    val biomarkerSummary =
+        computeBiomarkerWindowSummary(
+            history = state.biomarkerHistory,
+            window = state.timeWindow,
+            nowUtcMillis = nowUtcMillis,
         )
     val bodyTrend =
         computeBodyTrendSeries(state.bodyMeasurements, state.selectedBodyMetric, state.timeWindow, nowUtcMillis)
@@ -297,6 +307,37 @@ private fun recomputeHistoryState(
         periodAnalytics = computePeriodAnalytics(windowFiltered, state.timeWindow, nowUtcMillis, delta),
         muscleHeatmap = heatmap,
         bodyTrendSeries = bodyTrend,
+        coachSummary = coachSummary,
+        biomarkerSummary = biomarkerSummary,
+    )
+}
+
+private fun buildWindowHeatmap(
+    activeWindowSets: List<StrengthSetLogEntity>,
+    catalogById: Map<String, ExerciseDefinition>,
+    timeWindow: HistoryTimeWindow,
+    nowUtcMillis: Long,
+): MuscleHeatmapSnapshot {
+    val heatmapSamples =
+        activeWindowSets.map { set ->
+            CompletedSetMuscleSample(
+                exerciseId = set.exerciseId,
+                setType = runCatching { StrengthSetType.valueOf(set.setType) }.getOrDefault(StrengthSetType.NORMAL),
+                isCompleted = set.isCompleted,
+                completedAtUtcMillis = set.completedAtUtcMillis ?: set.updatedAtUtcMillis,
+            )
+        }
+    val minFullScale =
+        when (timeWindow) {
+            HistoryTimeWindow.WEEK_1 -> WEEK_HEATMAP_FULL_SCALE_SETS
+            HistoryTimeWindow.MONTH_1 -> MONTH_HEATMAP_FULL_SCALE_SETS
+            else -> 0.0
+        }
+    return MuscleHeatmapEngine.compute(
+        samples = heatmapSamples,
+        catalogById = catalogById,
+        nowUtcMillis = nowUtcMillis,
+        minFullScaleSets = minFullScale,
     )
 }
 

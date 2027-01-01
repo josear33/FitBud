@@ -72,6 +72,7 @@ data class MeridianDrumCallbacks(
     val onAdjustRest: (Int) -> Unit,
     val onSkipRest: () -> Unit,
     val onDeleteSet: (() -> Unit)? = null,
+    val onExpandRestOverlay: (() -> Unit)? = null,
 )
 
 /**
@@ -142,38 +143,11 @@ fun MeridianRotaryWeightDrum(
                 remainingSeconds = running.remainingSeconds,
                 onAdjust = callbacks.onAdjustRest,
                 onSkip = callbacks.onSkipRest,
+                onExpand = callbacks.onExpandRestOverlay,
             )
         }
         if (showDirectKeypad) {
-            CompactWorkoutKeypad(
-                state =
-                    CompactKeypadState(
-                        exerciseName = state.exerciseName,
-                        setOrderIndex = state.setOrderIndex,
-                        weightKg = state.weightKg,
-                        reps = state.reps,
-                        rpe = state.rpe,
-                        setType = state.setType,
-                        unitSystem = state.unitSystem,
-                        isBodyweight = state.isBodyweight,
-                    ),
-                callbacks =
-                    CompactKeypadCallbacks(
-                        onWeightDeltaKg = { delta ->
-                            callbacks.onSetWeightKg(((state.weightKg ?: 0.0) + delta).coerceAtLeast(0.0))
-                        },
-                        onRepsDelta = callbacks.onRepsDelta,
-                        onSelectRpe = callbacks.onSelectRpe,
-                        onSelectSetType = callbacks.onSelectSetType,
-                        onDone = { showDirectKeypad = false },
-                        onSetWeightKg = callbacks.onSetWeightKg,
-                        onSetReps = { target ->
-                            val diff = (target ?: 0) - (state.reps ?: 0)
-                            if (diff != 0) callbacks.onRepsDelta(diff)
-                        },
-                        onDeleteSet = callbacks.onDeleteSet,
-                    ),
-            )
+            DrumDirectKeypadHost(state = state, callbacks = callbacks, onDone = { showDirectKeypad = false })
         } else {
             DrumMainDeckBody(
                 state = state,
@@ -185,10 +159,48 @@ fun MeridianRotaryWeightDrum(
 }
 
 @Composable
+private fun DrumDirectKeypadHost(
+    state: MeridianDrumState,
+    callbacks: MeridianDrumCallbacks,
+    onDone: () -> Unit,
+) {
+    CompactWorkoutKeypad(
+        state =
+            CompactKeypadState(
+                exerciseName = state.exerciseName,
+                setOrderIndex = state.setOrderIndex,
+                weightKg = state.weightKg,
+                reps = state.reps,
+                rpe = state.rpe,
+                setType = state.setType,
+                unitSystem = state.unitSystem,
+                isBodyweight = state.isBodyweight,
+            ),
+        callbacks =
+            CompactKeypadCallbacks(
+                onWeightDeltaKg = { delta ->
+                    callbacks.onSetWeightKg(((state.weightKg ?: 0.0) + delta).coerceAtLeast(0.0))
+                },
+                onRepsDelta = callbacks.onRepsDelta,
+                onSelectRpe = callbacks.onSelectRpe,
+                onSelectSetType = callbacks.onSelectSetType,
+                onDone = onDone,
+                onSetWeightKg = callbacks.onSetWeightKg,
+                onSetReps = { target ->
+                    val diff = (target ?: 0) - (state.reps ?: 0)
+                    if (diff != 0) callbacks.onRepsDelta(diff)
+                },
+                onDeleteSet = callbacks.onDeleteSet,
+            ),
+    )
+}
+
+@Composable
 private fun IntegratedPineRestStrip(
     remainingSeconds: Int,
     onAdjust: (Int) -> Unit,
     onSkip: () -> Unit,
+    onExpand: (() -> Unit)? = null,
 ) {
     val ext = FitBudThemeTokens.extended
     Row(
@@ -196,31 +208,41 @@ private fun IntegratedPineRestStrip(
             Modifier
                 .fillMaxWidth()
                 .background(ext.pineInk)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .clickable(enabled = onExpand != null, onClick = { onExpand?.invoke() })
+                .padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(ext.electricLichen))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(ext.electricLichen))
             Text(
                 text = "DESCANSO",
                 fontFamily = MonoFontFamily,
-                fontSize = 10.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFFA5B8B0),
+                color = Color(0xFFB6C8C1),
             )
             Text(
                 text = formatDurationSeconds(remainingSeconds.toLong()),
-                fontFamily = MonoFontFamily,
-                fontSize = 14.5.sp,
+                fontFamily = DisplayFontFamily,
+                fontSize = 16.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = ext.electricLichen,
             )
+            if (onExpand != null) {
+                Text(
+                    text = "AMPLIAR ⤢",
+                    fontFamily = MonoFontFamily,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                )
+            }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             RestStripChip("-15S", onClick = { onAdjust(-15) })
             RestStripChip("+15S", onClick = { onAdjust(15) })
-            RestStripChip("SALTAR ⏭", highlight = true, onClick = onSkip)
+            RestStripChip("SALTAR", highlight = true, onClick = onSkip)
         }
     }
 }
@@ -258,80 +280,280 @@ private fun DrumMainDeckBody(
     callbacks: MeridianDrumCallbacks,
     onOpenDirectKeypad: () -> Unit,
 ) {
+    val steps = buildWeightWellSteps(state.unitSystem)
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        DrumHeaderControlsRow(
+            state = state,
+            onCycleSetType = {
+                val types = StrengthSetType.entries
+                val next = types[(types.indexOf(state.setType) + 1) % types.size]
+                callbacks.onSelectSetType(next)
+            },
+            onOpenDirectKeypad = onOpenDirectKeypad,
+        )
         RotaryWeightWell(
             state = state,
+            steps = steps,
             onSetWeightKg = callbacks.onSetWeightKg,
             onTapReadout = onOpenDirectKeypad,
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(9.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        DrumRepsAndRpeRow(
+            reps = state.reps ?: 0,
+            rpe = state.rpe,
+            onRepsDelta = callbacks.onRepsDelta,
+            onSelectRpe = callbacks.onSelectRpe,
+        )
+        MeridianKeycapButton(
+            label = "COMPLETAR SERIE ✓",
+            onClick = callbacks.onCompleteSet,
+            style = MeridianKeycapStyle.PERSIMMON,
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+        )
+    }
+}
+
+private data class WeightWellSteps(
+    val coarseStepKg: Double,
+    val fineStepKg: Double,
+    val coarseLabel: String,
+    val fineLabel: String,
+    val unitLabel: String,
+)
+
+private fun buildWeightWellSteps(unitSystem: MeasurementUnitSystem): WeightWellSteps {
+    val isMetric = unitSystem == MeasurementUnitSystem.METRIC
+    return WeightWellSteps(
+        coarseStepKg = if (isMetric) 2.5 else 2.26796,
+        fineStepKg = if (isMetric) 0.5 else 0.453592,
+        coarseLabel = if (isMetric) "2,5" else "5",
+        fineLabel = if (isMetric) "0,5" else "1",
+        unitLabel = UnitConverters.weightUnitLabel(unitSystem).uppercase(),
+    )
+}
+
+@Composable
+private fun DrumHeaderControlsRow(
+    state: MeridianDrumState,
+    onCycleSetType: () -> Unit,
+    onOpenDirectKeypad: () -> Unit,
+) {
+    val ext = FitBudThemeTokens.extended
+    val setTypeLabel =
+        when (state.setType) {
+            StrengthSetType.WARMUP -> "CALENT."
+            StrengthSetType.DROP_SET -> "DROP SET"
+            StrengthSetType.FAILURE -> "FALLO"
+            StrengthSetType.NORMAL -> "NORMAL"
+        }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(ext.pineInk)
+                    .clickable(onClick = onCycleSetType)
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
         ) {
-            RepsStepperKeycap(reps = state.reps ?: 0, onDelta = callbacks.onRepsDelta)
-            MeridianKeycapButton(
-                label = "REGISTRAR SERIE ✓",
-                onClick = callbacks.onCompleteSet,
-                style = MeridianKeycapStyle.PERSIMMON,
-                modifier = Modifier.weight(1f),
+            Text(
+                text = "SERIE %02d · $setTypeLabel".format(state.setOrderIndex + 1),
+                fontFamily = MonoFontFamily,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = ext.electricLichen,
+            )
+        }
+        Box(
+            modifier =
+                Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color.White)
+                    .border(FitBudDimens.BorderArchitectural, ext.borderStrong, RoundedCornerShape(8.dp))
+                    .clickable(onClick = onOpenDirectKeypad)
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+        ) {
+            Text(
+                text = "TECLADO",
+                fontFamily = MonoFontFamily,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = ext.inkPrimary,
             )
         }
     }
 }
 
-private data class RotaryReadoutSpec(
-    val setOrderIndex: Int,
-    val isMetric: Boolean,
-    val showUnit: Boolean,
-    val readoutText: String,
-    val unitLabel: String,
-)
+@Composable
+private fun DrumRepsAndRpeRow(
+    reps: Int,
+    rpe: Double?,
+    onRepsDelta: (Int) -> Unit,
+    onSelectRpe: (Double?) -> Unit,
+) {
+    val ext = FitBudThemeTokens.extended
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RepsStepperKeycap(reps = reps, onDelta = onRepsDelta, modifier = Modifier.weight(1f))
+        val rpeText = rpe?.let { "RPE ${formatRpeShort(it)}" } ?: "RPE —"
+        Box(
+            modifier =
+                Modifier
+                    .height(52.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White)
+                    .border(FitBudDimens.BorderArchitectural, ext.borderStrong, RoundedCornerShape(12.dp))
+                    .clickable {
+                        val rpeOptions = listOf(null, 6.0, 7.0, 8.0, 9.0, 10.0)
+                        val idx = rpeOptions.indexOfFirst { it == rpe }
+                        onSelectRpe(rpeOptions[(idx + 1) % rpeOptions.size])
+                    }.padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = rpeText,
+                fontFamily = MonoFontFamily,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = ext.inkPrimary,
+            )
+        }
+    }
+}
+
+private fun formatRpeShort(value: Double): String =
+    if (value % 1.0 == 0.0) value.toInt().toString() else String.format(Locale.US, "%.1f", value)
 
 @Composable
 private fun RotaryWeightWell(
     state: MeridianDrumState,
+    steps: WeightWellSteps,
     onSetWeightKg: (Double?) -> Unit,
     onTapReadout: () -> Unit,
 ) {
     val ext = FitBudThemeTokens.extended
     val haptics = LocalHapticFeedback.current
-    val isMetric = state.unitSystem == MeasurementUnitSystem.METRIC
-    val stepDisplay = if (isMetric) WEIGHT_STEP_KG else WEIGHT_STEP_LB
     val currentKg = state.weightKg ?: 0.0
     val currentDisplay = UnitConverters.kgToDisplay(currentKg, state.unitSystem)
     val isFreeBodyweight = state.isBodyweight && currentKg == 0.0
     val readout = if (isFreeBodyweight) "LIBRE" else String.format(Locale("es", "ES"), "%.1f", currentDisplay)
-    var dragAccumPx by remember(state.setOrderIndex) { mutableFloatStateOf(0f) }
-    var dragBaseVal by remember(state.setOrderIndex) { mutableStateOf(currentDisplay) }
-    val spec =
-        RotaryReadoutSpec(
-            setOrderIndex = state.setOrderIndex,
-            isMetric = isMetric,
-            showUnit = !isFreeBodyweight,
-            readoutText = readout,
-            unitLabel = UnitConverters.weightUnitLabel(state.unitSystem).uppercase(),
-        )
     Column(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(13.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .background(ext.surfaceRecessedTrack)
-                .border(FitBudDimens.BorderArchitectural, ext.borderStrong, RoundedCornerShape(13.dp))
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .border(FitBudDimens.BorderArchitectural, ext.borderStrong, RoundedCornerShape(14.dp))
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        RotaryReadoutHeader(spec = spec, onTapReadout = onTapReadout)
+        WeightCoarseRow(
+            readout = readout,
+            isFreeBodyweight = isFreeBodyweight,
+            steps = steps,
+            onTapReadout = onTapReadout,
+            onDelta = { delta ->
+                performFitBudHaptic(haptics, FitBudHapticEvent.NUMERIC_TICK)
+                onSetWeightKg((currentKg + delta).coerceAtLeast(0.0))
+            },
+        )
+        WeightFineScrubRow(
+            state = state,
+            currentDisplay = currentDisplay,
+            currentKg = currentKg,
+            steps = steps,
+            onSetWeightKg = onSetWeightKg,
+        )
+    }
+}
+
+@Composable
+private fun WeightCoarseRow(
+    readout: String,
+    isFreeBodyweight: Boolean,
+    steps: WeightWellSteps,
+    onTapReadout: () -> Unit,
+    onDelta: (Double) -> Unit,
+) {
+    val ext = FitBudThemeTokens.extended
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StepperBigButton("−") { onDelta(-steps.coarseStepKg) }
+        Column(
+            modifier = Modifier.weight(1f).clickable(onClick = onTapReadout),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    text = readout,
+                    fontFamily = DisplayFontFamily,
+                    fontSize = 28.sp,
+                    lineHeight = 28.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = ext.inkPrimary,
+                )
+                if (!isFreeBodyweight) {
+                    Text(
+                        text = steps.unitLabel,
+                        fontFamily = MonoFontFamily,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = ext.inkSecondary,
+                        modifier = Modifier.padding(start = 4.dp, bottom = 3.dp),
+                    )
+                }
+            }
+            Text(
+                text = "±${steps.coarseLabel} ${steps.unitLabel} · desliza ajuste fino",
+                fontFamily = MonoFontFamily,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                color = ext.inkSecondary,
+            )
+        }
+        StepperBigButton("+") { onDelta(steps.coarseStepKg) }
+    }
+}
+
+@Composable
+private fun WeightFineScrubRow(
+    state: MeridianDrumState,
+    currentDisplay: Double,
+    currentKg: Double,
+    steps: WeightWellSteps,
+    onSetWeightKg: (Double?) -> Unit,
+) {
+    val haptics = LocalHapticFeedback.current
+    val isMetric = state.unitSystem == MeasurementUnitSystem.METRIC
+    val stepDisplay = if (isMetric) WEIGHT_STEP_KG else WEIGHT_STEP_LB
+    var dragAccumPx by remember(state.setOrderIndex) { mutableFloatStateOf(0f) }
+    var dragBaseVal by remember(state.setOrderIndex) { mutableStateOf(currentDisplay) }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MicroStepChip("−${steps.fineLabel}") {
+            performFitBudHaptic(haptics, FitBudHapticEvent.NUMERIC_TICK)
+            onSetWeightKg((currentKg - steps.fineStepKg).coerceAtLeast(0.0))
+        }
         RotaryTickRuler(
             currentValue = currentDisplay,
             dragOffsetPx = dragAccumPx,
             modifier =
                 Modifier
-                    .padding(top = 6.dp)
-                    .fillMaxWidth()
+                    .weight(1f)
                     .height(26.dp)
                     .rotaryWeightDrag(
                         key = state.setOrderIndex to isMetric,
@@ -351,6 +573,38 @@ private fun RotaryWeightWell(
                         onDragFinish = { dragAccumPx = 0f },
                     ),
         )
+        MicroStepChip("+${steps.fineLabel}") {
+            performFitBudHaptic(haptics, FitBudHapticEvent.NUMERIC_TICK)
+            onSetWeightKg((currentKg + steps.fineStepKg).coerceAtLeast(0.0))
+        }
+    }
+}
+
+@Composable
+private fun MicroStepChip(
+    label: String,
+    onClick: () -> Unit,
+) {
+    val ext = FitBudThemeTokens.extended
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        modifier =
+            Modifier
+                .height(34.dp)
+                .clip(shape)
+                .background(Color.White)
+                .border(1.5.dp, ext.borderStrong, shape)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            fontFamily = MonoFontFamily,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = ext.inkPrimary,
+        )
     }
 }
 
@@ -368,52 +622,6 @@ private fun Modifier.rotaryWeightDrag(
             onDragCancel = onDragFinish,
         )
     }
-
-@Composable
-private fun RotaryReadoutHeader(
-    spec: RotaryReadoutSpec,
-    onTapReadout: () -> Unit,
-) {
-    val ext = FitBudThemeTokens.extended
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        Text(
-            text =
-                "TAMBOR DE CARGA · SERIE %02d (PASO ${if (spec.isMetric) "0,5" else "1"})"
-                    .format(spec.setOrderIndex + 1),
-            fontFamily = MonoFontFamily,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = ext.inkSecondary,
-        )
-        Row(
-            verticalAlignment = Alignment.Bottom,
-            modifier = Modifier.clickable(onClick = onTapReadout),
-        ) {
-            Text(
-                text = spec.readoutText,
-                fontFamily = DisplayFontFamily,
-                fontSize = 23.sp,
-                lineHeight = 23.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = ext.inkPrimary,
-            )
-            if (spec.showUnit) {
-                Text(
-                    text = spec.unitLabel,
-                    fontFamily = MonoFontFamily,
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = ext.inkSecondary,
-                    modifier = Modifier.padding(start = 3.dp, bottom = 2.dp),
-                )
-            }
-        }
-    }
-}
 
 @Composable
 private fun RotaryTickRuler(
@@ -457,54 +665,56 @@ private fun RotaryTickRuler(
 private fun RepsStepperKeycap(
     reps: Int,
     onDelta: (Int) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val ext = FitBudThemeTokens.extended
     val shape = RoundedCornerShape(12.dp)
     Row(
         modifier =
-            Modifier
-                .height(40.dp)
+            modifier
+                .height(52.dp)
                 .clip(shape)
                 .background(ext.surfaceParchmentWarm)
                 .border(FitBudDimens.BorderArchitectural, ext.borderStrong, shape)
-                .padding(horizontal = 5.dp),
+                .padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        StepperTinyButton("−") { onDelta(-1) }
+        StepperBigButton("−", sizeDp = 42) { onDelta(-1) }
         Text(
             text = "$reps REPS",
-            fontFamily = MonoFontFamily,
-            fontSize = 11.sp,
+            fontFamily = DisplayFontFamily,
+            fontSize = 18.sp,
             fontWeight = FontWeight.ExtraBold,
             color = ext.inkPrimary,
-            modifier = Modifier.padding(horizontal = 3.dp),
+            modifier = Modifier.padding(horizontal = 4.dp),
         )
-        StepperTinyButton("+") { onDelta(1) }
+        StepperBigButton("+", sizeDp = 42) { onDelta(1) }
     }
 }
 
 @Composable
-private fun StepperTinyButton(
+private fun StepperBigButton(
     symbol: String,
+    sizeDp: Int = 52,
     onClick: () -> Unit,
 ) {
     val ext = FitBudThemeTokens.extended
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(12.dp)
     Box(
         modifier =
             Modifier
-                .size(28.dp)
+                .size(sizeDp.dp)
                 .clip(shape)
                 .background(Color.White)
-                .border(FitBudDimens.BorderArchitectural, ext.borderStrong, shape)
+                .border(2.dp, ext.borderStrong, shape)
                 .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = symbol,
             fontFamily = DisplayFontFamily,
-            fontSize = 15.sp,
+            fontSize = 24.sp,
             fontWeight = FontWeight.ExtraBold,
             color = ext.inkPrimary,
         )

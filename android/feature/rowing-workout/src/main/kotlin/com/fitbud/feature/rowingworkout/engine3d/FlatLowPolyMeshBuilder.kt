@@ -107,6 +107,7 @@ class FlatLowPolyMeshBuilder(
         midRgb: Rgb,
         botRgb: Rgb,
         jitterSeed: Int = 0,
+        emissiveBoost: Float = 0f,
     ) {
         val phi = ((1.0 + sqrt(5.0)) * 0.5).toFloat()
         val raw =
@@ -132,7 +133,21 @@ class FlatLowPolyMeshBuilder(
                     ny > -0.24f -> midRgb
                     else -> botRgb
                 }
-            addFlatTriangle(v0, v1, v2, faceRgb, ao = if (ny < -0.24f) 0.72f else 1f)
+            val faceAo =
+                if (emissiveBoost > 0f) {
+                    val tier =
+                        when {
+                            ny > 0.28f -> 1.0f
+                            ny > -0.24f -> 0.68f
+                            else -> 0.42f
+                        }
+                    1.0f + emissiveBoost * tier
+                } else if (ny < -0.24f) {
+                    0.72f
+                } else {
+                    1f
+                }
+            addFlatTriangle(v0, v1, v2, faceRgb, ao = faceAo)
         }
     }
 

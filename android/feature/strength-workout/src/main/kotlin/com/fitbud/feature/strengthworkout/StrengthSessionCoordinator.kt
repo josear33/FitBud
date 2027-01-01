@@ -143,6 +143,7 @@ class StrengthSessionCoordinator(
                     restTimerState = RestTimerState.Idle,
                     pendingRoutineUpdatePrompt = false,
                     sessionFinished = false,
+                    liveCaloriesKcal = 0.0,
                 ),
                 bodyWeightKg,
             )
@@ -188,6 +189,7 @@ class StrengthSessionCoordinator(
                     restTimerState = RestTimerState.Idle,
                     pendingRoutineUpdatePrompt = false,
                     sessionFinished = false,
+                    liveCaloriesKcal = 0.0,
                 ),
                 bodyWeightKg,
             )
@@ -247,6 +249,7 @@ class StrengthSessionCoordinator(
                     restTimerState = RestTimerState.Idle,
                     pendingRoutineUpdatePrompt = false,
                     sessionFinished = false,
+                    liveCaloriesKcal = 0.0,
                 ),
                 bodyWeightKg,
             )
@@ -603,6 +606,15 @@ class StrengthSessionCoordinator(
         )
     }
 
+    fun onWearCalories(kcal: Double) =
+        mutableState.update { current ->
+            if (!kcal.isFinite() || kcal < 0.0) {
+                current
+            } else {
+                current.copy(liveCaloriesKcal = maxOf(current.liveCaloriesKcal, kcal))
+            }
+        }
+
     fun finishWorkout() = mutableState.update(::markWorkoutFinished)
 
     fun cancelWorkout() = mutableState.update(::resetCancelledWorkout)
@@ -812,6 +824,7 @@ private fun resetCancelledWorkout(current: StrengthWorkoutUiState): StrengthWork
         restTimerState = RestTimerState.Idle,
         pendingRoutineUpdatePrompt = false,
         sessionFinished = true,
+        liveCaloriesKcal = 0.0,
     )
 
 private fun computeThreeMonthStats(

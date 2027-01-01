@@ -89,4 +89,20 @@ class StrengthStageHighlightsTest {
         assertTrue(values[0] < values[1] && values[1] < values[2] && values[2] < values[3])
         assertEquals(1.0f, values[3], 0.0001f)
     }
+
+    @Test
+    fun `onWearCalories tracks positive monotonic values and resets on cancel`() {
+        val coordinator = StrengthSessionCoordinator()
+        coordinator.startQuickExercise(SessionId("sess-cal"), "ex_skull_crusher")
+        coordinator.onWearCalories(Double.NaN)
+        coordinator.onWearCalories(-5.0)
+        assertEquals(0.0, coordinator.uiState.value.liveCaloriesKcal)
+
+        coordinator.onWearCalories(145.5)
+        coordinator.onWearCalories(120.0)
+        assertEquals(145.5, coordinator.uiState.value.liveCaloriesKcal)
+
+        coordinator.cancelWorkout()
+        assertEquals(0.0, coordinator.uiState.value.liveCaloriesKcal)
+    }
 }

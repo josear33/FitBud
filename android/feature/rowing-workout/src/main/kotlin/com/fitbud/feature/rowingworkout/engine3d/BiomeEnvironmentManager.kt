@@ -178,12 +178,12 @@ class BiomeEnvironmentManager(
             distance = cfg.fogDistance
             cutOffDistance = 980f
             maximumOpacity = cfg.fogMaxOpacity
-            height = 18f
+            height = 14.0f
             heightFalloff = cfg.fogHeightFalloff
             color = fogColorBuf
             density = cfg.fogDensity
-            inScatteringStart = 95f
-            inScatteringSize = 180f
+            inScatteringStart = 24.0f
+            inScatteringSize = 0.35f
             fogColorFromIbl = false
         }
         view.fogOptions = fogOptions
@@ -191,7 +191,7 @@ class BiomeEnvironmentManager(
         view.bloomOptions =
             View.BloomOptions().apply {
                 enabled = true
-                strength = 0.04f
+                strength = cfg.bloomStrength
                 quality = View.QualityLevel.MEDIUM
                 blendMode = View.BloomOptions.BlendMode.ADD
             }

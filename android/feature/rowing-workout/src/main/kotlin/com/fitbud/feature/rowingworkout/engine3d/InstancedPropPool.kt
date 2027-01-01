@@ -140,7 +140,7 @@ private fun addShorelineGrassAndFlora(
             Rowing3DBiome.CANYON_RIVER -> PropArchetype.DRY_GRASS_TUFT
             Rowing3DBiome.URBAN_WATERFRONT -> PropArchetype.SHRUB_JUNIPER
         }
-    val count = 28
+    val count = 64
     for (slot in 0 until count) {
         val side = if (slot % 2 == 0) -1f else 1f
         val h1 = hash2DSeeded(slot + chunkIndex * 41, 13, biome.ordinal + 53)
@@ -148,21 +148,17 @@ private fun addShorelineGrassAndFlora(
         val localZ = -((slot + 0.14f + h1 * 0.72f) / count) * CHUNK_LENGTH
         val worldZ = worldStartZ + localZ
         val halfW = riverHalfWidth(worldZ, side)
+        val isReed = biome == Rowing3DBiome.ALPINE_LAKE && slot % 3 == 0
         val bankOffset =
-            if (biome == Rowing3DBiome.URBAN_WATERFRONT) {
-                3.2f + h2 * 2.6f
-            } else {
-                0.6f + h2 * 2.2f
+            when {
+                biome == Rowing3DBiome.URBAN_WATERFRONT -> 3.2f + h2 * 2.6f
+                isReed -> 0.08f + h2 * 0.62f
+                else -> 0.55f + h2 * 1.95f
             }
         val x = riverCenterX(worldZ) + side * (halfW + bankOffset)
-        val y = sampleTerrainHeight(biome, x, worldZ).coerceAtLeast(0.05f) - 0.04f
-        val s = 0.78f + h1 * 0.42f
-        val arch =
-            if (biome == Rowing3DBiome.ALPINE_LAKE && slot % 4 == 0) {
-                PropArchetype.REEDS_CATTAIL
-            } else {
-                tuftType
-            }
+        val y = sampleTerrainHeight(biome, x, worldZ).coerceAtLeast(if (isReed) 0.01f else 0.05f) - 0.03f
+        val s = if (isReed) 0.90f + h1 * 0.36f else 0.78f + h1 * 0.44f
+        val arch = if (isReed) PropArchetype.REEDS_CATTAIL else tuftType
         out.add(PropPlacement(arch, x, y, localZ, h2 * TWO_PI_F, s, s, s))
     }
 }
@@ -313,7 +309,14 @@ private fun addForestDepthBand(
                 val gy = sampleTerrainHeight(biome, x, worldZ).coerceAtLeast(0.18f) - 0.14f
                 val sc = spec.baseScale + h2 * spec.scaleSpread
                 val arch = spec.pool[(slot + chunkIndex + sideIdx) % spec.pool.size]
-                out.add(PropPlacement(arch, x, gy, localZ, h1 * TWO_PI_F, sc, sc, sc, tint = spec.tint))
+                val warmShift = (hash2DSeeded(slot + chunkIndex * 17, sideIdx + 11, spec.seed + 31) - 0.5f) * 0.18f
+                val instanceTint =
+                    Rgb(
+                        (spec.tint.r * (1f + warmShift)).coerceIn(0.65f, 1.15f),
+                        (spec.tint.g * (1f + warmShift * 0.45f)).coerceIn(0.65f, 1.15f),
+                        (spec.tint.b * (1f - warmShift * 0.65f)).coerceIn(0.65f, 1.15f),
+                    )
+                out.add(PropPlacement(arch, x, gy, localZ, h1 * TWO_PI_F, sc, sc, sc, tint = instanceTint))
             }
         }
     }
@@ -558,6 +561,15 @@ class InstancedPropPool(
         clearPlacedEntities()
         ensurePrototypesAndMaterials()
         val batchMat = chunkBatchMaterial ?: return
+        val cfg = filamentBiomeConfig(biome)
+        if (batchMat.material.hasParameter("sunDir")) {
+            val s = cfg.sunDirection
+            batchMat.setParameter("sunDir", -s.x, -s.y, -s.z)
+        }
+        if (batchMat.material.hasParameter("sunGlowColor")) {
+            val g = cfg.sunGlowColor
+            batchMat.setParameter("sunGlowColor", g.r, g.g, g.b)
+        }
         val tm = engine.transformManager
         tm.openLocalTransformTransaction()
         try {
@@ -567,6 +579,10 @@ class InstancedPropPool(
         } finally {
             tm.commitLocalTransformTransaction()
         }
+    }
+
+    fun applyDynamicSkyMood(controller: DynamicSkyMoodController) {
+        chunkBatchMaterial?.let { controller.applyToPropMaterial(it) }
     }
 
     private fun buildAndUploadChunkBatch(

@@ -2,6 +2,7 @@
 
 package com.fitbud.feature.strengthworkout
 
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -36,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
@@ -54,6 +56,7 @@ import com.fitbud.core.ui.components.CancelWorkoutDialog
 import com.fitbud.core.ui.components.FitBudHapticEvent
 import com.fitbud.core.ui.components.MeridianDrumCallbacks
 import com.fitbud.core.ui.components.MeridianDrumState
+import com.fitbud.core.ui.components.MeridianFullScreenRestOverlay
 import com.fitbud.core.ui.components.MeridianIconKeycap
 import com.fitbud.core.ui.components.MeridianKeycapButton
 import com.fitbud.core.ui.components.MeridianKeycapStyle
@@ -104,7 +107,21 @@ fun StrengthWorkoutScreen(
     val scope = rememberCoroutineScope()
     var activeEntryIndex by remember { mutableStateOf(0) }
     var stageExpanded by remember { mutableStateOf(true) }
+    var restOverlayMinimized by remember { mutableStateOf(false) }
     var showCancelDialog by remember { mutableStateOf(false) }
+    val runningRest = state.restTimerState as? RestTimerState.Running
+    LaunchedEffect(runningRest?.exerciseId, runningRest?.totalSeconds) {
+        if (runningRest != null) {
+            restOverlayMinimized = false
+        }
+    }
+    val showFullRestOverlay = runningRest != null && !restOverlayMinimized
+    val blurModifier =
+        if (showFullRestOverlay && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Modifier.blur(10.dp)
+        } else {
+            Modifier
+        }
     var plateTarget by remember { mutableStateOf<Pair<String, StrengthSetLog>?>(null) }
     var swapTarget by remember { mutableStateOf<StrengthExerciseEntry?>(null) }
     var notesTarget by remember { mutableStateOf<StrengthExerciseEntry?>(null) }
@@ -143,7 +160,7 @@ fun StrengthWorkoutScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding(),
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().then(blurModifier)) {
             MeridianTopoMasthead(
                 kicker =
                     if (state.entries.isNotEmpty()) {
@@ -186,6 +203,7 @@ fun StrengthWorkoutScreen(
                 activeExercise = activeDef,
                 targetLabel = activeEntry?.let { "OBJ ${it.sets.size} SER" } ?: "SESIÓN ACTIVA",
                 liveHeartRateBpm = state.liveHeartRateBpm,
+                liveCaloriesKcal = state.liveCaloriesKcal,
                 expanded = stageExpanded,
                 onToggleExpanded = { stageExpanded = !stageExpanded },
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
@@ -294,6 +312,7 @@ fun StrengthWorkoutScreen(
                         },
                         onAdjustRest = onAdjustRestTimer,
                         onSkipRest = onSkipRestTimer,
+                        onExpandRestOverlay = { restOverlayMinimized = false },
                         onDeleteSet = {
                             onDeleteSet(kEntry.entryId, kSet.setId)?.let { removed ->
                                 undoDeletedSet = kEntry.entryId to removed
@@ -333,6 +352,47 @@ fun StrengthWorkoutScreen(
             unitSystem = unitSystem,
             proCallbacks = proCallbacks,
         )
+
+        AnimatedVisibility(
+            visible = showFullRestOverlay,
+            enter = fadeIn(tween(240)),
+            exit = fadeOut(tween(180)),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            runningRest?.let { running ->
+                val restTitle =
+                    if (running.restKind == com.fitbud.core.domain.strength.RestTimerKind.BETWEEN_EXERCISES) {
+                        "Entre ejercicios"
+                    } else {
+                        exerciseNames[running.exerciseId] ?: "Entre series"
+                    }
+                val nextSummary =
+                    defaultTargetSet?.let { nextSet ->
+                        val nextName = activeDef?.name ?: "Siguiente serie"
+                        val weightPart =
+                            nextSet.weightKg?.let { kg ->
+                                val displayWeight =
+                                    com.fitbud.core.domain.model.UnitConverters.kgToDisplay(kg, unitSystem)
+                                val unitLabel =
+                                    com.fitbud.core.domain.model.UnitConverters.weightUnitLabel(unitSystem)
+                                "${formatNumeric(displayWeight)} $unitLabel × "
+                            } ?: ""
+                        "Siguiente: $nextName · $weightPart${nextSet.reps ?: 0} reps"
+                    }
+                MeridianFullScreenRestOverlay(
+                    state =
+                        com.fitbud.core.ui.components.MeridianRestOverlayState(
+                            remainingSeconds = running.remainingSeconds,
+                            totalSeconds = running.totalSeconds,
+                            restKindLabel = restTitle,
+                            nextSetSummary = nextSummary,
+                        ),
+                    onAdjustSeconds = onAdjustRestTimer,
+                    onSkip = onSkipRestTimer,
+                    onMinimize = { restOverlayMinimized = true },
+                )
+            }
+        }
 
         if (showCancelDialog || state.pendingRoutineUpdatePrompt) {
             StrengthWorkoutDialogs(

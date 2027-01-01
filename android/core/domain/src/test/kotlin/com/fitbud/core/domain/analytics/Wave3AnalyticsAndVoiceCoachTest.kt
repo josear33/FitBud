@@ -1,6 +1,7 @@
 package com.fitbud.core.domain.analytics
 
 import com.fitbud.core.domain.audio.AudioCoachVoicePersona
+import com.fitbud.core.domain.audio.AudioCueCatalog
 import com.fitbud.core.domain.audio.AudioCueType
 import com.fitbud.core.domain.audio.StrengthRestCueEngine
 import com.fitbud.core.domain.audio.acousticProfile
@@ -170,5 +171,22 @@ class Wave3AnalyticsAndVoiceCoachTest {
         val stale = HealthProfileHydrator.resolveEffectiveHeartRate(80, now - 180_000L, 62, now)
         assertEquals(62, stale.bpm)
         assertFalse(stale.isLiveFromWatch)
+    }
+
+    @Test
+    fun `audio cue catalog resolves all canonical clips and keeps human pitches natural`() {
+        AudioCoachVoicePersona.entries.forEach { persona ->
+            val folder = AudioCueCatalog.assetFolderFor(persona)
+            assertTrue(folder.isNotBlank())
+            val phrases = AudioCueCatalog.allCanonicalPhrasesFor(persona)
+            assertEquals(17, phrases.size)
+            phrases.forEach { (expectedKey, spoken) ->
+                assertEquals(expectedKey, AudioCueCatalog.resolveClipKey(spoken))
+            }
+        }
+        assertEquals(1.02f, AudioCoachVoicePersona.FEMALE.acousticProfile(true).pitch)
+        assertEquals(0.98f, AudioCoachVoicePersona.MALE.acousticProfile(true).pitch)
+        assertEquals(1.00f, AudioCoachVoicePersona.GENDER_NEUTRAL.acousticProfile(true).pitch)
+        assertEquals(0.72f, AudioCoachVoicePersona.HUMANOID_ROBOT.acousticProfile(true).pitch)
     }
 }

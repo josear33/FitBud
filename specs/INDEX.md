@@ -1,6 +1,6 @@
 # Índice Maestro de Especificaciones FitBud (`Spec-as-Source`)
 
-- **Última actualización:** `2026-12-29`
+- **Última actualización:** `2027-01-01`
 - **Validador automático:** [`tools/spec-validator/validate-specs.ps1`](../tools/spec-validator/validate-specs.ps1)
 
 ---
@@ -57,7 +57,7 @@
 | `PROTO-0001` | BLE FTMS (`0x1826`) y HRM (`0x180D`) | `1.0.0` | `Approved` | [`PROTO-0001-ble-ftms.md`](./protocols/ble-ftms/PROTO-0001-ble-ftms.md) |
 | `PROTO-0002` | ProForm Sport RL / 750R (BLE propietario iFIT) | `1.3.0` | `Approved` | [`PROTO-0002-proform-sport-rl.md`](./protocols/ble-ftms/PROTO-0002-proform-sport-rl.md) |
 | `PROTO-0003` | Wear OS Pixel Watch (Health Services + Data Layer `v1`/`v2` + Tile) | `2.1.0` | `Approved` | [`PROTO-0003-wearos-pixel-watch.md`](./protocols/wearables/PROTO-0003-wearos-pixel-watch.md) |
-| `PROTO-0004` | Google Auth, Health Connect, Drive/SAF Backup Semanal y Gemini AI | `1.4.0` | `Approved` | [`PROTO-0004-google-auth-health-connect-drive.md`](./protocols/health-platforms/PROTO-0004-google-auth-health-connect-drive.md) |
+| `PROTO-0004` | Google Auth, Health Connect Bidireccional, Drive/SAF Backup Semanal y Gemini AI | `1.5.0` | `Approved` | [`PROTO-0004-google-auth-health-connect-drive.md`](./protocols/health-platforms/PROTO-0004-google-auth-health-connect-drive.md) |
 
 ---
 
@@ -106,6 +106,8 @@
 | `PLAN-0013` | Plan Pulido UX/UI Meridian, Anatomía Dual, Animaciones, Luz/Skybox 3D e Icono | `Completed` | [`PLAN-0013-ux-polish-animations-3d-sunlight-and-icon.md`](./plans/PLAN-0013-ux-polish-animations-3d-sunlight-and-icon.md) |
 | `PLAN-0014` | Plan Auditoría: Limpieza de Código Muerto, Modularización y Saneamiento de Specs | `Completed` | [`PLAN-0014-codebase-and-specs-cleanup-and-modularization.md`](./plans/PLAN-0014-codebase-and-specs-cleanup-and-modularization.md) |
 | `PLAN-0015` | Plan Visual TDD 3D en Bucle Cerrado y Fidelidad Lineal de 4 Biomas | `Completed` | [`PLAN-0015-visual-tdd-and-4biome-fidelity.md`](./plans/PLAN-0015-visual-tdd-and-4biome-fidelity.md) |
+| `PLAN-0016` | Plan Ergonomía Fuerza, Voces Neuronales, Analítica Coach, Health Connect y Equipo | `Completed` | [`PLAN-0016-strength-ux-neural-voice-analytics-health-gear.md`](./plans/PLAN-0016-strength-ux-neural-voice-analytics-health-gear.md) |
+| `PLAN-0017` | Plan Alpino Golden-Hour 3D (Shaders, Nubes 3D Low-Poly y Micro-Vegetación) | `Completed` | [`PLAN-0017-alpine-golden-hour-3d-shaders-and-clouds.md`](./plans/PLAN-0017-alpine-golden-hour-3d-shaders-and-clouds.md) |
 | `TASK-0001` | Tarea Ola 1 — Motores puros Fuerza Pro / HIIT + Datos | `Done` | [`TASK-0001-wave1-domain-plate-swap-overload-hiit.md`](./tasks/TASK-0001-wave1-domain-plate-swap-overload-hiit.md) |
 | `TASK-0002` | Tarea Ola 1 — Audio Coach, HIIT Fullscreen y UI Fuerza Pro | `Done` | [`TASK-0002-wave1-audio-coach-and-strength-pro-ui.md`](./tasks/TASK-0002-wave1-audio-coach-and-strength-pro-ui.md) |
 | `TASK-0003` | Tarea Ola 2 — BLE HRM `0x180D` y Dominio Ghost/FTP/Builder | `Done` | [`TASK-0003-wave2-ble-hrm-0x180d-and-ftp-ghost-domain.md`](./tasks/TASK-0003-wave2-ble-hrm-0x180d-and-ftp-ghost-domain.md) |
@@ -156,12 +158,22 @@
 | `TASK-0048` | Tarea Visual TDD (2/4) — Receta JSON, sRGB→Linear, Shaders y KTX | `Done` | [`TASK-0048-recipe-srgb-linear-shaders-and-ktx.md`](./tasks/TASK-0048-recipe-srgb-linear-shaders-and-ktx.md) |
 | `TASK-0049` | Tarea Visual TDD (3/4) — Valle en V, Pórtico, Boyas Mate, Muelles y Sombras | `Done` | [`TASK-0049-valley-portal-buoys-docks-and-shadows.md`](./tasks/TASK-0049-valley-portal-buoys-docks-and-shadows.md) |
 | `TASK-0050` | Tarea Visual TDD (4/4) — Modo Snapshot, Bucle Cerrado y Quality Gates | `Done` | [`TASK-0050-snapshot-mode-closed-loop-and-quality-gates.md`](./tasks/TASK-0050-snapshot-mode-closed-loop-and-quality-gates.md) |
+| `TASK-0051` | Tarea `CHG-0039` (1/6) — Specs `CHG-0039`, `PLAN-0016` y `PROTO-0004 v1.5.0` | `Done` | [`TASK-0051-chg0039-specs-and-proto0004-v150.md`](./tasks/TASK-0051-chg0039-specs-and-proto0004-v150.md) |
+| `TASK-0052` | Tarea `CHG-0039` (2/6) — Descanso Circular y Controles Ergonómicos de Fuerza | `Done` | [`TASK-0052-strength-rest-overlay-and-ergonomic-controls.md`](./tasks/TASK-0052-strength-rest-overlay-and-ergonomic-controls.md) |
+| `TASK-0053` | Tarea `CHG-0039` (3/6) — Voces Neuronales Externas para el Coach Virtual | `Done` | [`TASK-0053-external-neural-coach-voices.md`](./tasks/TASK-0053-external-neural-coach-voices.md) |
+| `TASK-0054` | Tarea `CHG-0039` (4/6) — Health Connect Bidireccional y Calorías Wear OS | `Done` | [`TASK-0054-bidirectional-health-connect-and-wear-calories.md`](./tasks/TASK-0054-bidirectional-health-connect-and-wear-calories.md) |
+| `TASK-0055` | Tarea `CHG-0039` (5/6) — Progreso Coach (Resumen) y Biomarcadores (Cuerpo) | `Done` | [`TASK-0055-progress-coach-summary-and-biomarker-body.md`](./tasks/TASK-0055-progress-coach-summary-and-biomarker-body.md) |
+| `TASK-0056` | Tarea `CHG-0039` (6/6) — Pestaña `Equipo` en Perfil e Inventario Completo | `Done` | [`TASK-0056-profile-equipo-tab-and-gear-inventory.md`](./tasks/TASK-0056-profile-equipo-tab-and-gear-inventory.md) |
+| `TASK-0057` | Tarea `CHG-0040` (1/4) — Sol Golden-Hour, Cielo, Niebla y Nubes 3D Low-Poly | `Done` | [`TASK-0057-golden-hour-sun-sky-fog-and-3d-clouds.md`](./tasks/TASK-0057-golden-hour-sun-sky-fog-and-3d-clouds.md) |
+| `TASK-0058` | Tarea `CHG-0040` (2/4) — Montañas Coherentes, Orilla Mate y Agua con Corredor Solar | `Done` | [`TASK-0058-alpine-terrain-horizon-and-water-sunpath.md`](./tasks/TASK-0058-alpine-terrain-horizon-and-water-sunpath.md) |
+| `TASK-0059` | Tarea `CHG-0040` (3/4) — Espadañas de Ribera, Flora Densa y Rim Light en Props | `Done` | [`TASK-0059-shoreline-cattails-flora-and-prop-rimlight.md`](./tasks/TASK-0059-shoreline-cattails-flora-and-prop-rimlight.md) |
+| `TASK-0060` | Tarea `CHG-0040` (4/4) — Compilación `matc`, Visual TDD y Quality Gates | `Done` | [`TASK-0060-matc-visual-tdd-and-quality-gates.md`](./tasks/TASK-0060-matc-visual-tdd-and-quality-gates.md) |
 
 ---
 
 ## 9. Registro de Cambios Activos e Históricos (`Superseded`)
 
-- **Cambios activos (`Approved`):** `CHG-0001`, `CHG-0002`, `CHG-0006`, `CHG-0007`, `CHG-0009`, `CHG-0012`, `CHG-0014`, `CHG-0015`, `CHG-0016`, `CHG-0019`, `CHG-0020`, `CHG-0021`, `CHG-0022`, `CHG-0023`, `CHG-0024`, `CHG-0025`, `CHG-0026`, `CHG-0027`, `CHG-0028`, `CHG-0029`, `CHG-0030`, `CHG-0031`, `CHG-0032`, `CHG-0033`, `CHG-0034`, `CHG-0035`, `CHG-0036` bajo [`specs/changes/`](./changes/).
+- **Cambios activos (`Approved`):** `CHG-0001`, `CHG-0002`, `CHG-0006`, `CHG-0007`, `CHG-0009`, `CHG-0012`, `CHG-0014`, `CHG-0015`, `CHG-0016`, `CHG-0019`, `CHG-0020`, `CHG-0021`, `CHG-0022`, `CHG-0023`, `CHG-0024`, `CHG-0025`, `CHG-0026`, `CHG-0027`, `CHG-0028`, `CHG-0029`, `CHG-0030`, `CHG-0031`, `CHG-0032`, `CHG-0033`, `CHG-0034`, `CHG-0035`, `CHG-0036`, `CHG-0037`, `CHG-0038`, `CHG-0039`, `CHG-0040` bajo [`specs/changes/`](./changes/).
 - **Documentos sustituidos (`Superseded` — solo referencia histórica):**
   - [`SPEC-BLE-IFIT-RES-001`](./protocols/ble-ftms/SPEC-BLE-IFIT-RES-001-proform-ifit-resistance.md) → sustituido por [`PROTO-0002`](./protocols/ble-ftms/PROTO-0002-proform-sport-rl.md)
   - [`UI-0003`](./ui/UI-0003-3d-procedural-rowing-engine-gles20.md) → sustituido por [`UI-0005`](./ui/UI-0005-filament-sceneview-3d-engine.md)

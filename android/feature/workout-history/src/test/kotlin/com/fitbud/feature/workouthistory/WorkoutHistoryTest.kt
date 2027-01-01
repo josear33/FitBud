@@ -2,6 +2,8 @@ package com.fitbud.feature.workouthistory
 
 import com.fitbud.core.data.db.StrengthSetLogEntity
 import com.fitbud.core.data.db.WorkoutSessionEntity
+import com.fitbud.core.data.google.HealthBiomarkerHistory
+import com.fitbud.core.data.google.TimestampedBiomarkerPoint
 import com.fitbud.core.domain.model.BodyMeasurementEntry
 import com.fitbud.core.domain.model.BodyMeasurements
 import com.fitbud.core.domain.model.DeviceCategory
@@ -362,5 +364,56 @@ class WorkoutHistoryTest {
             loadSessions(sessions, nowUtcMillis = now)
             updateMuscleHeatmapInputs(sets, listOf(bench, latPull), nowUtcMillis = now)
         }
+    }
+
+    @Test
+    fun `coach summary and biomarker summaries react to time window filtering`() {
+        val now = 1_750_000_000_000L
+        val dayMs = 86_400_000L
+        val sessions =
+            listOf(
+                sessionEntity("r-week", WorkoutModality.ROWING, now - 2 * dayMs, volumeKg = 0.0),
+                sessionEntity("s-week", WorkoutModality.STRENGTH, now - 3 * dayMs, volumeKg = 900.0),
+                sessionEntity("s-old", WorkoutModality.STRENGTH, now - 180 * dayMs, volumeKg = 1200.0),
+            )
+        val biomarkers =
+            HealthBiomarkerHistory(
+                restingHeartRate =
+                    listOf(
+                        TimestampedBiomarkerPoint(now - 2 * dayMs, 56.0),
+                        TimestampedBiomarkerPoint(now - 5 * dayMs, 60.0),
+                        TimestampedBiomarkerPoint(now - 120 * dayMs, 64.0),
+                    ),
+                hrvRmssdMillis =
+                    listOf(
+                        TimestampedBiomarkerPoint(now - 2 * dayMs, 72.0),
+                        TimestampedBiomarkerPoint(now - 120 * dayMs, 48.0),
+                    ),
+                spo2Percent = listOf(TimestampedBiomarkerPoint(now - 2 * dayMs, 98.0)),
+                sleepMinutes = listOf(TimestampedBiomarkerPoint(now - 2 * dayMs, 480.0)),
+                vo2Max = listOf(TimestampedBiomarkerPoint(now - 2 * dayMs, 49.0)),
+                activeCaloriesKcal = listOf(TimestampedBiomarkerPoint(now - 2 * dayMs, 520.0)),
+            )
+
+        val coordinator = WorkoutHistoryCoordinator()
+        coordinator.loadSessions(sessions, nowUtcMillis = now)
+        coordinator.updateHealthBiomarkers(biomarkers, nowUtcMillis = now)
+
+        coordinator.selectTimeWindow(HistoryTimeWindow.WEEK_1, nowUtcMillis = now)
+        val weekState = coordinator.uiState.value
+        assertEquals(1, weekState.coachSummary.modalitySplit.rowingCount)
+        assertEquals(1, weekState.coachSummary.modalitySplit.strengthCount)
+        assertEquals(6, weekState.coachSummary.radarAxes.size)
+        assertEquals(7, weekState.coachSummary.weekdayBuckets.size)
+        assertEquals(5, weekState.coachSummary.rpeHistogramBuckets.size)
+        assertEquals(56.0, weekState.biomarkerSummary.restingHeartRate.latest)
+        assertEquals(58.0, weekState.biomarkerSummary.restingHeartRate.average)
+        assertEquals(8.0, weekState.biomarkerSummary.sleepHours.latest)
+        assertTrue(weekState.biomarkerSummary.hasAnyData)
+
+        coordinator.selectTimeWindow(HistoryTimeWindow.ALL, nowUtcMillis = now)
+        val allState = coordinator.uiState.value
+        assertEquals(2, allState.coachSummary.modalitySplit.strengthCount)
+        assertEquals(60.0, allState.biomarkerSummary.restingHeartRate.average)
     }
 }

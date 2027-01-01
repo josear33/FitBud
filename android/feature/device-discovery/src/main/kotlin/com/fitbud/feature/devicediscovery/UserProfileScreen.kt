@@ -49,8 +49,6 @@ import com.fitbud.core.domain.model.HeartRateZone
 import com.fitbud.core.domain.model.MeasurementUnitSystem
 import com.fitbud.core.domain.model.UnitConverters
 import com.fitbud.core.domain.model.UserPhysiologyProfile
-import com.fitbud.core.domain.strength.PlateCalculatorEngine
-import com.fitbud.core.domain.strength.PlateInventory
 import com.fitbud.core.ui.components.FitBudTopBar
 import com.fitbud.core.ui.components.MeridianMechanicalSwitch
 import com.fitbud.core.ui.components.MetricReadoutCard
@@ -103,10 +101,8 @@ fun UserProfileScreen(
     hevyImport: HevyProfileImportState = HevyProfileImportState(),
     onImportHevyCsv: () -> Unit = {},
     audioCoachPrefs: AudioCoachPreferences = AudioCoachPreferences(),
-    plateInventory: PlateInventory = PlateInventory(PlateCalculatorEngine.DEFAULT_METRIC_PLATES),
     onUpdateAudioCoachPrefs: (AudioCoachPreferences) -> Unit = {},
     onPreviewAudioCoachVoice: () -> Unit = {},
-    onUpdatePlateInventory: (PlateInventory) -> Unit = {},
     volumeButtonsEnabled: Boolean = false,
     autoDaylightEnabled: Boolean = false,
     onUpdateQolToggles: (Boolean, Boolean) -> Unit = { _, _ -> },
@@ -236,12 +232,10 @@ fun UserProfileScreen(
             }
             ProfileSubTab.COACH -> {
                 item {
-                    AudioCoachAndBarbellCard(
+                    AudioCoachCard(
                         audioPrefs = audioCoachPrefs,
-                        plateInventory = plateInventory,
                         onUpdateAudio = onUpdateAudioCoachPrefs,
                         onPreviewVoice = onPreviewAudioCoachVoice,
-                        onUpdateInventory = onUpdatePlateInventory,
                     )
                 }
             }
@@ -866,12 +860,10 @@ private fun ProfileUnitsAndAutoPauseCard(
 }
 
 @Composable
-private fun AudioCoachAndBarbellCard(
+private fun AudioCoachCard(
     audioPrefs: AudioCoachPreferences,
-    plateInventory: PlateInventory,
     onUpdateAudio: (AudioCoachPreferences) -> Unit,
     onPreviewVoice: () -> Unit,
-    onUpdateInventory: (PlateInventory) -> Unit,
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -884,7 +876,7 @@ private fun AudioCoachAndBarbellCard(
             verticalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceSm),
         ) {
             Text(
-                text = "Audio Coach y Equipo de Discos",
+                text = "Audio Coach",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -932,29 +924,6 @@ private fun AudioCoachAndBarbellCard(
                 modifier = Modifier.fillMaxWidth().heightIn(min = FitBudDimens.TouchMin),
             ) {
                 Text("Probar voz (${audioPrefs.voicePersona.displayLabel})")
-            }
-            Text(
-                text = "Barra por defecto",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.secondary,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(FitBudDimens.SpaceXs),
-            ) {
-                PlateCalculatorEngine.DEFAULT_BARBELLS.take(3).forEach { bar ->
-                    FilterChip(
-                        selected = plateInventory.defaultBarId == bar.barId,
-                        onClick = { onUpdateInventory(plateInventory.copy(defaultBarId = bar.barId)) },
-                        modifier = Modifier.heightIn(min = FitBudDimens.TouchMin),
-                        label = { Text("${bar.weightKg.toInt()} kg") },
-                        colors =
-                            FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                            ),
-                    )
-                }
             }
         }
     }

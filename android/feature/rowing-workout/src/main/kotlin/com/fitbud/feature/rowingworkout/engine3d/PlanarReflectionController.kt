@@ -79,12 +79,12 @@ class PlanarReflectionController(
             distance = cfg.fogDistance
             cutOffDistance = 980f
             maximumOpacity = cfg.fogMaxOpacity
-            height = 18f
+            height = 14.0f
             heightFalloff = cfg.fogHeightFalloff
             color = fogColorBuf
             density = cfg.fogDensity
-            inScatteringStart = 95f
-            inScatteringSize = 180f
+            inScatteringStart = 24.0f
+            inScatteringSize = 0.35f
             fogColorFromIbl = false
         }
         reflectionView.fogOptions = fogOptions

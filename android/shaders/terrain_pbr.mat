@@ -32,37 +32,43 @@ fragment {
     }
     void material(inout MaterialInputs material) {
         vec3 worldPos = getWorldPosition();
-        vec3 smoothN = normalize(getWorldTangentFrame()[2]);
-        vec3 faceN = smoothN;
+        vec3 geomNormal = normalize(getWorldTangentFrame()[2]);
         float mtnFactor = smoothstep(materialParams.mtnStartY, materialParams.mtnEndY, worldPos.y);
         material.normal = vec3(0.0, 0.0, 1.0);
         prepareMaterial(material);
 
         float patchA = smoothNoise(worldPos.xz * 0.065);
         float ridgeNoise = smoothNoise(worldPos.xz * 0.09 + vec2(4.1, 2.3));
-        float cliffSlope = 1.0 - smoothstep(0.56, 0.78, faceN.y);
+        float cliffSlope = 1.0 - smoothstep(0.56, 0.78, geomNormal.y);
         float mtnMask = max(cliffSlope, mtnFactor);
+        float shoreMask = 1.0 - smoothstep(0.05, 0.68, worldPos.y);
+        float snowMask = 0.0;
 
         vec3 baseColor;
         if (materialParams.biomeId < 0.5) {
-            // Golden-olive sunlit alpine meadow with restrained earthy shoreline bank under boulders
+            // Golden-olive alpine meadow with crisp matte wet-earth shoreline band
             vec3 meadow = mix(materialParams.meadowLow, materialParams.meadowHigh, patchA * 0.76 + 0.16);
-            float shoreMask = 1.0 - smoothstep(0.06, 0.36, worldPos.y);
-            meadow = mix(meadow, materialParams.shoreColor, shoreMask * 0.48);
+            meadow = mix(meadow, materialParams.shoreColor, shoreMask * 0.45);
 
-            // Neutral-warm taupe mountain rock with crisp snow on upper peaks/ridges
-            float sunSide = clamp(smoothN.x * -0.50 + 0.50, 0.0, 1.0);
-            vec3 mtnRock = mix(materialParams.rockShade, materialParams.rockLit,
-                clamp(faceN.y * 0.58 + sunSide * 0.32 + 0.10, 0.0, 1.0));
-            float snowHeight = worldPos.y + (ridgeNoise - 0.5) * 8.0;
-            float snowMask = smoothstep(materialParams.snowStartY, materialParams.snowEndY, snowHeight)
-                * smoothstep(0.36, 0.74, faceN.y + 0.14 * ridgeNoise);
-            vec3 mtnCol = mix(mtnRock, materialParams.snowColor, snowMask * 0.95);
+            // Warm brown rock vs. cool shadow slate + crisp stylized low-poly snow cut
+            float sunSide = clamp(geomNormal.x * -0.50 + 0.50, 0.0, 1.0);
+            vec3 mtnRock = mix(
+                materialParams.rockShade,
+                materialParams.rockLit,
+                clamp(geomNormal.y * 0.58 + sunSide * 0.34 + 0.08, 0.0, 1.0)
+            );
+            float snowSlopeMask = smoothstep(0.54, 0.62, geomNormal.y);
+            float snowHeightMask = smoothstep(
+                materialParams.snowStartY,
+                materialParams.snowEndY,
+                worldPos.y + (ridgeNoise - 0.5) * 4.0
+            );
+            snowMask = clamp(snowSlopeMask * snowHeightMask, 0.0, 1.0);
+            vec3 mtnCol = mix(mtnRock, materialParams.snowColor, snowMask * 0.96);
             baseColor = mix(meadow, mtnCol, mtnMask);
         } else if (materialParams.biomeId < 1.5) {
             vec3 desertFloor = mix(materialParams.meadowLow, materialParams.meadowHigh, patchA);
-            float shoreMask = 1.0 - smoothstep(0.08, 0.45, worldPos.y);
-            desertFloor = mix(desertFloor, materialParams.shoreColor, shoreMask * 0.55);
+            desertFloor = mix(desertFloor, materialParams.shoreColor, shoreMask * 0.65);
             float strata = smoothstep(0.18, 0.82, fract(worldPos.y * 0.26));
             vec3 canyonRock = mix(materialParams.rockShade, materialParams.rockLit, strata);
             baseColor = mix(desertFloor, canyonRock, mtnMask);
@@ -74,20 +80,24 @@ fragment {
             baseColor = mix(parkLawn, quay, wallMask);
         } else {
             vec3 tundra = mix(materialParams.meadowLow, materialParams.meadowHigh, patchA * 0.75 + 0.15);
-            float shoreMask = 1.0 - smoothstep(0.08, 0.42, worldPos.y);
-            tundra = mix(tundra, materialParams.shoreColor, shoreMask * 0.65);
-            vec3 basalt = mix(materialParams.rockShade, materialParams.rockLit, clamp(faceN.y * 0.85 + 0.14, 0.0, 1.0));
-            float snowHeight = worldPos.y + (ridgeNoise - 0.5) * 7.0;
-            float snowMask = smoothstep(materialParams.snowStartY, materialParams.snowEndY, snowHeight)
-                * smoothstep(0.36, 0.74, faceN.y);
+            tundra = mix(tundra, materialParams.shoreColor, shoreMask * 0.75);
+            vec3 basalt = mix(materialParams.rockShade, materialParams.rockLit, clamp(geomNormal.y * 0.85 + 0.14, 0.0, 1.0));
+            float snowSlopeMask = smoothstep(0.50, 0.64, geomNormal.y);
+            float snowHeightMask = smoothstep(
+                materialParams.snowStartY,
+                materialParams.snowEndY,
+                worldPos.y + (ridgeNoise - 0.5) * 5.0
+            );
+            snowMask = clamp(snowSlopeMask * snowHeightMask, 0.0, 1.0);
             vec3 fjordRock = mix(basalt, materialParams.snowColor, snowMask);
             baseColor = mix(tundra, fjordRock, mtnMask);
         }
 
         material.baseColor = vec4(baseColor, 1.0);
-        material.roughness = 0.92;
+        float baseRoughness = mix(0.88, 0.72, shoreMask);
+        material.roughness = mix(baseRoughness, 0.64, snowMask);
         material.metallic = 0.0;
-        material.reflectance = 0.16;
-        material.ambientOcclusion = clamp(getColor().a, 0.50, 1.0);
+        material.reflectance = mix(0.28, 0.34, snowMask);
+        material.ambientOcclusion = mix(0.55, 1.0, clamp(getColor().a, 0.0, 1.0));
     }
 }

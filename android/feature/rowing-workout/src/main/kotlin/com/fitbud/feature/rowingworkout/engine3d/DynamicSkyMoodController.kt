@@ -130,9 +130,15 @@ class DynamicSkyMoodController(
         setVec3IfPresent(mat, "shallowColor", shallowColor)
         setVec3IfPresent(mat, "foamColor", foamColor)
         setVec3IfPresent(mat, "sunGlowColor", sunGlowColor)
+        setVec3IfPresent(mat, "sunDir", sunDir)
         if (mat.material.hasParameter("urbanShimmer")) {
             mat.setParameter("urbanShimmer", urbanShimmer)
         }
+    }
+
+    fun applyToPropMaterial(mat: MaterialInstance) {
+        setVec3IfPresent(mat, "sunDir", sunDir)
+        setVec3IfPresent(mat, "sunGlowColor", sunGlowColor)
     }
 
     private fun recomputeTargets() {

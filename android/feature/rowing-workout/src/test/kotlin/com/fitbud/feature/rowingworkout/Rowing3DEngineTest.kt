@@ -181,10 +181,13 @@ class Rowing3DEngineTest {
         )
 
         assertTrue(ProceduralPlaceholderMeshes.buildSkyDomeMesh().triangleCount > 0)
-        val hasFloatingCloudMesh =
-            com.fitbud.feature.rowingworkout.engine3d.HorizonAndSkyController::class.java.declaredFields
-                .any { it.name.contains("cloud", ignoreCase = true) }
-        assertFalse(hasFloatingCloudMesh, "HorizonAndSkyController must NOT hold floating cloud mesh entities")
+        val cloudCluster = ProceduralPlaceholderMeshes.buildLowPolyCloudClusterMesh(7)
+        assertTrue(cloudCluster.triangleCount > 0 && cloudCluster.vertexCount == cloudCluster.triangleCount * 3)
+        val cattailMesh = ProceduralPlaceholderMeshes.buildArchetypeMesh(PropArchetype.REEDS_CATTAIL)
+        assertTrue(
+            cattailMesh.triangleCount in 1..79,
+            "REEDS_CATTAIL must stay under 80 tris with cattail spikes, got ${cattailMesh.triangleCount}",
+        )
         assertTrue(ProceduralPlaceholderMeshes.buildGhostPacerMesh().triangleCount > 0)
         for (biome in Rowing3DBiome.entries) {
             assertTrue(ProceduralPlaceholderMeshes.buildHorizonSilhouetteMesh(biome).triangleCount > 0)
@@ -405,8 +408,12 @@ class Rowing3DEngineTest {
             val waterSrc = File(shaderDir, "water_pbr.mat").readText()
             assertTrue(waterSrc.contains("reflectionMap"), "water_pbr.mat must sample planar reflectionMap")
             assertTrue(waterSrc.contains("waterNormal"), "water_pbr.mat must sample waterNormal")
+            assertTrue(waterSrc.contains("sunDir"), "water_pbr.mat must declare sunDir for golden solar path")
             assertTrue(waterSrc.contains("getNormalizedViewportCoord"), "water_pbr.mat must project screen UV")
             assertTrue(waterSrc.contains("rel.y > 1.8"), "water_pbr.mat wake must stay strictly behind camera")
+            val propSrc = File(shaderDir, "prop_pbr.mat").readText()
+            assertTrue(propSrc.contains("sunDir"), "prop_pbr.mat must declare sunDir for rim light")
+            assertTrue(propSrc.contains("sunGlowColor"), "prop_pbr.mat must declare sunGlowColor for rim light")
             val terrainSrc = File(shaderDir, "terrain_pbr.mat").readText()
             assertFalse(terrainSrc.contains("grassAlbedo"), "terrain_pbr.mat must not declare orphan samplers")
         }
@@ -431,15 +438,21 @@ class Rowing3DEngineTest {
     }
 
     @Test
-    fun `all 4 biomes configure left-front sunlight controlled IBL and light aerial fog`() {
+    fun `all 4 biomes configure golden-hour or left-front sunlight, controlled IBL, and calibrated fog`() {
         for (biome in Rowing3DBiome.entries) {
             val cfg = filamentBiomeConfig(biome)
-            assertTrue(cfg.sunDirection.x > 0f, "Sun must shine from upper-left (+X) in $biome")
-            assertTrue(cfg.sunDirection.z < 0f, "Sun must shine from front-above (-Z) in $biome")
+            assertTrue(cfg.sunDirection.x > 0f, "Sun must shine from left (+X) in $biome")
+            if (biome == Rowing3DBiome.ALPINE_LAKE) {
+                assertTrue(cfg.sunDirection.z > 0f, "Alpine golden-hour sun rays must travel toward +Z (toSun in -Z)")
+                assertTrue(cfg.fogDistance in 40f..160f, "Alpine golden-hour fog start out of range")
+                assertTrue(cfg.fogDensity <= 0.004f, "Alpine fog density must stay translucent")
+            } else {
+                assertTrue(cfg.sunDirection.z < 0f, "Sun must shine from front-above (-Z) in $biome")
+                assertTrue(cfg.fogDistance >= 115f, "Fog start must stay pushed back in $biome")
+                assertTrue(cfg.fogDensity <= 0.0009f, "Fog density must stay light in $biome")
+            }
             assertTrue(cfg.sunIntensity >= 140_000f, "Expected crisp sunlight intensity in $biome")
             assertTrue(cfg.iblIntensity <= 16_000f, "IBL fill must stay calibrated for crisp shadows in $biome")
-            assertTrue(cfg.fogDistance >= 115f, "Fog start must stay pushed back in $biome")
-            assertTrue(cfg.fogDensity <= 0.0009f, "Fog density must stay light in $biome")
         }
     }
 
@@ -460,8 +473,10 @@ class Rowing3DEngineTest {
             assertTrue(recipeFile.isFile, "Missing alpine_rowing_recipe.json")
             val parsed = RowingSceneRecipe.fromJson(recipeFile.readText(Charsets.UTF_8))
             assertTrue(parsed.fovDeg in 38f..62f)
-            assertTrue(parsed.sunDirX > 0f && parsed.sunDirZ < 0f)
+            assertTrue(parsed.sunDirX > 0f && parsed.sunDirZ > 0f)
             assertTrue(parsed.iblIntensity in 4_000f..16_000f)
+            assertTrue(parsed.bloomStrength in 0.02f..0.25f)
+            assertTrue(parsed.cloudClusterCount in 0..12)
         }
 
         val physics = BoatPhysicsController()

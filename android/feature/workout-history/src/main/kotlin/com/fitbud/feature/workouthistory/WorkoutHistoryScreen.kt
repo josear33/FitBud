@@ -104,6 +104,7 @@ fun WorkoutHistoryScreen(
     onOpenAhaSummary: (() -> Unit)? = null,
     onOpenChallenges: (() -> Unit)? = null,
     onLogMeasurementClick: (() -> Unit)? = null,
+    onRefreshHealthConnect: (() -> Unit)? = null,
     onDeleteSession: (String) -> Unit = {},
     onRepeatSession: (WorkoutSessionEntity) -> Unit = {},
     onShareSession: (WorkoutSessionEntity) -> Unit = {},
@@ -223,9 +224,22 @@ fun WorkoutHistoryScreen(
                             )
                         }
                         item {
+                            CoachKpiGridCard(
+                                coach = state.coachSummary,
+                                delta = state.periodAnalytics.comparisonDelta,
+                                periodTag = periodTag,
+                            )
+                        }
+                        item {
                             MuscleHeatmapCard(
                                 snapshot = state.muscleHeatmap,
                                 periodLabel = periodTag,
+                            )
+                        }
+                        item {
+                            CoachRadarAndDonutSection(
+                                coach = state.coachSummary,
+                                totalSessions = state.visibleSessions.size,
                             )
                         }
                         item {
@@ -237,22 +251,6 @@ fun WorkoutHistoryScreen(
                                     state.periodAnalytics.volumeBuckets.map { b ->
                                         b.copy(value = UnitConverters.kgToDisplay(b.value, unitSystem))
                                     },
-                            )
-                        }
-                        onOpenChallenges?.let { openChallenges ->
-                            item { HistoryChallengesShortcutCard(onClick = openChallenges) }
-                        }
-                        item { ModalityBreakdownBar(state.visibleSessions) }
-                    }
-                    HistorySubTab.TRENDS -> {
-                        item {
-                            BodyMeasurementsTrendCard(
-                                selectedKind = state.selectedBodyMetric,
-                                series = state.bodyTrendSeries,
-                                unitSystem = unitSystem,
-                                onSelectKind = onSelectBodyMetric,
-                                onLogMeasurementClick = onLogMeasurementClick,
-                                onImportHevyClick = onImportHevyClick,
                             )
                         }
                         item {
@@ -272,8 +270,33 @@ fun WorkoutHistoryScreen(
                                 unitLabel = "min",
                             )
                         }
+                        item { CoachHistogramsSection(coach = state.coachSummary) }
                         if (state.visibleSessions.isNotEmpty()) {
                             item { PersonalRecordsTableCard(state.visibleSessions, unitSystem) }
+                        }
+                        onOpenChallenges?.let { openChallenges ->
+                            item { HistoryChallengesShortcutCard(onClick = openChallenges) }
+                        }
+                        item { ModalityBreakdownBar(state.visibleSessions) }
+                    }
+                    HistorySubTab.TRENDS -> {
+                        val periodTag = historyPeriodTag(state.timeWindow)
+                        item {
+                            BodyMeasurementsTrendCard(
+                                selectedKind = state.selectedBodyMetric,
+                                series = state.bodyTrendSeries,
+                                unitSystem = unitSystem,
+                                onSelectKind = onSelectBodyMetric,
+                                onLogMeasurementClick = onLogMeasurementClick,
+                                onImportHevyClick = onImportHevyClick,
+                            )
+                        }
+                        item {
+                            BiomarkersResponseSection(
+                                summary = state.biomarkerSummary,
+                                periodTag = periodTag,
+                                onRefreshHealthConnect = onRefreshHealthConnect,
+                            )
                         }
                     }
                     HistorySubTab.SESSIONS -> {

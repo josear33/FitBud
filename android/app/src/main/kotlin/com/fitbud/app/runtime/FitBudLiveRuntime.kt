@@ -33,6 +33,8 @@ import com.fitbud.core.data.google.GoogleAuthManager
 import com.fitbud.core.data.google.GoogleDriveSyncManager
 import com.fitbud.core.data.google.GoogleSignInOutcome
 import com.fitbud.core.data.google.HealthConnectReader
+import com.fitbud.core.data.google.HealthExerciseSegmentPayload
+import com.fitbud.core.data.google.HealthUserVitalsWritePayload
 import com.fitbud.core.data.hevy.ExternalImportProgress
 import com.fitbud.core.data.hevy.HevyCsvType
 import com.fitbud.core.data.hevy.HevyImportSummary
@@ -82,6 +84,7 @@ import com.fitbud.core.domain.strength.PlateCalculatorEngine
 import com.fitbud.core.domain.strength.PlateInventory
 import com.fitbud.core.domain.strength.StrengthRoutine
 import com.fitbud.core.domain.strength.StrengthSetType
+import com.fitbud.core.domain.strength.UserEquipmentInventory
 import com.fitbud.core.ui.components.ActionFeedbackNotice
 import com.fitbud.core.ui.components.formatDurationSeconds
 import com.fitbud.core.ui.components.formatPaceSecondsPer500m
@@ -332,6 +335,9 @@ class FitBudLiveRuntime
             MutableStateFlow(PlateInventory(PlateCalculatorEngine.DEFAULT_METRIC_PLATES))
         val plateInventory: StateFlow<PlateInventory> = mutablePlateInventory.asStateFlow()
 
+        private val mutableEquipmentInventory = MutableStateFlow(UserEquipmentInventory())
+        val equipmentInventory: StateFlow<UserEquipmentInventory> = mutableEquipmentInventory.asStateFlow()
+
         private val mutablePinnedExerciseNotes = MutableStateFlow<Map<String, String>>(emptyMap())
         val pinnedExerciseNotes: StateFlow<Map<String, String>> = mutablePinnedExerciseNotes.asStateFlow()
 
@@ -356,6 +362,9 @@ class FitBudLiveRuntime
         private var activeRowingSessionId: SessionId = SessionId("row-idle")
         private var activeRowingStartedAtUtcMillis: Long = 0L
         private var lastCommandedResistanceLevel: Int? = null
+        private val rowingHrSamples = mutableListOf<Pair<Long, Int>>()
+        private val rowingPowerSamples = mutableListOf<Pair<Long, Double>>()
+        private val rowingSpeedSamples = mutableListOf<Pair<Long, Double>>()
 
         private var activeStrengthStartedAtUtcMillis: Long = 0L
         private var activeStrengthPlanId: String? = null
@@ -363,6 +372,8 @@ class FitBudLiveRuntime
         private var strengthHrMax: Int? = null
         private var strengthHrSum: Long = 0L
         private var strengthHrCount: Int = 0
+        private var strengthLiveCaloriesKcal: Double = 0.0
+        private val strengthHrSamples = mutableListOf<Pair<Long, Int>>()
 
         init {
             restorePersistedPreferencesAndCourses()
@@ -401,7 +412,8 @@ class FitBudLiveRuntime
             val savedCourses = appPreferencesStore.loadCustomRowingCourses()
             rowing.restoreCustomCourses(savedCourses)
             mutableAudioCoachPrefs.value = savedPrefs.audioCoach
-            mutablePlateInventory.value = savedPrefs.plateInventory
+            mutableEquipmentInventory.value = savedPrefs.equipmentInventory
+            mutablePlateInventory.value = savedPrefs.equipmentInventory.toPlateInventory()
             mutablePinnedExerciseNotes.value = savedPrefs.pinnedExerciseNotes
         }
 
@@ -423,6 +435,12 @@ class FitBudLiveRuntime
         fun updatePlateInventory(inventory: PlateInventory) {
             mutablePlateInventory.value = inventory
             appPreferencesStore.savePlateInventoryAndNotes(inventory, mutablePinnedExerciseNotes.value)
+        }
+
+        fun updateEquipmentInventory(inventory: UserEquipmentInventory) {
+            mutableEquipmentInventory.value = inventory
+            appPreferencesStore.saveEquipmentInventory(inventory)
+            updatePlateInventory(inventory.toPlateInventory())
         }
 
         fun saveExerciseNotes(
@@ -686,7 +704,17 @@ class FitBudLiveRuntime
                     },
             )
             scope.launch {
-                repository.saveUserProfile(profile, System.currentTimeMillis())
+                val now = System.currentTimeMillis()
+                repository.saveUserProfile(profile, now)
+                healthConnectReader.writeUserVitals(
+                    HealthUserVitalsWritePayload(
+                        weightKg = profile.weightKg,
+                        heightCm = profile.heightCm,
+                        bodyFatPercent = profile.bodyMeasurements.bodyFatPercent,
+                        restingHeartRateBpm = profile.restingHeartRateBpm,
+                        recordedAtUtcMillis = now,
+                    ),
+                )
                 if (notifyUser) {
                     showActionFeedback(
                         title = "Perfil guardado",
@@ -826,6 +854,9 @@ class FitBudLiveRuntime
             activeRowingSessionId = SessionId(UUID.randomUUID().toString())
             activeRowingStartedAtUtcMillis = System.currentTimeMillis()
             lastCommandedResistanceLevel = null
+            rowingHrSamples.clear()
+            rowingPowerSamples.clear()
+            rowingSpeedSamples.clear()
             mutableHasActiveWorkout.value = true
             rowing.startSession(course)
             qolPreferencesStore.saveSessionDraft(
@@ -956,6 +987,18 @@ class FitBudLiveRuntime
                         endUtcMillis = finishedAt,
                         distanceMeters = snapshot.distanceMeters,
                         caloriesKcal = snapshot.energyKcal,
+                        notes = "Remo FitBud · ${snapshot.distanceMeters.roundToInt()} m",
+                        segments =
+                            listOf(
+                                HealthExerciseSegmentPayload(
+                                    startUtcMillis = activeRowingStartedAtUtcMillis,
+                                    endUtcMillis = finishedAt,
+                                    exerciseName = entity.courseTitle ?: "Remo",
+                                ),
+                            ),
+                        heartRateSamples = rowingHrSamples.toList(),
+                        powerSamplesWatts = rowingPowerSamples.toList(),
+                        speedSamplesMps = rowingSpeedSamples.toList(),
                     ),
                 )
                 autoSyncDriveIfEnabled()
@@ -1007,6 +1050,8 @@ class FitBudLiveRuntime
             strengthHrMax = null
             strengthHrSum = 0L
             strengthHrCount = 0
+            strengthLiveCaloriesKcal = 0.0
+            strengthHrSamples.clear()
         }
 
         private fun notifyStrengthStarted(
@@ -1155,8 +1200,16 @@ class FitBudLiveRuntime
                 mutableLastHevyImportSummary.value = summary
             } else {
                 mutableLastHevyImportSummary.value = null
+                if (summary.errorMessage == null && summary.type == HevyCsvType.MEASUREMENTS) {
+                    syncLatestImportedMeasurementToHealth()
+                }
                 showActionFeedback(
-                    title = if (summary.errorMessage == null) "Importación de Hevy completada" else "Error en Hevy CSV",
+                    title =
+                        if (summary.errorMessage == null) {
+                            "Importación de Hevy completada"
+                        } else {
+                            "Error en Hevy CSV"
+                        },
                     message = summary.toUserMessage(),
                     isError = summary.errorMessage != null,
                 )
@@ -1177,32 +1230,15 @@ class FitBudLiveRuntime
             val activeDuration = (finishedAt - activeStrengthStartedAtUtcMillis).coerceAtLeast(0L)
             mutableHasActiveWorkout.value = false
             WorkoutForegroundService.stop(context)
-            val avgHr =
-                if (strengthHrCount > 0) {
-                    (strengthHrSum.toDouble() / strengthHrCount).roundToInt()
-                } else {
-                    state.liveHeartRateBpm
-                }
             val estimatedKcal = (activeDuration / 60_000.0) * STRENGTH_KCAL_PER_MIN
-            val entity =
-                WorkoutSessionEntity(
-                    sessionId = sessionId,
-                    modality = WorkoutModality.STRENGTH.name,
-                    title = state.customSessionTitle ?: state.activeRoutine?.name ?: "Entrenamiento libre",
-                    routineId = state.activeRoutine?.routineId,
-                    startedAtUtcMillis = activeStrengthStartedAtUtcMillis,
-                    endedAtUtcMillis = finishedAt,
-                    activeDurationMillis = activeDuration,
-                    totalVolumeKg = state.totalVolumeKg,
-                    totalSets = state.completedSetCount,
-                    totalReps = state.totalRepsCount,
-                    minHeartRateBpm = strengthHrMin ?: state.liveHeartRateBpm,
-                    averageHeartRateBpm = avgHr,
-                    maxHeartRateBpm = strengthHrMax ?: state.liveHeartRateBpm,
-                    totalEnergyKcal = estimatedKcal,
-                    updatedAtUtcMillis = finishedAt,
-                )
+            val actualKcal = if (strengthLiveCaloriesKcal > 0.0) strengthLiveCaloriesKcal else estimatedKcal
+            val entity = buildCompletedStrengthEntity(state, sessionId, finishedAt, activeDuration, actualKcal)
             mutableLastCompletedSummary.value = entity
+            val exerciseSegments =
+                buildStrengthExerciseSegments(state, activeStrengthStartedAtUtcMillis, finishedAt)
+            val summaryNotes =
+                "${state.completedSetCount} series · ${state.totalRepsCount} reps" +
+                    " · ${state.totalVolumeKg.roundToInt()} kg"
             scope.launch {
                 state.entries.forEach { entry ->
                     entry.sets.filter { it.isCompleted }.forEach { set ->
@@ -1214,16 +1250,50 @@ class FitBudLiveRuntime
                 repository.saveSession(entity)
                 healthConnectReader.writeWorkoutSession(
                     HealthConnectReader.HealthWorkoutWritePayload(
-                        title = state.activeRoutine?.name ?: "Fuerza FitBud",
+                        title = state.customSessionTitle ?: state.activeRoutine?.name ?: "Fuerza FitBud",
                         isRowing = false,
                         startUtcMillis = activeStrengthStartedAtUtcMillis,
                         endUtcMillis = finishedAt,
-                        distanceMeters = null,
-                        caloriesKcal = estimatedKcal,
+                        caloriesKcal = actualKcal,
+                        notes = summaryNotes,
+                        segments = exerciseSegments,
+                        heartRateSamples = strengthHrSamples.toList(),
                     ),
                 )
                 autoSyncDriveIfEnabled()
             }
+        }
+
+        private fun buildCompletedStrengthEntity(
+            state: StrengthWorkoutUiState,
+            sessionId: String,
+            finishedAt: Long,
+            activeDuration: Long,
+            actualKcal: Double,
+        ): WorkoutSessionEntity {
+            val avgHr =
+                if (strengthHrCount > 0) {
+                    (strengthHrSum.toDouble() / strengthHrCount).roundToInt()
+                } else {
+                    state.liveHeartRateBpm
+                }
+            return WorkoutSessionEntity(
+                sessionId = sessionId,
+                modality = WorkoutModality.STRENGTH.name,
+                title = state.customSessionTitle ?: state.activeRoutine?.name ?: "Entrenamiento libre",
+                routineId = state.activeRoutine?.routineId,
+                startedAtUtcMillis = activeStrengthStartedAtUtcMillis,
+                endedAtUtcMillis = finishedAt,
+                activeDurationMillis = activeDuration,
+                totalVolumeKg = state.totalVolumeKg,
+                totalSets = state.completedSetCount,
+                totalReps = state.totalRepsCount,
+                minHeartRateBpm = strengthHrMin ?: state.liveHeartRateBpm,
+                averageHeartRateBpm = avgHr,
+                maxHeartRateBpm = strengthHrMax ?: state.liveHeartRateBpm,
+                totalEnergyKcal = actualKcal,
+                updatedAtUtcMillis = finishedAt,
+            )
         }
 
         private fun startObservers() {
@@ -1478,6 +1548,8 @@ class FitBudLiveRuntime
             )
             if (snap.hasPermissions) {
                 hydrateProfileFromHealthSnapshot(snap)
+                val bioHistory = healthConnectReader.readBiomarkerHistory()
+                history.updateHealthBiomarkers(bioHistory, System.currentTimeMillis())
             }
             recomputeReadinessSnapshot()
             if (userInitiated) {
@@ -2012,22 +2084,16 @@ class FitBudLiveRuntime
             }
             repository.recordTelemetrySample(sample)
             val rowingState = rowing.uiState.value
+            val ts = sample.timestamp.wallClockUtcEpochMillis
             if (rowingState.sessionState == SessionState.Active || rowingState.sessionState is SessionState.Paused) {
+                recordRowingHealthSample(sample, ts)
                 rowing.onTelemetrySample(
                     sample = sample,
                     nowMonotonicNanos = sample.timestamp.monotonicNanos,
                     activeDurationMillis = rowingState.activeDurationMillis,
                 )
             } else if (strength.uiState.value.sessionId != null && !strength.uiState.value.sessionFinished) {
-                if (sample.metricType == MetricType.HEART_RATE) {
-                    val bpm = sample.numericValue.roundToInt()
-                    val maxHr = deviceDiscovery.uiState.value.effectiveMaxHeartRate.bpm
-                    strength.onWearHeartRate(bpm, maxHr)
-                    strengthHrMin = minOf(strengthHrMin ?: bpm, bpm)
-                    strengthHrMax = maxOf(strengthHrMax ?: bpm, bpm)
-                    strengthHrSum += bpm
-                    strengthHrCount += 1
-                }
+                handleStrengthTelemetrySample(sample, ts)
             }
         }
 
@@ -2091,6 +2157,99 @@ class FitBudLiveRuntime
                 }
         }
 
+        private fun recordRowingHealthSample(
+            sample: MetricSample,
+            tsMillis: Long,
+        ) {
+            when (sample.metricType) {
+                MetricType.HEART_RATE ->
+                    recordBoundedSample(rowingHrSamples, tsMillis to sample.numericValue.roundToInt())
+                MetricType.POWER ->
+                    recordBoundedSample(rowingPowerSamples, tsMillis to sample.numericValue)
+                MetricType.SPEED ->
+                    recordBoundedSample(rowingSpeedSamples, tsMillis to sample.numericValue)
+                else -> Unit
+            }
+        }
+
+        private fun handleStrengthTelemetrySample(
+            sample: MetricSample,
+            tsMillis: Long,
+        ) {
+            when (sample.metricType) {
+                MetricType.HEART_RATE -> {
+                    val bpm = sample.numericValue.roundToInt()
+                    val maxHr = deviceDiscovery.uiState.value.effectiveMaxHeartRate.bpm
+                    strength.onWearHeartRate(bpm, maxHr)
+                    strengthHrMin = minOf(strengthHrMin ?: bpm, bpm)
+                    strengthHrMax = maxOf(strengthHrMax ?: bpm, bpm)
+                    strengthHrSum += bpm
+                    strengthHrCount += 1
+                    recordBoundedSample(strengthHrSamples, tsMillis to bpm)
+                }
+                MetricType.ENERGY_KCAL -> {
+                    val kcal = sample.numericValue
+                    if (kcal > 0.0) {
+                        strengthLiveCaloriesKcal = maxOf(strengthLiveCaloriesKcal, kcal)
+                        strength.onWearCalories(strengthLiveCaloriesKcal)
+                    }
+                }
+                else -> Unit
+            }
+        }
+
+        private fun buildStrengthExerciseSegments(
+            state: StrengthWorkoutUiState,
+            startUtcMillis: Long,
+            endUtcMillis: Long,
+        ): List<HealthExerciseSegmentPayload> {
+            val completedEntries =
+                state.entries.filter { entry -> entry.sets.any { it.isCompleted } }
+            if (completedEntries.isEmpty() || endUtcMillis <= startUtcMillis) return emptyList()
+            val totalDuration = endUtcMillis - startUtcMillis
+            val catalogById = state.catalog.associateBy { it.exerciseId }
+            val sliceMs = (totalDuration / completedEntries.size).coerceAtLeast(1L)
+            return completedEntries.mapIndexed { idx, entry ->
+                val segStart = startUtcMillis + idx * sliceMs
+                val segEnd =
+                    if (idx == completedEntries.lastIndex) {
+                        endUtcMillis
+                    } else {
+                        (segStart + sliceMs).coerceAtMost(endUtcMillis)
+                    }
+                val name = catalogById[entry.exerciseId]?.name ?: entry.exerciseId
+                val reps = entry.sets.filter { it.isCompleted }.sumOf { it.reps ?: 0 }
+                HealthExerciseSegmentPayload(
+                    startUtcMillis = segStart,
+                    endUtcMillis = segEnd,
+                    exerciseName = name,
+                    repetitions = reps,
+                )
+            }
+        }
+
+        private fun syncLatestImportedMeasurementToHealth() {
+            scope.launch {
+                val latest = mutableBodyMeasurements.value.maxByOrNull { it.recordedAtUtcMillis } ?: return@launch
+                healthConnectReader.writeUserVitals(
+                    HealthUserVitalsWritePayload(
+                        weightKg = latest.weightKg,
+                        bodyFatPercent = latest.measurements.bodyFatPercent,
+                        recordedAtUtcMillis = latest.recordedAtUtcMillis,
+                    ),
+                )
+            }
+        }
+
+        private fun <T> recordBoundedSample(
+            buffer: MutableList<T>,
+            item: T,
+        ) {
+            if (buffer.size < MAX_HEALTH_SAMPLES) {
+                buffer.add(item)
+            }
+        }
+
         companion object {
             private const val DEFAULT_WEIGHT_KG = 78.0
             private const val TICK_INTERVAL_MS = 1000L
@@ -2100,6 +2259,7 @@ class FitBudLiveRuntime
             private const val SCAN_COOLDOWN_SECONDS = 3
             private const val MILLIS_PER_DAY = 86_400_000L
             private const val IMPORT_START_FRACTION = 0.05f
+            private const val MAX_HEALTH_SAMPLES = 3600
         }
     }
 

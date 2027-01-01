@@ -11,6 +11,7 @@ material {
         { type : float3,    name : shallowColor },
         { type : float3,    name : foamColor },
         { type : float3,    name : sunGlowColor },
+        { type : float3,    name : sunDir },
         { type : float3,    name : boatPos },
         { type : float,     name : wakeStrength },
         { type : float,     name : bankAsymmetry },
@@ -43,32 +44,45 @@ fragment {
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
         vec3 wp = getWorldPosition();
+        vec3 viewDir = normalize(getWorldCameraPosition() - wp);
         float t = materialParams.time;
         float distMul = clamp(materialParams.waveDistortion, 0.1, 1.5);
 
-        // Multi-scale organic diagonal ripples breaking up reflections without horizontal banding
-        vec2 uv1 = vec2(wp.x * 0.22 + wp.z * 0.06, wp.z * 0.48 + t * 0.030);
-        vec2 uv2 = vec2(wp.x * 0.34 - wp.z * 0.09 - t * 0.012, wp.z * 0.86 - t * 0.038);
+        // 1. Soft horizontal anisotropic ripples blended with normal map micro-detail
+        vec2 uv1 = vec2(wp.x * 0.18 + wp.z * 0.05, wp.z * 0.42 + t * 0.025);
+        vec2 uv2 = vec2(wp.x * 0.28 - wp.z * 0.07 - t * 0.010, wp.z * 0.78 - t * 0.032);
         vec3 n1 = texture(materialParams_waterNormal, uv1).xyz * 2.0 - 1.0;
         vec3 n2 = texture(materialParams_waterNormal, uv2).xyz * 2.0 - 1.0;
-        vec2 texRip = n1.xy * 0.56 + n2.xy * 0.44;
+        vec2 texRip = n1.xy * 0.55 + n2.xy * 0.45;
 
-        float phaseWarp = texRip.x * 2.4 + texRip.y * 1.6;
-        float wDiag1 = sin(wp.x * 2.15 + wp.z * 3.10 + t * 1.45 + phaseWarp);
-        float wDiag2 = cos(wp.x * 2.85 - wp.z * 3.70 - t * 1.85 + phaseWarp * 0.7);
-        float wCross = sin(wp.x * 1.45 + wp.z * 1.90 + sin(wp.x * 0.90) * 1.4 - t * 1.05);
+        float waveA = sin(wp.x * 0.08 + wp.z * 0.55 + t * 1.35);
+        float waveB = cos(wp.x * 0.16 - wp.z * 1.15 + t * 1.85);
+        float waveC = sin(wp.x * 0.28 + wp.z * 2.10 - t * 2.20);
+        vec2 anisoRipple = vec2(
+            (waveA * 0.55 + waveB * 0.30 + waveC * 0.15) * 0.020 + texRip.x * 0.012,
+            (waveB * 0.50 + waveC * 0.50) * 0.036 + texRip.y * 0.010
+        ) * distMul;
+
         float camDist = length(wp.xz - materialParams.boatPos.xz);
-        float distAtten = clamp(1.0 / (1.0 + camDist * 0.018), 0.22, 1.0);
-
-        float ripX = (texRip.x * 0.020 + wDiag1 * 0.0065 + wCross * 0.0040) * distAtten * distMul;
-        float ripY = (texRip.y * 0.010 + wDiag2 * 0.0038 + wCross * 0.0022) * distAtten * distMul;
-
+        float distAtten = clamp(1.0 / (1.0 + camDist * 0.014), 0.30, 1.0);
         vec2 screenUV = getNormalizedViewportCoord().xy;
-        vec2 reflUV = clamp(vec2(screenUV.x + ripX, (1.0 - screenUV.y) + ripY), vec2(0.003), vec2(0.997));
+        vec2 reflUV = clamp(
+            vec2(screenUV.x + anisoRipple.x * distAtten, (1.0 - screenUV.y) + anisoRipple.y * distAtten),
+            vec2(0.002),
+            vec2(0.998)
+        );
         vec3 refl = (materialParams.hasReflection > 0.5)
             ? texture(materialParams_reflectionMap, reflUV).rgb
             : materialParams.shallowColor;
 
+        // 2. Perturbed water normal for Fresnel and dual-lobe solar specular path
+        vec3 N = normalize(vec3(
+            -(waveA * 0.045 + waveB * 0.036 + waveC * 0.024 + texRip.x * 0.028) * distMul,
+            1.0,
+            -(waveB * 0.072 + waveC * 0.056 + texRip.y * 0.032) * distMul
+        ));
+
+        // 3. Emerald-teal depth + shoreline contact occlusion
         float periodZ = max(materialParams.worldPeriodZ, 200.0);
         float asym = clamp(materialParams.bankAsymmetry, 0.0, 1.0);
         float sway = clamp(materialParams.riverSwayScale, 0.15, 1.25);
@@ -77,41 +91,41 @@ fragment {
         float side = (dx < 0.0) ? -1.0 : 1.0;
         float halfWidth = getRiverHalfWidth(wp.z, side, periodZ, asym, baseW);
         float distFromCenter = abs(dx);
-        float bankProx = smoothstep(halfWidth * 0.14, halfWidth, distFromCenter);
+        float distToBank = max(halfWidth - distFromCenter, 0.0);
+        float bankProx = smoothstep(halfWidth * 0.16, halfWidth, distFromCenter);
 
-        // Rich emerald-teal water body in foreground with crisp low-poly diamond facets
-        vec3 waterBody = mix(materialParams.deepColor, materialParams.shallowColor, 0.22 + bankProx * 0.56) * 0.86;
-        float facetA = floor((wp.x * 0.72 + wp.z * 0.58) * 1.15);
-        float facetB = floor((wp.x * 0.72 - wp.z * 0.58) * 1.15);
+        vec3 waterBody = mix(materialParams.deepColor, materialParams.shallowColor, 0.24 + bankProx * 0.54) * 0.90;
+        float facetA = floor((wp.x * 0.68 + wp.z * 0.52) * 1.10);
+        float facetB = floor((wp.x * 0.68 - wp.z * 0.52) * 1.10);
         float facetMod = fract(sin(facetA * 12.9898 + facetB * 78.233) * 43758.5453);
-        waterBody *= (0.76 + 0.46 * facetMod * distAtten);
+        waterBody *= (0.84 + 0.30 * facetMod * distAtten);
 
-        vec3 viewDir = normalize(getWorldCameraPosition() - wp);
-        float ndotv = clamp(viewDir.y, 0.0, 1.0);
+        float ndotv = clamp(dot(N, viewDir), 0.0, 1.0);
         float fPow = max(materialParams.fresnelPower, 0.5);
         float minM = clamp(materialParams.reflectionMinMix, 0.0, 0.95);
         float maxM = clamp(materialParams.reflectionMaxMix, minM, 0.98);
-        float reflMix = mix(minM, maxM, pow(1.0 - ndotv, fPow));
+        float reflMix = mix(minM, maxM, pow(clamp(1.0 - ndotv, 0.0001, 1.0), fPow));
         vec3 waterCol = mix(waterBody, refl, reflMix);
 
-        // Organic golden-amber sun shimmer down the center channel (broken across X by diagonal ripples)
-        float centerLane = pow(clamp(1.0 - bankProx * 1.18, 0.0, 1.0), 1.8);
-        float sparkleNoise = clamp(0.5 + 0.35 * wDiag1 + 0.25 * wDiag2 + 0.45 * texRip.y, 0.0, 1.0);
-        float shimmer = smoothstep(0.36, 0.88, sparkleNoise);
-        float distGlow = smoothstep(3.0, 22.0, camDist);
-        waterCol += materialParams.sunGlowColor * centerLane * shimmer * (0.14 + 0.38 * distGlow);
+        float shoreOcclusion = mix(0.72, 1.0, smoothstep(0.0, 0.85, distToBank));
+        waterCol *= shoreOcclusion;
 
-        // Subtle dark wet contact edge + delicate shoreline ripple line
+        // 4. Dual-lobe golden solar specular corridor (Sun Path, NaN-safe pow bases)
+        vec3 toSun = normalize(materialParams.sunDir);
+        vec3 H = normalize(toSun + viewDir);
+        float ndh = clamp(dot(N, H), 0.0001, 1.0);
+        float sunVis = smoothstep(-0.05, 0.12, toSun.y);
+        vec3 sunPath = (
+            materialParams.sunGlowColor * pow(ndh, 28.0) * 0.34 +
+            vec3(1.0, 0.91, 0.72) * pow(ndh, 160.0) * 1.25
+        ) * sunVis;
+        waterCol += sunPath;
+
+        // Delicate shoreline ripple foam line
         float edgeDist = abs(distFromCenter - halfWidth);
-        float contactAo = 1.0 - (1.0 - smoothstep(0.0, 0.50, edgeDist)) * 0.28;
-        waterCol *= contactAo;
         float foamW = clamp(materialParams.shoreFoamWidth, 0.05, 1.2);
-        float shoreLine = (1.0 - smoothstep(0.0, foamW, edgeDist)) * 0.18;
+        float shoreLine = (1.0 - smoothstep(0.0, foamW, edgeDist)) * 0.16;
         waterCol = mix(waterCol, materialParams.foamColor, shoreLine);
-
-        // Crisp organic sunlit facet glints across ripples
-        float crest = smoothstep(0.58, 0.96, wDiag1 * 0.38 + wDiag2 * 0.32 + texRip.y * 0.52);
-        waterCol += mix(vec3(0.86, 0.94, 0.92), materialParams.sunGlowColor, 0.55) * crest * 0.22 * distAtten;
 
         // Subtle V-wake strictly behind the camera (rel.y > 1.8)
         float wakeFoam = 0.0;
@@ -125,12 +139,12 @@ fragment {
         waterCol = mix(waterCol, materialParams.foamColor, clamp(wakeFoam, 0.0, 0.18));
 
         if (materialParams.urbanShimmer > 0.2) {
-            float margin = pow(clamp(bankProx, 0.0, 1.0), 2.4);
+            float margin = pow(clamp(bankProx, 0.0001, 1.0), 2.4);
             float warmGlow = smoothstep(0.35, 0.95, sin(wp.z * 0.20 + 0.5) * 0.5 + 0.5);
             waterCol += vec3(1.0, 0.84, 0.56) * warmGlow * margin * materialParams.urbanShimmer * 0.10;
         }
 
         material.baseColor = vec4(0.0, 0.0, 0.0, 1.0);
-        material.emissive = vec4(waterCol, 0.0);
+        material.emissive = vec4(clamp(waterCol, vec3(0.0), vec3(3.5)), 0.0);
     }
 }

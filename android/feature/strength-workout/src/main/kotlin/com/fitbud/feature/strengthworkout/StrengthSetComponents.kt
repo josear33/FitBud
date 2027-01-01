@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -205,11 +204,12 @@ internal fun StrengthExerciseCard(
         }
         TextButton(
             onClick = onAddSet,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
         ) {
             Text(
                 text = "+ AÑADIR SERIE",
                 fontFamily = MonoFontFamily,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = ext.inkPrimary,
             )
@@ -492,18 +492,34 @@ private fun SetTableRow(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                        .heightIn(min = 58.dp)
+                        .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(
-                    text = setTypeCode,
-                    modifier = Modifier.width(22.dp).clickable(onClick = onCycleType),
-                    style = MaterialTheme.typography.labelLarge.tabular(),
-                    color = if (set.setType == StrengthSetType.NORMAL) visual.textColor else ext.coralSoftText,
-                    textAlign = TextAlign.Center,
-                )
+                Box(
+                    modifier =
+                        Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(
+                                if (set.setType == StrengthSetType.NORMAL) {
+                                    Color.White.copy(alpha = 0.65f)
+                                } else {
+                                    ext.persimmonTint
+                                },
+                            ).border(1.2.dp, visual.borderColor, RoundedCornerShape(9.dp))
+                            .clickable(onClick = onCycleType),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = setTypeCode,
+                        style = MaterialTheme.typography.titleSmall.tabular(),
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (set.setType == StrengthSetType.NORMAL) visual.textColor else ext.coralSoftText,
+                        textAlign = TextAlign.Center,
+                    )
+                }
                 Row(
                     modifier = Modifier.weight(1f).clickable(onClick = onOpenKeypad),
                     verticalAlignment = Alignment.CenterVertically,
@@ -683,7 +699,7 @@ private fun SetCompletionButton(
     Box(
         modifier =
             Modifier
-                .size(48.dp)
+                .size(52.dp)
                 .clickable(onClick = onToggleCompleted)
                 .semantics {
                     contentDescription =
@@ -694,18 +710,18 @@ private fun SetCompletionButton(
         Box(
             modifier =
                 Modifier
-                    .size(34.dp)
+                    .size(42.dp)
                     .graphicsLayer(scaleX = scale, scaleY = scale)
-                    .clip(RoundedCornerShape(9.dp))
+                    .clip(RoundedCornerShape(11.dp))
                     .background(visual.checkBg)
-                    .border(1.5.dp, visual.checkBorder, RoundedCornerShape(9.dp)),
+                    .border(2.dp, visual.checkBorder, RoundedCornerShape(11.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = FitBudIcons.ActionDone,
                 contentDescription = null,
                 tint = visual.checkIconTint,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(22.dp),
             )
         }
     }

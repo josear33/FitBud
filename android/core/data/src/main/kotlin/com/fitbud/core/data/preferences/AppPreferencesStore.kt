@@ -14,6 +14,7 @@ import com.fitbud.core.domain.courses.SceneryTheme
 import com.fitbud.core.domain.model.WorkoutModality
 import com.fitbud.core.domain.strength.PlateCalculatorEngine
 import com.fitbud.core.domain.strength.PlateInventory
+import com.fitbud.core.domain.strength.UserEquipmentInventory
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -38,6 +39,7 @@ data class PersistedUserPrefs(
     val plateInventory: PlateInventory = PlateInventory(PlateCalculatorEngine.DEFAULT_METRIC_PLATES),
     val pinnedExerciseNotes: Map<String, String> = emptyMap(),
     val hudDensityMode: HudDensityMode = HudDensityMode.STANDARD,
+    val equipmentInventory: UserEquipmentInventory = UserEquipmentInventory(),
 )
 
 @Serializable
@@ -86,7 +88,12 @@ class AppPreferencesStore
                 plateInventory = decodePlateInventory(prefs.getString(KEY_PLATE_INVENTORY_JSON, null)),
                 pinnedExerciseNotes = decodePinnedNotes(prefs.getString(KEY_PINNED_NOTES_JSON, null)),
                 hudDensityMode = decodeHudDensity(prefs.getString(KEY_HUD_DENSITY_MODE, null)),
+                equipmentInventory = decodeEquipmentInventory(prefs.getString(KEY_EQUIPMENT_INVENTORY_JSON, null)),
             )
+
+        fun saveEquipmentInventory(inventory: UserEquipmentInventory) {
+            prefs.edit().putString(KEY_EQUIPMENT_INVENTORY_JSON, inventory.encodeEquipmentJson()).apply()
+        }
 
         fun saveHudDensityMode(mode: HudDensityMode) {
             prefs.edit().putString(KEY_HUD_DENSITY_MODE, mode.name).apply()
@@ -163,6 +170,7 @@ class AppPreferencesStore
             private const val KEY_PLATE_INVENTORY_JSON = "plate_inventory_json"
             private const val KEY_PINNED_NOTES_JSON = "pinned_exercise_notes_json"
             private const val KEY_HUD_DENSITY_MODE = "hud_density_mode"
+            private const val KEY_EQUIPMENT_INVENTORY_JSON = "equipment_inventory_json"
             private const val KEY_LAST_FLUSH_UTC = "last_flush_utc_millis"
         }
     }

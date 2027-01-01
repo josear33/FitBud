@@ -1,27 +1,28 @@
 {
   "passed": false,
-  "global_score": 62.4,
+  "global_score": 46.2,
   "threshold": 82.0,
   "metrics": {
-    "ssim": 0.378,
-    "mean_delta_e": 17.98,
-    "edge_overlap": 0.973,
-    "water_reflection_ref": 0.466,
-    "water_reflection_actual": 0.340,
-    "water_reflection_score": 73.0
+    "ssim": 0.163,
+    "mean_delta_e": 24.99,
+    "edge_overlap": 0.865,
+    "water_reflection_ref": 0.464,
+    "water_reflection_actual": 0.290,
+    "water_reflection_score": 62.5
   },
   "zones": {
-    "sky": { "score": 65.5, "ssim": 0.483, "delta_e": 15.47, "edge_overlap": 0.926, "bias_lab": {"dL": 0.7, "dA": -0.2, "dB": -0.8}, "mean_rgb_ref": [0.70, 0.67, 0.60], "mean_rgb_act": [0.71, 0.68, 0.61], "status": "FAIL" },
-    "mountains": { "score": 66.9, "ssim": 0.515, "delta_e": 16.52, "edge_overlap": 0.970, "bias_lab": {"dL": -0.2, "dA": -1.3, "dB": -1.7}, "mean_rgb_ref": [0.63, 0.59, 0.46], "mean_rgb_act": [0.62, 0.59, 0.46], "status": "FAIL" },
-    "banks_and_trees": { "score": 62.8, "ssim": 0.456, "delta_e": 18.88, "edge_overlap": 0.974, "bias_lab": {"dL": -0.3, "dA": -1.5, "dB": -0.4}, "mean_rgb_ref": [0.54, 0.50, 0.34], "mean_rgb_act": [0.52, 0.50, 0.34], "status": "FAIL" },
-    "water_reflection": { "score": 61.8, "ssim": 0.414, "delta_e": 19.10, "edge_overlap": 0.998, "bias_lab": {"dL": -2.1, "dA": -2.9, "dB": 0.4}, "mean_rgb_ref": [0.52, 0.47, 0.35], "mean_rgb_act": [0.47, 0.46, 0.32], "status": "FAIL" },
-    "foreground_boat": { "score": 57.6, "ssim": 0.238, "delta_e": 17.06, "edge_overlap": 0.998, "bias_lab": {"dL": 1.7, "dA": -1.2, "dB": 0.1}, "mean_rgb_ref": [0.54, 0.50, 0.42], "mean_rgb_act": [0.55, 0.52, 0.43], "status": "FAIL" }
+    "sky": { "score": 46.5, "ssim": 0.304, "delta_e": 21.88, "edge_overlap": 0.701, "bias_lab": {"dL": 1.2, "dA": -0.9, "dB": 1.2}, "mean_rgb_ref": [0.70, 0.67, 0.60], "mean_rgb_act": [0.71, 0.68, 0.60], "status": "FAIL" },
+    "mountains": { "score": 46.5, "ssim": 0.242, "delta_e": 24.86, "edge_overlap": 0.863, "bias_lab": {"dL": -3.0, "dA": -2.6, "dB": 0.7}, "mean_rgb_ref": [0.63, 0.59, 0.46], "mean_rgb_act": [0.58, 0.57, 0.42], "status": "FAIL" },
+    "banks_and_trees": { "score": 43.2, "ssim": 0.137, "delta_e": 26.96, "edge_overlap": 0.940, "bias_lab": {"dL": -4.2, "dA": -1.6, "dB": -1.2}, "mean_rgb_ref": [0.54, 0.50, 0.34], "mean_rgb_act": [0.48, 0.46, 0.31], "status": "FAIL" },
+    "water_reflection": { "score": 44.7, "ssim": 0.085, "delta_e": 24.60, "edge_overlap": 0.980, "bias_lab": {"dL": -3.9, "dA": -3.2, "dB": -3.0}, "mean_rgb_ref": [0.52, 0.48, 0.36], "mean_rgb_act": [0.45, 0.45, 0.34], "status": "FAIL" },
+    "foreground_boat": { "score": 44.4, "ssim": 0.136, "delta_e": 22.36, "edge_overlap": 0.842, "bias_lab": {"dL": 1.5, "dA": -2.8, "dB": -3.1}, "mean_rgb_ref": [0.57, 0.54, 0.47], "mean_rgb_act": [0.55, 0.56, 0.50], "status": "FAIL" }
   },
   "action_items": [
-    "[sky] Color/Luz fuera de rango (Î”E=15.5, desviaciÃ³n cromÃ¡tica ).",
-    "[mountains] Color/Luz fuera de rango (Î”E=16.5, desviaciÃ³n cromÃ¡tica ).",
-    "[banks_and_trees] Color/Luz fuera de rango (Î”E=18.9, desviaciÃ³n cromÃ¡tica ).",
-    "[water_reflection] Color/Luz fuera de rango (Î”E=19.1, desviaciÃ³n cromÃ¡tica ).",
-    "[foreground_boat] Color/Luz fuera de rango (Î”E=17.1, desviaciÃ³n cromÃ¡tica )."
+    "[sky] Color/Luz fuera de rango (Î”E=21.9, desviaciÃ³n cromÃ¡tica ).",
+    "[mountains] Color/Luz fuera de rango (Î”E=24.9, desviaciÃ³n cromÃ¡tica ).",
+    "[banks_and_trees] Color/Luz fuera de rango (Î”E=27.0, demasiado oscuro ).",
+    "[water_reflection] Color/Luz fuera de rango (Î”E=24.6, desviaciÃ³n cromÃ¡tica ).",
+    "[foreground_boat] Color/Luz fuera de rango (Î”E=22.4, desviaciÃ³n cromÃ¡tica ).",
+    "[water_reflection] Reflejo dÃ©bil (ref=0.46, actual=0.29)."
   ]
 }

@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import com.fitbud.core.domain.model.DeviceCategory
 import com.fitbud.core.domain.model.DeviceConnectionState
 import com.fitbud.core.domain.model.DeviceId
+import com.fitbud.core.domain.strength.UserEquipmentInventory
 import com.fitbud.core.ui.components.ConnectivityStatusPill
 import com.fitbud.core.ui.components.FitBudTopBar
 import com.fitbud.core.ui.components.KineticGlassCard
@@ -60,6 +61,8 @@ fun DeviceDiscoveryScreen(
     onRemoveKnownDevice: (String) -> Unit = {},
     onHomeClick: () -> Unit = {},
     showTopBar: Boolean = true,
+    equipmentInventory: UserEquipmentInventory = UserEquipmentInventory(),
+    onUpdateEquipmentInventory: (UserEquipmentInventory) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -134,6 +137,13 @@ fun DeviceDiscoveryScreen(
                 onConnect = { onConnectDevice(device.deviceId) },
                 onDisconnect = { onDisconnectDevice(device.deviceId) },
                 onToggleFavorite = { onToggleFavorite(device.deviceId) },
+            )
+        }
+
+        item {
+            EquipmentInventorySection(
+                inventory = equipmentInventory,
+                onUpdateInventory = onUpdateEquipmentInventory,
             )
         }
     }
@@ -222,7 +232,9 @@ private fun EmptyKnownDevicesCard() {
     val ext = FitBudThemeTokens.extended
     KineticGlassCard {
         Text(
-            text = "Aún no hay máquinas o wearables guardados. Pulsa «Escanear sensores» arriba para recordarlos aquí.",
+            text =
+                "Aún no hay máquinas o wearables guardados. " +
+                    "Pulsa «Escanear sensores» arriba para recordarlos aquí.",
             style = MaterialTheme.typography.bodySmall,
             color = ext.inkSecondary,
         )

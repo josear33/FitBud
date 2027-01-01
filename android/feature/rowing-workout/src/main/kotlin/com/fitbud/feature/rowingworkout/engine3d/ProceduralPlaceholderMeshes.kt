@@ -90,12 +90,8 @@ object ProceduralPlaceholderMeshes {
                 buildFlatShrub(b, srgbRgb(0.50f, 0.50f, 0.26f), srgbRgb(0.30f, 0.30f, 0.16f))
             },
             PropArchetype.CANYON_CACTUS to { b -> buildFlatCactus(b) },
-            PropArchetype.REEDS_CATTAIL to { b ->
-                b.addFlatGrassCluster(Vec3(0f, 0f, 0f), 6, 1.05f, srgbRgb(0.36f, 0.52f, 0.24f))
-            },
-            PropArchetype.MEADOW_GRASS_TUFT to { b ->
-                b.addFlatGrassCluster(Vec3(0f, 0f, 0f), 5, 0.75f, srgbRgb(0.42f, 0.55f, 0.26f))
-            },
+            PropArchetype.REEDS_CATTAIL to { b -> buildCattailReedCluster(b) },
+            PropArchetype.MEADOW_GRASS_TUFT to { b -> buildMeadowGrassAndFlowerTuft(b) },
             PropArchetype.DRY_GRASS_TUFT to { b ->
                 b.addFlatGrassCluster(Vec3(0f, 0f, 0f), 5, 0.70f, srgbRgb(0.66f, 0.52f, 0.30f))
             },
@@ -176,6 +172,30 @@ object ProceduralPlaceholderMeshes {
         val deck = srgbRgb(0.90f, 0.93f, 0.92f)
         b.addFlatBox(Vec3(0f, 0.12f, 0f), Vec3(0.52f, 0.20f, 4.4f), hull)
         b.addFlatPyramidCone(Vec3(0f, 0.22f, 0f), 0.32f, 0.24f, 4, deck, hull, 0.785f)
+        return b.build()
+    }
+
+    /**
+     * Builds a faceted 3D low-poly cumulus cloud cluster (`4-6` flattened polyhedra) with warm
+     * cream sunlit crowns and soft peach-mauve shaded undersides (`CHG-0040`).
+     */
+    fun buildLowPolyCloudClusterMesh(seed: Int): IndexedMeshData {
+        val b = FlatLowPolyMeshBuilder(160)
+        val topRgb = hexToLinearRgb("#FFFBF2")
+        val midRgb = hexToLinearRgb("#F2E4D4")
+        val botRgb = hexToLinearRgb("#D8C6B8")
+        val boost = 0.28f
+        val puffCount = 4 + (kotlin.math.abs(seed) % 3)
+        b.addFlatIcosahedron(Vec3(0f, 1.2f, 0f), 11.5f, 4.4f, 6.2f, topRgb, midRgb, botRgb, seed + 3, boost)
+        b.addFlatIcosahedron(Vec3(-7.8f, -0.1f, 0.8f), 7.6f, 3.0f, 5.2f, topRgb, midRgb, botRgb, seed + 11, boost)
+        b.addFlatIcosahedron(Vec3(8.2f, 0.0f, -0.6f), 7.2f, 2.9f, 5.0f, topRgb, midRgb, botRgb, seed + 23, boost)
+        b.addFlatIcosahedron(Vec3(-1.4f, 3.6f, 0.4f), 6.4f, 2.8f, 4.8f, topRgb, midRgb, botRgb, seed + 37, boost)
+        if (puffCount >= 5) {
+            b.addFlatIcosahedron(Vec3(4.5f, 2.7f, 0.9f), 5.2f, 2.4f, 4.1f, topRgb, midRgb, botRgb, seed + 53, boost)
+        }
+        if (puffCount >= 6) {
+            b.addFlatIcosahedron(Vec3(-12.2f, -0.8f, -0.5f), 4.6f, 2.0f, 3.8f, topRgb, midRgb, botRgb, seed + 71, boost)
+        }
         return b.build()
     }
 
@@ -331,12 +351,17 @@ object ProceduralPlaceholderMeshes {
         farLayer: Boolean,
     ): Pair<Rgb, Rgb> =
         when (biome) {
-            Rowing3DBiome.ALPINE_LAKE ->
+            Rowing3DBiome.ALPINE_LAKE -> {
+                val recipe = RowingSceneRecipe.currentAlpine()
+                val lit = hexToLinearRgb(recipe.rockLitHex)
+                val shade = hexToLinearRgb(recipe.rockShadeHex)
+                val fog = hexToLinearRgb(recipe.fogColorHex)
                 if (farLayer) {
-                    srgbRgb(0.80f, 0.78f, 0.74f) to srgbRgb(0.61f, 0.66f, 0.72f)
+                    lit.mixedWith(fog, 0.36f) to shade.mixedWith(fog, 0.42f)
                 } else {
-                    srgbRgb(0.73f, 0.69f, 0.64f) to srgbRgb(0.51f, 0.56f, 0.63f)
+                    lit.mixedWith(fog, 0.16f) to shade.mixedWith(fog, 0.22f)
                 }
+            }
             Rowing3DBiome.NORDIC_FJORD ->
                 if (farLayer) {
                     srgbRgb(0.64f, 0.71f, 0.79f) to srgbRgb(0.45f, 0.53f, 0.63f)
@@ -359,7 +384,13 @@ object ProceduralPlaceholderMeshes {
 
     private fun distantTreelineColors(biome: Rowing3DBiome): Pair<Rgb, Rgb> =
         when (biome) {
-            Rowing3DBiome.ALPINE_LAKE -> srgbRgb(0.48f, 0.57f, 0.42f) to srgbRgb(0.35f, 0.45f, 0.36f)
+            Rowing3DBiome.ALPINE_LAKE -> {
+                val recipe = RowingSceneRecipe.currentAlpine()
+                val pineLit = hexToLinearRgb(recipe.pineLitHex)
+                val pineShade = hexToLinearRgb(recipe.pineUnderHex)
+                val fog = hexToLinearRgb(recipe.fogColorHex)
+                pineLit.mixedWith(fog, 0.24f) to pineShade.mixedWith(fog, 0.34f)
+            }
             Rowing3DBiome.NORDIC_FJORD -> srgbRgb(0.36f, 0.47f, 0.46f) to srgbRgb(0.27f, 0.37f, 0.39f)
             Rowing3DBiome.CANYON_RIVER -> srgbRgb(0.74f, 0.50f, 0.36f) to srgbRgb(0.58f, 0.37f, 0.27f)
             Rowing3DBiome.URBAN_WATERFRONT -> srgbRgb(0.50f, 0.55f, 0.46f) to srgbRgb(0.39f, 0.44f, 0.40f)
@@ -399,6 +430,46 @@ object ProceduralPlaceholderMeshes {
         b.addFlatIcosahedron(Vec3(0f, 4.8f, 0f), 2.15f, 1.95f, 2.10f, lightLeaf, midLeaf, shadeLeaf, 11)
         b.addFlatIcosahedron(Vec3(-1.15f, 4.1f, 0.5f), 1.45f, 1.35f, 1.45f, lightLeaf, midLeaf, shadeLeaf, 23)
         b.addFlatIcosahedron(Vec3(1.15f, 4.2f, -0.4f), 1.40f, 1.30f, 1.40f, lightLeaf, midLeaf, shadeLeaf, 37)
+    }
+
+    /**
+     * Slender olive-green reed stalks topped with faceted dark-brown cattail spikes (`< 80` tris).
+     */
+    private fun buildCattailReedCluster(b: FlatLowPolyMeshBuilder) {
+        val stalkCol = srgbRgb(0.34f, 0.47f, 0.21f)
+        val stalkTip = srgbRgb(0.48f, 0.56f, 0.26f)
+        val headCol = hexToLinearRgb("#52321D")
+        val headShade = srgbRgb(0.22f, 0.13f, 0.08f)
+        val stalks =
+            listOf(
+                Triple(Vec3(0f, 0f, 0f), 1.38f, Vec3(0.10f, 0f, 0.05f)),
+                Triple(Vec3(-0.18f, 0f, 0.12f), 1.22f, Vec3(-0.14f, 0f, 0.09f)),
+                Triple(Vec3(0.20f, 0f, -0.08f), 1.16f, Vec3(0.15f, 0f, -0.06f)),
+                Triple(Vec3(-0.08f, 0f, -0.18f), 0.98f, Vec3(-0.08f, 0f, -0.14f)),
+                Triple(Vec3(0.11f, 0f, 0.18f), 0.92f, Vec3(0.12f, 0f, 0.12f)),
+            )
+        stalks.forEachIndexed { idx, (base, h, lean) ->
+            val col = if (idx % 2 == 0) stalkCol else stalkTip
+            b.addFlatTaperedTrunk(base, 0.032f, 0.015f, h, sides = 4, col, lean.x, lean.z, ao = 0.80f)
+            if (idx < 3) {
+                val headBase = Vec3(base.x + lean.x * 0.72f, h * 0.70f, base.z + lean.z * 0.72f)
+                b.addFlatPyramidCone(headBase, 0.055f, 0.28f, sides = 4, headCol, headShade, idx * 0.45f)
+            }
+        }
+    }
+
+    /**
+     * Two-tone alpine meadow tuft with warm golden blade tips and tiny cream/yellow wildflower buds.
+     */
+    private fun buildMeadowGrassAndFlowerTuft(b: FlatLowPolyMeshBuilder) {
+        val mossGreen = srgbRgb(0.36f, 0.48f, 0.22f)
+        val goldenTip = srgbRgb(0.64f, 0.65f, 0.30f)
+        val creamFlower = srgbRgb(0.95f, 0.90f, 0.66f)
+        val yellowFlower = srgbRgb(0.96f, 0.82f, 0.34f)
+        b.addFlatGrassCluster(Vec3(0f, 0f, 0f), 4, 0.72f, mossGreen)
+        b.addFlatGrassCluster(Vec3(0.08f, 0f, -0.06f), 3, 0.86f, goldenTip)
+        b.addFlatBox(Vec3(0.18f, 0.56f, 0.12f), Vec3(0.09f, 0.09f, 0.09f), creamFlower, yawRad = 0.4f)
+        b.addFlatBox(Vec3(-0.16f, 0.48f, -0.10f), Vec3(0.08f, 0.08f, 0.08f), yellowFlower, yawRad = 0.9f)
     }
 
     private fun buildFlatShrub(

@@ -1,11 +1,13 @@
 package com.fitbud.feature.workouthistory
 
 import com.fitbud.core.data.db.WorkoutSessionEntity
+import com.fitbud.core.data.google.HealthBiomarkerHistory
 import com.fitbud.core.domain.analytics.MuscleHeatmapSnapshot
 import com.fitbud.core.domain.model.BodyMeasurementEntry
 import com.fitbud.core.domain.model.HeartRateZone
 import com.fitbud.core.domain.model.MetricSample
 import com.fitbud.core.ui.components.ChartBarBucket
+import com.fitbud.core.ui.components.RadarAxisPoint
 
 enum class HistoryModalityFilter {
     ALL,
@@ -91,6 +93,49 @@ data class SessionDetailTelemetry(
     val zoneDurationsMillis: Map<HeartRateZone, Long> = emptyMap(),
 )
 
+data class CoachModalitySplit(
+    val strengthCount: Int = 0,
+    val rowingCount: Int = 0,
+    val otherCardioCount: Int = 0,
+)
+
+data class CoachSummaryAnalytics(
+    val sessionsPerWeek: Double = 0.0,
+    val avgDurationMinutes: Int = 0,
+    val consistencyPercent: Int = 0,
+    val radarAxes: List<RadarAxisPoint> = emptyList(),
+    val modalitySplit: CoachModalitySplit = CoachModalitySplit(),
+    val weekdayBuckets: List<ChartBarBucket> = emptyList(),
+    val rpeHistogramBuckets: List<ChartBarBucket> = emptyList(),
+)
+
+data class BiomarkerSeriesSummary(
+    val latest: Double? = null,
+    val average: Double? = null,
+    val delta: Double? = null,
+    val points: List<ChartBarBucket> = emptyList(),
+)
+
+data class BiomarkerWindowSummary(
+    val restingHeartRate: BiomarkerSeriesSummary = BiomarkerSeriesSummary(),
+    val hrvRmssd: BiomarkerSeriesSummary = BiomarkerSeriesSummary(),
+    val spo2Percent: BiomarkerSeriesSummary = BiomarkerSeriesSummary(),
+    val sleepHours: BiomarkerSeriesSummary = BiomarkerSeriesSummary(),
+    val vo2Max: BiomarkerSeriesSummary = BiomarkerSeriesSummary(),
+    val activeCaloriesKcal: BiomarkerSeriesSummary = BiomarkerSeriesSummary(),
+    val metabolicStatus: String = "Sin datos",
+    val metabolicAdvice: String = "Sincroniza Google Health para evaluar tu respuesta metabólica.",
+) {
+    val hasAnyData: Boolean
+        get() =
+            restingHeartRate.latest != null ||
+                hrvRmssd.latest != null ||
+                spo2Percent.latest != null ||
+                sleepHours.latest != null ||
+                vo2Max.latest != null ||
+                activeCaloriesKcal.latest != null
+}
+
 data class WorkoutHistoryUiState(
     val filter: HistoryModalityFilter = HistoryModalityFilter.ALL,
     val timeWindow: HistoryTimeWindow = HistoryTimeWindow.MONTH_1,
@@ -102,4 +147,7 @@ data class WorkoutHistoryUiState(
     val bodyMeasurements: List<BodyMeasurementEntry> = emptyList(),
     val selectedBodyMetric: BodyMetricTrendKind = BodyMetricTrendKind.WEIGHT,
     val bodyTrendSeries: BodyMeasurementTrendSeries = BodyMeasurementTrendSeries(BodyMetricTrendKind.WEIGHT),
+    val coachSummary: CoachSummaryAnalytics = CoachSummaryAnalytics(),
+    val biomarkerHistory: HealthBiomarkerHistory = HealthBiomarkerHistory(),
+    val biomarkerSummary: BiomarkerWindowSummary = BiomarkerWindowSummary(),
 )

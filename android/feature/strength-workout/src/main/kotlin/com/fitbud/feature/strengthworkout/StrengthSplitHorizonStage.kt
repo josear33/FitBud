@@ -167,6 +167,7 @@ internal fun SplitHorizonStageCard(
     activeExercise: ExerciseDefinition? = null,
     targetLabel: String = "OBJ 4×10",
     liveHeartRateBpm: Int? = null,
+    liveCaloriesKcal: Double = 0.0,
     expanded: Boolean = true,
     onToggleExpanded: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -206,6 +207,7 @@ internal fun SplitHorizonStageCard(
                             secondaryText = secondaryText,
                             targetLabel = targetLabel,
                             liveHeartRateBpm = liveHeartRateBpm,
+                            liveCaloriesKcal = liveCaloriesKcal,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                         SplitStagePorcelainWindow(
@@ -279,6 +281,7 @@ private fun SplitStagePineDetails(
     secondaryText: String?,
     targetLabel: String,
     liveHeartRateBpm: Int?,
+    liveCaloriesKcal: Double = 0.0,
     modifier: Modifier = Modifier,
 ) {
     val ext = FitBudThemeTokens.extended
@@ -331,11 +334,27 @@ private fun SplitStagePineDetails(
                 )
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            MeridianStampBadge(text = targetLabel, style = MeridianStampStyle.LICHEN)
-            liveHeartRateBpm?.let { bpm ->
-                MeridianStampBadge(text = "♥ $bpm", style = MeridianStampStyle.PAPER)
-            }
+        SplitStageMetricBadges(
+            targetLabel = targetLabel,
+            liveHeartRateBpm = liveHeartRateBpm,
+            liveCaloriesKcal = liveCaloriesKcal,
+        )
+    }
+}
+
+@Composable
+private fun SplitStageMetricBadges(
+    targetLabel: String,
+    liveHeartRateBpm: Int?,
+    liveCaloriesKcal: Double,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        MeridianStampBadge(text = targetLabel, style = MeridianStampStyle.LICHEN)
+        liveHeartRateBpm?.let { bpm ->
+            MeridianStampBadge(text = "♥ $bpm", style = MeridianStampStyle.PAPER)
+        }
+        if (liveCaloriesKcal >= 1.0) {
+            MeridianStampBadge(text = "${liveCaloriesKcal.toInt()} kcal", style = MeridianStampStyle.PERSIMMON)
         }
     }
 }

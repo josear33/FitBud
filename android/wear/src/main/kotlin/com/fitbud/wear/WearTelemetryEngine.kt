@@ -95,12 +95,15 @@ class WearTelemetryEngine private constructor(
             override fun onExerciseUpdateReceived(update: ExerciseUpdate) {
                 val hrPoint = update.latestMetrics.getData(DataType.HEART_RATE_BPM).lastOrNull()
                 val kcalPoint = update.latestMetrics.getData(DataType.CALORIES_TOTAL)
-                val bpm = hrPoint?.value?.roundToInt()
+                val bpm = hrPoint?.value?.roundToInt() ?: mutableUiState.value.heartRateBpm
                 val kcal = kcalPoint?.total ?: latestCaloriesKcal
-                latestCaloriesKcal = kcal
-                if (bpm != null) {
+                val caloriesIncreased = kcal > latestCaloriesKcal + CALORIE_DELTA_EPSILON
+                latestCaloriesKcal = maxOf(latestCaloriesKcal, kcal)
+                if (hrPoint != null) {
                     latestAvailability = SensorAvailability.AVAILABLE
-                    onNewTelemetrySample(bpm, kcal)
+                }
+                if (hrPoint != null || caloriesIncreased) {
+                    onNewTelemetrySample(bpm, latestCaloriesKcal)
                 }
             }
 
@@ -119,7 +122,7 @@ class WearTelemetryEngine private constructor(
 
     fun handleControlCommand(command: ControlCommandMessage) {
         when (command.command) {
-            ControlCommandType.START -> startTracking(command.sessionId)
+            ControlCommandType.START -> startTracking(command.sessionId, command.modality?.name)
             ControlCommandType.PAUSE -> pauseTracking()
             ControlCommandType.RESUME -> resumeTracking()
             ControlCommandType.STOP -> stopTracking()
@@ -136,7 +139,10 @@ class WearTelemetryEngine private constructor(
         }
     }
 
-    fun startTracking(sessionId: String) {
+    fun startTracking(
+        sessionId: String,
+        modality: String? = null,
+    ) {
         sequenceCounter = 0L
         latestCaloriesKcal = 0.0
         latestAvailability = SensorAvailability.ACQUIRING
@@ -149,9 +155,15 @@ class WearTelemetryEngine private constructor(
                 sensorAvailability = latestAvailability,
             )
         WearTelemetryForegroundService.start(appContext, sessionId)
+        val exerciseType =
+            when (modality?.uppercase()) {
+                "ROWING" -> ExerciseType.ROWING_MACHINE
+                "STRENGTH" -> ExerciseType.STRENGTH_TRAINING
+                else -> ExerciseType.WORKOUT
+            }
         val config =
             ExerciseConfig(
-                exerciseType = ExerciseType.WORKOUT,
+                exerciseType = exerciseType,
                 dataTypes = setOf(DataType.HEART_RATE_BPM, DataType.CALORIES_TOTAL),
                 isAutoPauseAndResumeEnabled = false,
                 isGpsEnabled = false,
@@ -183,7 +195,7 @@ class WearTelemetryEngine private constructor(
     }
 
     private fun onNewTelemetrySample(
-        bpm: Int,
+        bpm: Int?,
         kcal: Double,
     ) {
         val sessionId = mutableUiState.value.activeSessionId ?: return
@@ -331,6 +343,7 @@ class WearTelemetryEngine private constructor(
         private const val PASSIVE_POLL_MS = 400L
         private const val MIN_VALID_BPM = 25
         private const val MAX_VALID_BPM = 240
+        private const val CALORIE_DELTA_EPSILON = 0.1
 
         @Volatile
         private var instance: WearTelemetryEngine? = null

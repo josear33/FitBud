@@ -12,16 +12,27 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
+import com.fitbud.app.BuildConfig
 import com.fitbud.core.domain.audio.AudioCoachPreferences
 import com.fitbud.core.domain.audio.AudioCoachVoicePersona
 import com.fitbud.core.domain.audio.AudioCueEvent
 import com.fitbud.core.domain.audio.AudioCueType
 import com.fitbud.core.domain.audio.acousticProfile
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * Three-tier audio coach playback engine (`CHG-0039`):
+ * 1. Bundled external neural Spanish clips (`assets/audio_coach/<persona>/`, Piper ONNX + robot vocoder).
+ * 2. Gemini TTS (`gemini-2.5-flash-preview-tts`) for dynamic phrases when `GEMINI_API_KEY` is configured.
+ * 3. Android `TextToSpeech` preferring HD/neural network voices at natural pitch for human personas.
+ */
 @Singleton
 class AudioCueEngine
     @Inject
@@ -31,6 +42,8 @@ class AudioCueEngine
         private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         private val mainHandler = Handler(Looper.getMainLooper())
         private val chimeSynthesizer = UpbeatChimeSynthesizer()
+        private val neuralClient = ExternalNeuralTtsClient(context)
+        private val asyncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         @Volatile
         private var ttsReady = false
@@ -43,13 +56,14 @@ class AudioCueEngine
         ) {
             if (!prefs.enableBeeps && !prefs.enableVoiceTts && !prefs.enableHaptics) return
             if (prefs.enableHaptics) triggerHaptic(event.type)
-            val needsAudio = prefs.enableBeeps || (prefs.enableVoiceTts && !event.spokenText.isNullOrBlank())
+            val text = event.spokenText.orEmpty()
+            val needsAudio = prefs.enableBeeps || (prefs.enableVoiceTts && text.isNotBlank())
             if (needsAudio && prefs.duckMusic) requestTransientDuckFocus()
             if (prefs.enableBeeps) {
                 chimeSynthesizer.play(event.type, prefs.voicePersona, prefs.energeticTone)
             }
-            if (prefs.enableVoiceTts && !event.spokenText.isNullOrBlank()) {
-                speakAsync(event.spokenText.orEmpty(), prefs.voicePersona, prefs.energeticTone)
+            if (prefs.enableVoiceTts && text.isNotBlank()) {
+                speakWithBestEngine(text, prefs.voicePersona, prefs.energeticTone)
             }
             if (needsAudio && prefs.duckMusic) {
                 mainHandler.postDelayed({ abandonFocus() }, FOCUS_HOLD_MILLIS)
@@ -59,11 +73,30 @@ class AudioCueEngine
         fun shutdown() {
             abandonFocus()
             chimeSynthesizer.release()
+            neuralClient.release()
             runCatching { textToSpeech?.shutdown() }
             textToSpeech = null
         }
 
-        private fun speakAsync(
+        private fun speakWithBestEngine(
+            text: String,
+            persona: AudioCoachVoicePersona,
+            energetic: Boolean,
+        ) {
+            if (neuralClient.playBundledClip(text, persona)) return
+            if (BuildConfig.GEMINI_API_KEY.isNotBlank()) {
+                asyncScope.launch {
+                    val played = neuralClient.fetchAndPlayGeminiClip(text, persona)
+                    if (!played) {
+                        mainHandler.post { speakTtsFallback(text, persona, energetic) }
+                    }
+                }
+            } else {
+                speakTtsFallback(text, persona, energetic)
+            }
+        }
+
+        private fun speakTtsFallback(
             text: String,
             persona: AudioCoachVoicePersona,
             energetic: Boolean,
@@ -118,17 +151,18 @@ class AudioCueEngine
         ): Voice? {
             val localeVoices =
                 tts.voices
-                    ?.filter {
-                        it.locale.language.equals(language, ignoreCase = true) && !it.isNetworkConnectionRequired
-                    }?.sortedByDescending { it.quality }
-                    .orEmpty()
+                    ?.filter { it.locale.language.equals(language, ignoreCase = true) }
+                    ?.sortedWith(
+                        compareByDescending<Voice> { it.quality }
+                            .thenByDescending { it.isNetworkConnectionRequired },
+                    ).orEmpty()
             if (localeVoices.isEmpty()) return null
             val keywords =
                 when (persona) {
-                    AudioCoachVoicePersona.FEMALE -> listOf("female", "esf", "sfb", "tpa", "eee", "eed", "eef")
-                    AudioCoachVoicePersona.MALE -> listOf("male", "esm", "sfb", "efc", "efd")
-                    AudioCoachVoicePersona.HUMANOID_ROBOT -> listOf("esd", "network", "wavenet", "male")
-                    AudioCoachVoicePersona.GENDER_NEUTRAL -> listOf("neutral", "esg", "eee", "eef")
+                    AudioCoachVoicePersona.FEMALE -> listOf("female", "esf", "sfb", "tpa", "neural", "wavenet")
+                    AudioCoachVoicePersona.MALE -> listOf("male", "esm", "efc", "efd", "neural", "wavenet")
+                    AudioCoachVoicePersona.HUMANOID_ROBOT -> listOf("esd", "male", "network")
+                    AudioCoachVoicePersona.GENDER_NEUTRAL -> listOf("neutral", "esg", "neural", "wavenet")
                 }
             val matched =
                 localeVoices.firstOrNull { voice ->
@@ -168,12 +202,14 @@ class AudioCueEngine
             val am = audioManager ?: return
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val attrs =
-                    AudioAttributes.Builder()
+                    AudioAttributes
+                        .Builder()
                         .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                         .build()
                 val req =
-                    AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                    AudioFocusRequest
+                        .Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
                         .setAudioAttributes(attrs)
                         .build()
                 activeFocusRequest = req
@@ -190,7 +226,7 @@ class AudioCueEngine
         }
 
         companion object {
-            private const val FOCUS_HOLD_MILLIS = 2_600L
+            private const val FOCUS_HOLD_MILLIS = 3_400L
             private const val HAPTIC_SHORT_MS = 45L
             private const val HAPTIC_MEDIUM_MS = 90L
             private const val HAPTIC_LONG_MS = 160L
